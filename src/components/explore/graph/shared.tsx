@@ -12,6 +12,7 @@ import {
   type ThreadPost,
 } from '@/lib/socialGraph';
 import type { GraphAccount, LinkRecord } from '@/utils/atproto/graphData';
+import { openRelationships } from '../relationship/open';
 
 /** What the detail panel beside a drawing is describing. */
 export type GraphFocus =
@@ -505,12 +506,18 @@ export function GraphTip({ tip, picked, subjectName }: { tip: GraphTipAt; picked
 export function GraphDetail({
   focus,
   subjectName,
+  subjectDid,
   relationFor,
   emptyText,
   onClose,
 }: {
   focus: GraphFocus | null;
   subjectName: string;
+  /**
+   * The account the graph is about, where there is one (the Graph tab): an
+   * account's details then offer the relationship explorer on the two.
+   */
+  subjectDid?: string;
   /** The relation sentence for an account that isn't a full GraphPerson (thread authors, flow cards). */
   relationFor?: (did: string) => string | null;
   emptyText?: string;
@@ -578,6 +585,16 @@ export function GraphDetail({
           <Link href={explorePath(p)} prefetch={false}>
             Their repo
           </Link>
+          {subjectDid && subjectDid !== p.did && (
+            <button
+              type="button"
+              className="fx-graph-link-btn"
+              onClick={() => openRelationships([subjectDid, p.did])}
+              title={`How ${nameOf(p)} and ${subjectName} are connected, full screen`}
+            >
+              With {subjectName}
+            </button>
+          )}
         </p>
       </>
     );

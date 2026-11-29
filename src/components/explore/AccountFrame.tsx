@@ -48,7 +48,7 @@ const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
 };
 
 /** Tools in the rail that open their own page rather than a tab here. */
-const LINKED_TOOLS: ReadonlySet<string> = new Set(['mutuals', 'car']);
+const LINKED_TOOLS: ReadonlySet<string> = new Set(['mutuals', 'relationships', 'car']);
 
 type Level = 'repo' | 'collection' | 'record';
 

@@ -13,6 +13,7 @@ import FontScaleSync from "@/components/FontScaleSync";
 import A11ySync from "@/components/A11ySync";
 import KeyChipPress from "@/components/KeyChipPress";
 import PhoneSearchHost from "@/components/explore/PhoneSearchSheet";
+import RelationshipHost from "@/components/explore/relationship/RelationshipHost";
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme";
 import {
   COLOR_SCHEME_INIT_SCRIPT,
@@ -38,6 +39,7 @@ import "@/styles/fieldnotes/content.css";
 import "@/styles/fieldnotes/landing.css";
 import "@/styles/fieldnotes/account.css";
 import "@/styles/fieldnotes/graph.css";
+import "@/styles/fieldnotes/relationship.css";
 import "@/styles/fieldnotes/tools.css";
 import "@/styles/fieldnotes/tool-pages.css";
 import "@/styles/fieldnotes/workbench.css";
@@ -176,6 +178,9 @@ export default function RootLayout({
                   toolbar, which belongs to a page: the sheet stays up through
                   a navigation it started and fades out over the next page. */}
               <PhoneSearchHost />
+              {/* The relationship explorer, which any page can open by its
+                  hash (components/explore/relationship/open.ts). */}
+              <RelationshipHost />
             </KeyboardShortcutsProvider>
           </PreferencesProvider>
         </AtprotoSessionProvider>

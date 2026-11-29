@@ -116,7 +116,7 @@ const ACCOUNT_VIEW_ICONS: Record<AccountViewId, LucideIcon> = {
 };
 
 /** Tools in the rail's Tools list that open their own page rather than a view. */
-const LINKED_TOOLS: ReadonlySet<string> = new Set(['mutuals', 'car']);
+const LINKED_TOOLS: ReadonlySet<string> = new Set(['mutuals', 'relationships', 'car']);
 
 type Props = {
   /** Which of the two full-window layouts to draw. */

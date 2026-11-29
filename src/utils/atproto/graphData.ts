@@ -32,7 +32,6 @@ import {
   WINDOW_DAYS,
   buildThread,
   dailyReach,
-  didOfUri,
   tally,
   tidToMs,
   type EngagementEvent,
@@ -41,6 +40,7 @@ import {
   type ThreadPost,
   type ThreadPostInput,
 } from '@/lib/socialGraph';
+import { actsFromRecord } from '@/lib/relationship';
 
 /**
  * Bluesky writes a mention facet with its `$type` and Constellation indexes
@@ -177,9 +177,9 @@ async function relationshipsWith(
   return ok || !parts.length ? out : null;
 }
 
-type Profile = { did: string; handle?: string; displayName?: string; avatar?: string; followsCount?: number; followersCount?: number };
+export type Profile = { did: string; handle?: string; displayName?: string; avatar?: string; followsCount?: number; followersCount?: number };
 
-async function profilesFor(dids: readonly string[], ctx: Ctx): Promise<Map<string, Profile>> {
+export async function profilesFor(dids: readonly string[], ctx: Ctx): Promise<Map<string, Profile>> {
   const out = new Map<string, Profile>();
   await pool(chunk(dids, 25), 4, async (part) => {
     const params = new URLSearchParams();
@@ -199,7 +199,7 @@ type GraphListPage = { follows?: Profile[]; followers?: Profile[]; cursor?: stri
 const followsCache = new TTLMap<string, { list: Profile[]; capped: boolean }>(10 * 60_000);
 
 /** Everyone `did` follows, up to `max`, newest follow first. */
-async function readFollows(did: string, ctx: Ctx, max: number = LIMITS.follows) {
+export async function readFollows(did: string, ctx: Ctx, max: number = LIMITS.follows) {
   const hit = followsCache.get(did);
   if (hit && (hit.list.length >= max || !hit.capped)) return hit;
   const list: Profile[] = [];
@@ -314,7 +314,7 @@ export function forgetNeighbourhood(did: string): Promise<void> {
 type ListRecordsPage = { records?: { uri: string; value: Record<string, unknown> }[]; cursor?: string };
 
 /** One collection's records from the window, newest first, up to `max`. */
-async function recentRecords(pds: string, did: string, collection: string, max: number, since: number, ctx: Ctx) {
+export async function recentRecords(pds: string, did: string, collection: string, max: number, since: number, ctx: Ctx) {
   const out: { uri: string; value: Record<string, unknown>; at: number }[] = [];
   let cursor: string | undefined;
   let failed = false;
@@ -345,39 +345,6 @@ async function recentRecords(pds: string, did: string, collection: string, max: 
     cursor = page.cursor;
   }
   return { records: out, failed, capped: !reachedWindow && out.length >= max };
-}
-
-function strongRefUri(v: unknown): string | null {
-  return v && typeof v === 'object' && typeof (v as { uri?: unknown }).uri === 'string' ? (v as { uri: string }).uri : null;
-}
-
-/** What one of the subject's own posts says about who they engaged with. */
-function outboundFromPost(value: Record<string, unknown>, at: number): EngagementEvent[] {
-  const out: EngagementEvent[] = [];
-  const reply = value.reply as { parent?: unknown } | undefined;
-  const parent = didOfUri(strongRefUri(reply?.parent));
-  if (parent) out.push({ did: parent, kind: 'reply', at });
-  const embed = value.embed as { $type?: string; record?: unknown } | undefined;
-  const quoted =
-    embed?.$type === 'app.bsky.embed.record'
-      ? strongRefUri(embed.record)
-      : embed?.$type === 'app.bsky.embed.recordWithMedia'
-        ? strongRefUri((embed.record as { record?: unknown } | undefined)?.record)
-        : null;
-  if (quoted && quoted.includes('/app.bsky.feed.post/')) {
-    const did = didOfUri(quoted);
-    if (did) out.push({ did, kind: 'quote', at });
-  }
-  const facets = Array.isArray(value.facets) ? value.facets : [];
-  for (const f of facets) {
-    for (const feat of (f as { features?: unknown[] })?.features ?? []) {
-      const ft = feat as { $type?: string; did?: unknown };
-      if (ft?.$type === 'app.bsky.richtext.facet#mention' && typeof ft.did === 'string') {
-        out.push({ did: ft.did, kind: 'mention', at });
-      }
-    }
-  }
-  return out;
 }
 
 type FeedItem = {
@@ -649,15 +616,20 @@ async function readNeighbourhood(
     recentRecords(subject.pds, subject.did, 'app.bsky.feed.repost', LIMITS.reposts, windowStart, ctx),
     recentRecords(subject.pds, subject.did, 'app.bsky.feed.post', LIMITS.posts, windowStart, ctx),
   ]);
-  for (const r of likes.records) {
-    const did = didOfUri(strongRefUri(r.value.subject));
-    if (did) outbound.push({ did, kind: 'like', at: r.at });
+  // The same reading of a record as the relationship explorer's
+  // (lib/relationship.ts), which also keeps where each act is.
+  const reads = [
+    ['app.bsky.feed.like', likes],
+    ['app.bsky.feed.repost', reposts],
+    ['app.bsky.feed.post', posts],
+  ] as const;
+  for (const [collection, got] of reads) {
+    for (const r of got.records) {
+      for (const a of actsFromRecord(subject.did, collection, r.uri, r.value, r.at)) {
+        outbound.push({ did: a.to, kind: a.kind, at: a.at });
+      }
+    }
   }
-  for (const r of reposts.records) {
-    const did = didOfUri(strongRefUri(r.value.subject));
-    if (did) outbound.push({ did, kind: 'repost', at: r.at });
-  }
-  for (const r of posts.records) outbound.push(...outboundFromPost(r.value, r.at));
   records = likes.records.length + reposts.records.length + posts.records.length;
 
   const applyTally = (inbound: EngagementEvent[]) => {

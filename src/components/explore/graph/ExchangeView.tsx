@@ -25,7 +25,7 @@ const KIND_LABELS: Record<EngagementKind, string> = {
   mention: 'Mentions',
 };
 
-const dayLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const dayLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /**
  * Engagement as relationships rather than counts of acts: who engaged with
@@ -146,14 +146,37 @@ function Overlap({ totals }: { totals: ExchangeTotals }) {
   );
 }
 
+/** What the day chart calls its rows; the relationship explorer passes its own. */
+export type DaysLabels = { title: string; in: string; out: string; describe: string };
+
+const ACCOUNT_DAYS: DaysLabels = {
+  title: 'Accounts per day',
+  in: 'inbound',
+  out: 'outbound',
+  describe: 'Accounts engaging each day for 30 days, inbound above the line and outbound below.',
+};
+
 /**
  * Accounts per day, in above the line and out below it on one scale, so a
  * day's balance reads at a glance. Pointing at a day, or stepping with the
  * arrow keys, names it above the chart. Days before `readFrom` had none of
  * the subject's posts read for engagement, and are shaded on the in side
  * rather than drawn as quiet.
+ *
+ * The relationship explorer draws one pair's acts with it (`labels`): the
+ * same chart, counting acts between two accounts instead of accounts.
  */
-function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: number; readFrom: number }) {
+export function Days({
+  days,
+  start,
+  readFrom,
+  labels = ACCOUNT_DAYS,
+}: {
+  days: Neighbourhood['days'];
+  start: number;
+  readFrom: number;
+  labels?: DaysLabels;
+}) {
   const [ref, width] = useWidth<HTMLElement>();
   const [at, setAt] = useState<number | null>(null);
   const n = days.in.length;
@@ -187,7 +210,7 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
   return (
     <figure className="fx-graph-days" ref={ref}>
       <figcaption className="fx-graph-days-head">
-        <span>Accounts per day</span>
+        <span>{labels.title}</span>
         <span className="fx-graph-days-read" aria-live="polite">
           {at == null ? (
             peak > 0 && `Busiest: ${dayLabel(dayStart(peakIn))}`
@@ -196,11 +219,11 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
               {dayLabel(dayStart(at))}
               <span>
                 <span className="fx-graph-swatch" data-dir="in" aria-hidden />
-                {fmt(days.in[at])} inbound
+                {fmt(days.in[at])} {labels.in}
               </span>
               <span>
                 <span className="fx-graph-swatch" data-dir="out" aria-hidden />
-                {fmt(days.out[at])} outbound
+                {fmt(days.out[at])} {labels.out}
               </span>
             </>
           )}
@@ -211,7 +234,7 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
         className="fx-graph-days-svg"
         tabIndex={0}
         role="img"
-        aria-label={`Accounts engaging each day for 30 days, inbound above the line and outbound below. Use the arrow keys to read a day.`}
+        aria-label={`${labels.describe} Use the arrow keys to read a day.`}
         data-active={at == null ? undefined : ''}
         onPointerMove={pointAt}
         onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}

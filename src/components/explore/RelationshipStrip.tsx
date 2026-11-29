@@ -2,15 +2,20 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Heart, Layers, Server, UserCheck, UserPlus, Users } from 'lucide-react';
+import { Heart, Layers, Maximize2, Server, UserCheck, UserPlus, Users } from 'lucide-react';
 import { useAtprotoSession } from '@/components/AtprotoSessionProvider';
+import { flowOf, kindsPhrase, windowStartAt, type Flow } from '@/lib/relationship';
 import {
   getProfileWithViewer,
+  knownFollowersOf,
   type AppViewProfileWithViewer,
 } from '@/utils/atproto/appview';
 import { pdsHostname } from '@/utils/atproto/pdsServer';
+import { readActivity, type ActivityRead } from '@/utils/atproto/relationshipData';
 import { encodeRepo } from '@/utils/atproto/urls';
 import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
+import { dayLabel } from './graph/ExchangeView';
+import { openRelationships } from './relationship/open';
 import { useMyCollections, useRepoCollections } from './useRepoCollections';
 
 type Props = {
@@ -21,28 +26,34 @@ type Props = {
 /**
  * "You + @them" relationship strip shown above the profile header on
  * /explore/<repo> when a signed-in visitor is viewing somebody else's
- * repo. Surfaces three signals:
+ * repo. Surfaces these signals:
  *
  *   - Same PDS host (free — both PDS endpoints are already on hand).
  *   - Bidirectional follow status from the AppView's `viewer` block.
- *   - Mutual followers count from `knownFollowers.count`.
+ *   - How many of their followers you follow, from `knownFollowers.count`
+ *     (Bluesky's "followed by N you follow"; not mutual follows).
+ *   - Lexicons in common.
+ *   - What each of you did toward the other in the last 30 days: likes,
+ *     reposts, replies, quotes and mentions.
  *
- * Both viewer state and known-followers are AppView-authenticated
- * fields, so we route through the session agent (the unauth public.api
- * endpoint silently omits them).
+ * Viewer state and known-followers are AppView-authenticated fields, so we
+ * route through the session agent (the unauth public.api endpoint silently
+ * omits them).
  *
- * Bidirectional backlink counts (you -> them, them -> you) were on the
- * original ask but skipped for v1 — Constellation can count inbound
- * links by target but doesn't expose a "from did X" filter, so deriving
- * per-pair counts requires paginating every (collection, path) source
- * and filtering client-side. Heavyweight enough that we kicked it down
- * the road; the existing BacklinksTab still surfaces the full set.
+ * The 30 days come from each account's own repository rather than from
+ * Constellation: what you did toward them is in your likes, reposts and
+ * posts, and what they did toward you in theirs (lib/relationship.ts). Your
+ * read is kept for ten minutes and shared by every profile you look at, so
+ * a new profile costs only theirs, at most 18 pages from their PDS. It is
+ * the high-level menu; "Explore" opens the full-screen explorer on the two
+ * of you, where more accounts can be added.
  */
 export default function RelationshipStrip({ target }: Props) {
-  const { agent, did: myDid } = useAtprotoSession();
+  const { agent, did: myDid, pds: sessionPds } = useAtprotoSession();
   const [profile, setProfile] = useState<AppViewProfileWithViewer | null>(null);
   const [myPds, setMyPds] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [recent, setRecent] = useState<{ mine: ActivityRead | null; theirs: ActivityRead | null } | null>(null);
 
   const targetDid = target.did;
   const targetPds = target.pds;
@@ -82,11 +93,44 @@ export default function RelationshipStrip({ target }: Props) {
     };
   }, [showStrip, agent, targetDid, myDid]);
 
-  if (!showStrip) return null;
+  // The last 30 days, both ways, read from each repository.
+  useEffect(() => {
+    setRecent(null);
+    if (!showStrip || !myDid) return undefined;
+    let cancelled = false;
+    Promise.all([
+      readActivity({ did: myDid, pds: sessionPds }),
+      readActivity({ did: targetDid, pds: targetPds }),
+    ]).then(([mine, theirs]) => {
+      if (!cancelled) setRecent({ mine, theirs });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showStrip, myDid, sessionPds, targetDid, targetPds]);
+
+  if (!showStrip || !myDid) return null;
+  const explore = (
+    <button
+      type="button"
+      className="fx-btn fx-btn-sm fx-rel-open"
+      onClick={() => openRelationships([myDid, targetDid])}
+      title="Explore how you two are connected, full screen, and compare more accounts"
+    >
+      <Maximize2 size={13} aria-hidden />
+      Explore
+    </button>
+  );
+  const head = (
+    <div className="fx-rel-head">
+      <div style={titleStyle}>You + {targetLabel(target)}</div>
+      {explore}
+    </div>
+  );
   if (!loaded) {
     return (
       <section style={shellStyle}>
-        <div style={titleStyle}>You + {targetLabel(target)}</div>
+        {head}
         <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
           Loading relationship…
         </div>
@@ -104,13 +148,16 @@ export default function RelationshipStrip({ target }: Props) {
   // "You followed them on Mar 14, 2024" without a second network call.
   const youFollowedOn = dateFromFollowUri(profile?.viewer?.following);
   const theyFollowedOn = dateFromFollowUri(profile?.viewer?.followedBy);
-  const mutualCount = profile?.knownFollowers?.count ?? 0;
+  // Their followers whom you follow: Bluesky's "followed by N you follow",
+  // which is not the same as mutual follows.
+  const known = knownFollowersOf(profile);
+  const knownCount = known?.count ?? 0;
   const mutualLink = `/explore/${encodeRepo(target.handle || target.did)}?tab=identity`;
   const collectionsLink = `/explore/${encodeRepo(target.handle || target.did)}?tab=collections`;
 
   return (
     <section style={shellStyle}>
-      <div style={titleStyle}>You + {targetLabel(target)}</div>
+      {head}
       <div
         style={{
           display: 'flex',
@@ -157,15 +204,15 @@ export default function RelationshipStrip({ target }: Props) {
             )}
           </>
         )}
-        {mutualCount > 0 && (
+        {knownCount > 0 && (
           <Link
             href={mutualLink}
             prefetch={false}
             style={{ textDecoration: 'none' }}
+            title={`${knownCount.toLocaleString()} of the accounts you follow also follow ${targetLabel(target)}`}
           >
             <Chip icon={<Users size={11} aria-hidden />} tone="neutral">
-              {mutualCount.toLocaleString()}{' '}
-              {mutualCount === 1 ? 'mutual' : 'mutuals'}
+              Followed by {knownCount.toLocaleString()} you follow
             </Chip>
           </Link>
         )}
@@ -181,7 +228,9 @@ export default function RelationshipStrip({ target }: Props) {
             </Chip>
           </Link>
         )}
-        {!samePds && !followsYou && !youFollow && mutualCount === 0 && inCommonCount === 0 && (
+        {/* Known followers can be left out of the AppView's answer, so
+            their absence doesn't count as none. */}
+        {!samePds && !followsYou && !youFollow && known && knownCount === 0 && inCommonCount === 0 && (
           <span
             style={{
               fontSize: '0.75rem',
@@ -189,11 +238,59 @@ export default function RelationshipStrip({ target }: Props) {
               fontStyle: 'italic',
             }}
           >
-            No public signals between your accounts.
+            Neither of you follows the other.
           </span>
         )}
       </div>
+      <Recent recent={recent} myDid={myDid} targetDid={targetDid} />
     </section>
+  );
+}
+
+/**
+ * The last 30 days in one line each way: how many likes, reposts, replies,
+ * quotes and mentions, and when the latest was.
+ */
+function Recent({
+  recent,
+  myDid,
+  targetDid,
+}: {
+  recent: { mine: ActivityRead | null; theirs: ActivityRead | null } | null;
+  myDid: string;
+  targetDid: string;
+}) {
+  // When the strip first rendered, for the window's start; a read already
+  // a few minutes old is still within it.
+  const [t0] = useState(() => windowStartAt(Date.now()));
+  if (!recent) {
+    return (
+      <p className="fx-rel-recent fx-rel-muted" role="status">
+        Reading the last 30 days…
+      </p>
+    );
+  }
+  const out = recent.mine ? flowOf(recent.mine.acts, myDid, targetDid, { t0 }) : null;
+  const back = recent.theirs ? flowOf(recent.theirs.acts, targetDid, myDid, { t0 }) : null;
+  const says = (f: Flow | null) => {
+    if (!f) return <span className="fx-rel-muted">couldn’t be read</span>;
+    if (!f.total) return <span className="fx-rel-muted">nothing</span>;
+    return kindsPhrase(f.kinds);
+  };
+  const last = Math.max(out?.last ?? 0, back?.last ?? 0);
+  return (
+    <p className="fx-rel-recent">
+      <span className="fx-rel-recent-label">Last 30 days</span>
+      <span>
+        <span className="fx-graph-swatch" data-dir="in" aria-hidden />
+        They → you: {says(back)}
+      </span>
+      <span>
+        <span className="fx-graph-swatch" data-dir="out" aria-hidden />
+        You → them: {says(out)}
+      </span>
+      {last > 0 && <span className="fx-rel-muted">latest {dayLabel(last)}</span>}
+    </p>
   );
 }
 

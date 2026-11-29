@@ -137,7 +137,9 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
               {layout === 'flow' && <FlowAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
               {layout === 'exchange' && <ExchangeAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
             </div>
-            {shown && <GraphDetail focus={shown} subjectName={subjectName} onClose={closePane} />}
+            {shown && (
+              <GraphDetail focus={shown} subjectName={subjectName} subjectDid={identity.did} onClose={closePane} />
+            )}
           </div>
           {tip && <GraphTip tip={tip} picked={tipPicked} subjectName={subjectName} />}
         </>
