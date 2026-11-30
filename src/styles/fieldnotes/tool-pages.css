@@ -3194,7 +3194,9 @@ button.fn-tool-activity-stat:focus-visible {
   grid-template-areas:
     'map inspect'
     'map legend';
-  grid-template-rows: 1fr auto;
+  /* The legend follows what is beside the map rather than sinking to the
+     foot of a map taller than it. */
+  grid-template-rows: auto 1fr;
   gap: 16px 24px;
   align-items: start;
 }
@@ -3375,8 +3377,23 @@ button.fn-tool-activity-stat:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Room is kept for a card, so the list below does not jump while a pointer
+   moves down it. With nothing chosen the room holds the instruction, drawn
+   as an empty card rather than left as a gap above the list. */
 .fn-tool-mutuals-inspect-head {
   min-height: 132px;
+  display: flex;
+  flex-direction: column;
+}
+
+.fn-tool-mutuals-inspect-head > .fn-tool-note {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--border-medium);
+  border-radius: var(--radius-card);
 }
 
 .fn-tool-mutuals-top {
