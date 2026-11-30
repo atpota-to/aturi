@@ -28,23 +28,40 @@ public struct HandleDebugClient: Sendable {
     private let dns: DNSTXTClient
     private let resolver: IdentityResolver
     private let pds: PDSClient
+    private let server: PDSServer
 
     public init(http: HTTPClient = .shared, resolver: IdentityResolver? = nil) {
         self.http = http
         dns = DNSTXTClient(http: http)
         self.resolver = resolver ?? (http === HTTPClient.shared ? IdentityResolver.shared : IdentityResolver(http: http))
         pds = PDSClient(http: http)
+        server = PDSServer(http: http)
     }
 
     // MARK: handle -> DID
 
-    /// Both resolution methods at once, as the route makes them.
+    /// Both resolution methods at once, as the route makes them, then,
+    /// when neither names a DID, whether the parent domain is a PDS that
+    /// gives out handles under itself (`readProvider` in the route).
     public func probe(_ handle: String) async -> HandleDebug.Probe {
         async let txtLookup = dns.lookup("_atproto.\(handle)")
         async let fileLookup = readWellKnown(handle)
         let txt = await txtLookup
         let file = await fileLookup
-        return HandleDebug.Probe(handle: handle, dns: txt, http: file)
+        var probe = HandleDebug.Probe(handle: handle, dns: txt, http: file)
+        if HandleDebug.resolvedDid(probe) == nil {
+            probe.provider = await provider(for: handle)
+        }
+        return probe
+    }
+
+    /// The parent domain's `describeServer`, for its user domains.
+    func provider(for handle: String) async -> HandleDebug.Provider? {
+        guard let host = HandleDebug.providerHost(for: handle) else { return nil }
+        guard let description = try? await server.describeServer(pds: "https://\(host)"),
+            let domains = HandleDebug.readUserDomains(description.availableUserDomains)
+        else { return nil }
+        return HandleDebug.Provider(host: host, userDomains: domains)
     }
 
     /// `GET https://<handle>/.well-known/atproto-did`, reported as found:
