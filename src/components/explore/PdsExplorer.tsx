@@ -145,7 +145,7 @@ function ClassicAccounts({ host, base }: { host: string; base: string }) {
   useChromeBarField(
     searchable
       ? {
-          placeholder: 'Find an account…',
+          placeholder: 'Find…',
           label: 'Find an account on this PDS',
           value: filter,
           onChange: setFilter,

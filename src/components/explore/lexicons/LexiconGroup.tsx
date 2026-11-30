@@ -212,7 +212,7 @@ function PrefixView({ prefix }: { prefix: string }) {
   }, [children, query]);
 
   useChromeBarField({
-    placeholder: 'Filter this namespace…',
+    placeholder: 'Filter…',
     label: `Filter entries under ${prefix}`,
     value: filter,
     onChange: setFilter,
@@ -362,7 +362,7 @@ function SearchView({ term }: { term: string }) {
   }, [results, query]);
 
   useChromeBarField({
-    placeholder: 'Filter these results…',
+    placeholder: 'Filter…',
     label: `Filter lexicons matching ${term}`,
     value: filter,
     onChange: setFilter,

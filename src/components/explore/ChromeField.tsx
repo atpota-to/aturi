@@ -122,7 +122,7 @@ export function JumpField() {
     <FieldForm
       inputRef={inputRef}
       label="Go to a handle, DID, or at:// URI"
-      placeholder="Go to a handle, DID or at:// URI"
+      placeholder="Handle or URI"
       value={value}
       onChange={(next) => {
         setValue(next);

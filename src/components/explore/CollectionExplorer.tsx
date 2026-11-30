@@ -562,7 +562,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
     missing
       ? null
       : {
-          placeholder: 'Search records…',
+          placeholder: 'Search…',
           label: 'Search records in this collection',
           value: filter,
           onChange: setFilter,

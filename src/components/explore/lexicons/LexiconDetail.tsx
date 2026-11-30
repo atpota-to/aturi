@@ -150,7 +150,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   // search, so the bar steps aside there as it does on an account's pages.
   const [search, setSearch] = useState('');
   useChromeBarField({
-    placeholder: 'Search lexicons…',
+    placeholder: 'Find a lexicon…',
     label: 'Search lexicons',
     value: search,
     onChange: setSearch,

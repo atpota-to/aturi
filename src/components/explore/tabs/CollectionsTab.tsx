@@ -321,7 +321,7 @@ export default function CollectionsTab({
     pinnedCount + groups.reduce((acc, g) => acc + g.totalCount, 0);
   const narrowed = filter.trim() !== '' || commonFilter !== 'all';
   const chromeField: ChromeBarField = {
-    placeholder: 'Filter collections…',
+    placeholder: 'Filter…',
     label: 'Filter lexicons on this repo',
     value: filter,
     onChange: setFilter,
