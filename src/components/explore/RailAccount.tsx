@@ -29,7 +29,7 @@ export default function RailAccount({
   identity: IdentityBundle;
   base: string;
   browsing: boolean;
-  /** Drawn under the unfolded card: the switch for the rich preview. */
+  /** Drawn under the unfolded card: the switch for the profile. */
   footer?: ReactNode;
 }) {
   const [profile, setProfile] = useState<AppViewProfile | null>(null);

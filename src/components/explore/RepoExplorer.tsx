@@ -207,10 +207,12 @@ export function AccountCard({
 }
 
 /**
- * Subtle inline "Hide / Show rich preview" control beneath the profile card —
- * the repo-page sibling of the record page's rich-preview switch. Hiding the
- * card leaves the always-present identity row. Persists the choice via the
- * preferences store so it carries across pages and devices.
+ * Subtle inline "Hide / Show profile" control beneath the account card, the
+ * repo page's sibling of the record page's rich-preview switch. What it
+ * hides is the Bluesky profile (avatar, name, bio, counts); the card keeps
+ * the handle as its head and the identity rows under it. Persists the
+ * choice via the preferences store (the `profile` repo section) so it
+ * carries across pages and devices.
  */
 export function ProfileViewSwitch({
   minimal,
@@ -222,7 +224,7 @@ export function ProfileViewSwitch({
   return (
     <button type="button" onClick={onToggle} className="fx-textlink">
       {minimal ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
-      {minimal ? 'Show rich preview' : 'Hide rich preview'}
+      {minimal ? 'Show profile' : 'Hide profile'}
     </button>
   );
 }
