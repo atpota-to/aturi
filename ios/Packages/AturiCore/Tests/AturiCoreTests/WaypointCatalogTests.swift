@@ -91,6 +91,20 @@ final class WaypointCatalogTests: XCTestCase {
 
     // MARK: getUrl
 
+    // Offprint and pckt open publication documents; a Bluesky post or list at
+    // their record path is a 404, so they must not be offered for those types
+    // (waypoints.data.test.ts pins the same).
+    func testPublicationReadersAreNotOfferedForPostsOrLists() {
+        for type in [WaypointType.post, .list] {
+            let ids = WaypointCatalog.forType(type).map(\.id)
+            XCTAssertFalse(ids.contains("offprint"))
+            XCTAssertFalse(ids.contains("pckt"))
+        }
+        let records = WaypointCatalog.forType(.record).map(\.id)
+        XCTAssertTrue(records.contains("offprint"))
+        XCTAssertTrue(records.contains("pckt"))
+    }
+
     func testBuildsBlueskyPostUrl() {
         XCTAssertEqual(
             waypoint("bluesky").url(handle: "alice.bsky.social", collection: "app.bsky.feed.post", rkey: "abc"),

@@ -88,6 +88,19 @@ describe('getUrl', () => {
   it('returns null for offprint without a record', () => {
     expect(WAYPOINT_DESTINATIONS_DATA.offprint.getUrl('alice.bsky.social')).toBeNull();
   });
+
+  // Offprint and pckt open publication documents; a Bluesky post or list at
+  // their record path is a 404, so they must not be offered for those types.
+  it('does not offer offprint or pckt for Bluesky posts and lists', () => {
+    for (const type of ['post', 'list'] as const) {
+      const ids = getWaypointDataForType(type).map((w) => w.id);
+      expect(ids).not.toContain('offprint');
+      expect(ids).not.toContain('pckt');
+    }
+    const records = getWaypointDataForType('record').map((w) => w.id);
+    expect(records).toContain('offprint');
+    expect(records).toContain('pckt');
+  });
 });
 
 describe('getRecommendedWaypointsData', () => {

@@ -1295,7 +1295,9 @@ public enum WaypointCatalog {
                 let identifier = did ?? handle
                 return "https://offprint.app/\(identifier)/\(collection)/\(rkey)"
             },
-            supportedTypes: [.post, .profile, .list, .record],
+            // Not .post or .list: those are Bluesky posts and lists, which
+            // Offprint answers 404 for (waypoints.data.ts says the same).
+            supportedTypes: [.profile, .record],
             category: "publications",
             redirectCompat: [.standardSite],
             expectedCollections: ["pub.leaflet.", "site.standard."]
@@ -1314,7 +1316,9 @@ public enum WaypointCatalog {
                 let identifier = did ?? handle
                 return "https://pckt.blog/\(identifier)/\(collection)/\(rkey)"
             },
-            supportedTypes: [.post, .profile, .list, .record],
+            // Not .post or .list: those are Bluesky posts and lists, which
+            // pckt answers 404 for (waypoints.data.ts says the same).
+            supportedTypes: [.profile, .record],
             category: "publications",
             redirectCompat: [.standardSite],
             expectedCollections: ["pub.leaflet.", "site.standard."]
