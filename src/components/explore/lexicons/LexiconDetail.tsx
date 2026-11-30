@@ -15,7 +15,6 @@ import {
   fetchTimeseries,
 } from '@/utils/ufos/client';
 import {
-  isoAgo,
   METRIC_LABEL,
   statForMetric,
   type ApiRecord,
@@ -33,6 +32,7 @@ import {
   publisherForNsid,
   schemaPathFor,
 } from '@/utils/ufos/nsid';
+import { countsEnd, formatWhen, hoursBehind, windowRange } from '@/utils/ufos/horizon';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
 import { explorePathFromAtUri, shortDid } from '@/utils/atproto/urls';
 
@@ -55,10 +55,12 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   const [window, setWindow] = useState<Window>('7d');
   const [metric, setMetric] = useState<Metric>('creates');
 
-  // Window-dependent: current + prior stats and timeseries buckets.
+  // Window-dependent: current + prior stats and timeseries buckets, and
+  // where the window ends: where UFOs' counts do (utils/ufos/horizon.ts).
   const [current, setCurrent] = useState<JustCount | null>(null);
   const [prior, setPrior] = useState<JustCount | null>(null);
   const [buckets, setBuckets] = useState<JustCount[] | null>(null);
+  const [end, setEnd] = useState<Date | null>(null);
 
   // NSID-only: siblings + recent samples.
   const [siblings, setSiblings] = useState<PrefixChildCollection[] | null>(null);
@@ -70,17 +72,17 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   // visible until the new ones land (no skeleton flash on toggle).
   useEffect(() => {
     let cancelled = false;
-    const sinceIso = isoAgo(cfg.hours);
-    const nowIso = new Date().toISOString();
-    const priorSinceIso = isoAgo(cfg.hours * 2);
 
     (async () => {
+      const windowEnd = await countsEnd();
+      const range = windowRange(cfg.hours, windowEnd);
       const [curRes, priorRes, tsRes] = await Promise.allSettled([
-        fetchCollectionStats({ collections: [nsid], since: sinceIso, until: nowIso }),
-        fetchCollectionStats({ collections: [nsid], since: priorSinceIso, until: sinceIso }),
-        fetchTimeseries({ collection: nsid, since: sinceIso, step: cfg.step }),
+        fetchCollectionStats({ collections: [nsid], since: range.since, until: range.until }),
+        fetchCollectionStats({ collections: [nsid], since: range.priorSince, until: range.priorUntil }),
+        fetchTimeseries({ collection: nsid, since: range.since, until: range.until, step: cfg.step }),
       ]);
       if (cancelled) return;
+      setEnd(windowEnd);
       setCurrent(curRes.status === 'fulfilled' ? curRes.value.get(nsid) ?? ZERO : ZERO);
       setPrior(priorRes.status === 'fulfilled' ? priorRes.value.get(nsid) ?? ZERO : ZERO);
       setBuckets(tsRes.status === 'fulfilled' ? tsRes.value.series.get(nsid) ?? [] : []);
@@ -130,6 +132,15 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
     () => (buckets ? buckets.map((b) => statForMetric(b, metric)) : []),
     [buckets, metric],
   );
+
+  // While UFOs' counts run behind, the window ends where they do, and the
+  // labels say when that is rather than "now".
+  const behind = end ? hoursBehind(end, new Date()) : 0;
+  const endLabel = end && behind ? formatWhen(end) : null;
+  const startLabel = end && behind ? formatWhen(new Date(end.getTime() - cfg.hours * 3600_000)) : null;
+  const lagNote = behind
+    ? `UFOs rolls up its counts about ${behind} hours behind the firehose, so each window ends where its counts do.`
+    : undefined;
 
   // There's no list to narrow on this page, so the bottom chrome bar keeps
   // offering the section's own action: search for another lexicon. Routes
@@ -195,8 +206,8 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
       {/* Window toggle, labelled: it governs the tiles and the chart below. */}
       <AppearIn delay={0.06}>
         <div className="fn-lexdetail-window">
-          <span className="fn-lexdetail-window-label">
-            Last {cfg.label} · change vs the {cfg.label} before
+          <span className="fn-lexdetail-window-label" title={lagNote}>
+            {endLabel ? `${cfg.label} to ${endLabel}` : `Last ${cfg.label}`} · change vs the {cfg.label} before
           </span>
           <Segmented
             ariaLabel="Time window"
@@ -229,7 +240,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
         <div className="fn-list-card fn-chart-card">
           <div className="fn-chart-head">
             <h2 className="fn-list-card-title">
-              {METRIC_LABEL[metric]} over the last {cfg.label}
+              {METRIC_LABEL[metric]} over {endLabel ? `the ${cfg.label} to ${endLabel}` : `the last ${cfg.label}`}
             </h2>
             <Segmented
               ariaLabel="Metric"
@@ -248,7 +259,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
                 height={120}
                 fullWidth
                 strokeWidth={2}
-                ariaLabel={`${METRIC_LABEL[metric]} over the last ${cfg.label}`}
+                ariaLabel={`${METRIC_LABEL[metric]} over ${endLabel ? `the ${cfg.label} to ${endLabel}` : `the last ${cfg.label}`}`}
               />
             ) : (
               <p className="explore-placeholder" style={{ height: '100%', display: 'flex', alignItems: 'center' }}>
@@ -267,13 +278,13 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
             </div>
           )}
           {buckets !== null && series.some((v) => v > 0) && (
-            <div className="fn-chart-axis">
-              <span>{cfg.label} ago</span>
+            <div className="fn-chart-axis" title={lagNote}>
+              <span>{startLabel ?? `${cfg.label} ago`}</span>
               <span>
                 low {formatCount(Math.min(...series))} · high {formatCount(Math.max(...series))} per{' '}
                 {BUCKET_LABEL[cfg.step] ?? `${cfg.step / 3600}h`}
               </span>
-              <span>now</span>
+              <span>{endLabel ?? 'now'}</span>
             </div>
           )}
         </div>

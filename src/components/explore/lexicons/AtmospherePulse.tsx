@@ -17,6 +17,7 @@ import {
 } from '../TrendingLexicons';
 import { METRIC_LABEL, type Metric } from '@/utils/ufos/config';
 import { lexiconPathFor, schemaPathFor } from '@/utils/ufos/nsid';
+import { countsEnd, formatWhen, hoursBehind } from '@/utils/ufos/horizon';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
 
 /**
@@ -62,6 +63,18 @@ export default function AtmospherePulse() {
   const [timeWindow, setTimeWindow] = useState<Window>('7d');
   const [metric, setMetric] = useState<Metric>('dids');
   const names = WINDOW_NAMES[timeWindow];
+  // The cards' windows end where UFOs' counts do (fetchRanking); while those
+  // run behind, the subtitle says where.
+  const [countsThrough, setCountsThrough] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    countsEnd().then((end) => {
+      if (!cancelled && hoursBehind(end, new Date())) setCountsThrough(formatWhen(end));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <AppearIn delay={0.12}>
@@ -69,7 +82,10 @@ export default function AtmospherePulse() {
         <div className="fn-pulse-head">
           <div className="fn-pulse-heading">
             <h2 id="fn-pulse-title">{names.heading}</h2>
-            <span>Compared with the {names.noun} before, via UFOs</span>
+            <span>
+              Compared with the {names.noun} before, via UFOs
+              {countsThrough && `, counts through ${countsThrough}`}
+            </span>
           </div>
           <div className="fn-pulse-controls">
             <Segmented

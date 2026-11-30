@@ -12,7 +12,6 @@ import {
   fetchTimeseries,
 } from '@/utils/ufos/client';
 import {
-  isoAgo,
   METRIC_LABEL,
   orderForMetric,
   statForMetric,
@@ -20,6 +19,7 @@ import {
 } from '@/utils/ufos/config';
 import { formatCount } from '@/utils/ufos/format';
 import { namespaceKey, schemaPathFor, splitNsid } from '@/utils/ufos/nsid';
+import { countsEnd, windowRange } from '@/utils/ufos/horizon';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
 
 export type Mode = 'top' | 'trending';
@@ -430,15 +430,23 @@ async function fetchStatsMetric(
 async function fetchSeries(
   collection: string,
   sinceIso: string,
+  untilIso: string,
   step: number,
   bucketCount: number,
   metric: Metric,
 ): Promise<number[]> {
-  const { series } = await fetchTimeseries({ collection, since: sinceIso, step });
+  const { series } = await fetchTimeseries({ collection, since: sinceIso, until: untilIso, step });
   const bucket = series.get(collection) || [];
   return bucket.slice(-bucketCount).map((b) => statForMetric(b, metric));
 }
 
+/**
+ * The ranked lists for a window. The window, and the one before it that a
+ * change is measured against, end where UFOs' counts do rather than now
+ * (utils/ufos/horizon.ts): ending now, the window held the hours UFOs has
+ * yet to count as zeros, and set against a full window before it every
+ * lexicon read as falling.
+ */
 export async function fetchRanking(
   window: Window,
   mode: Mode,
@@ -447,7 +455,9 @@ export async function fetchRanking(
   { withSeries = true, withPrior = false }: RankingOptions = {},
 ): Promise<CollectionRow[]> {
   const cfg = WINDOWS[window];
-  const sinceIso = isoAgo(cfg.hours);
+  const range = windowRange(cfg.hours, await countsEnd());
+  const sinceIso = range.since;
+  const untilIso = range.until;
 
   // 1) Candidate pool. Order by whichever the API supports best for this
   //    metric; ties / unsupported orders fall back to records-created.
@@ -455,6 +465,7 @@ export async function fetchRanking(
     order: orderForMetric(metric),
     limit: resultCount * CANDIDATE_POOL_FACTOR,
     since: sinceIso,
+    until: untilIso,
   });
 
   // A real API failure must surface as an error, not an empty leaderboard.
@@ -479,7 +490,7 @@ export async function fetchRanking(
   const statsMap = await fetchStatsMetric(
     filtered.map((c) => c.nsid),
     sinceIso,
-    /* until */ new Date().toISOString(),
+    untilIso,
     metric,
   );
   const currentMap =
@@ -496,15 +507,15 @@ export async function fetchRanking(
       withSeries
         ? Promise.all(
             picked.map((c) =>
-              fetchSeries(c.nsid, sinceIso, cfg.step, cfg.bucketCount, metric),
+              fetchSeries(c.nsid, sinceIso, untilIso, cfg.step, cfg.bucketCount, metric),
             ),
           )
         : Promise.resolve(picked.map(() => [] as number[])),
       withPrior && picked.length > 0
         ? fetchStatsMetric(
             picked.map((c) => c.nsid),
-            isoAgo(cfg.hours * 2),
-            sinceIso,
+            range.priorSince,
+            range.priorUntil,
             metric,
           )
         : Promise.resolve(null),
@@ -523,8 +534,8 @@ export async function fetchRanking(
   }
 
   // Trending: pull prior-window metric values, compute % change.
-  const priorSinceIso = isoAgo(cfg.hours * 2);
-  const priorUntilIso = sinceIso;
+  const priorSinceIso = range.priorSince;
+  const priorUntilIso = range.priorUntil;
   const priorMap = await fetchStatsMetric(
     filtered.map((c) => c.nsid),
     priorSinceIso,
@@ -554,7 +565,7 @@ export async function fetchRanking(
   const series = withSeries
     ? await Promise.all(
         ranked.map((c) =>
-          fetchSeries(c.nsid, sinceIso, cfg.step, cfg.bucketCount, metric),
+          fetchSeries(c.nsid, sinceIso, untilIso, cfg.step, cfg.bucketCount, metric),
         ),
       )
     : ranked.map(() => [] as number[]);
