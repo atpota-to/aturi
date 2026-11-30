@@ -1108,6 +1108,32 @@
   color: var(--text-secondary);
 }
 
+.fn-lp-remember-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.fn-lp-remember-close:hover {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+
+.fn-lp-remember-close:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
   .fn-lp-remember {
     margin: 1rem -1rem 0;

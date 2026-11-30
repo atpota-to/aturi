@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Copy, Check, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { Copy, Check, ArrowRight, ChevronDown, ChevronUp, X } from 'lucide-react';
 import {
   getCategorizedWaypoints,
   getRecommendedWaypoints,
@@ -46,6 +46,41 @@ type WaypointPickerProps = {
   repoCollections?: string[] | null;
 };
 
+/**
+ * Whether this browser has closed the remember-my-choice bar. Closing it is
+ * for good: the bar only points at a setting, and on a phone it sat over a
+ * sixth of the screen on the page people land on from a shared link. The
+ * server, and the first render, count it as closed, so someone who closed it
+ * never sees it flash back while the page loads; for everyone else it
+ * appears as the page hydrates.
+ */
+const REMEMBER_BAR_CLOSED_KEY = 'aturi.rememberBar.closed';
+
+function subscribeRememberBar(onChange: () => void): () => void {
+  const handler = (event: StorageEvent) => {
+    if (event.key === REMEMBER_BAR_CLOSED_KEY) onChange();
+  };
+  window.addEventListener('storage', handler);
+  return () => window.removeEventListener('storage', handler);
+}
+
+function rememberBarClosed(): boolean {
+  try {
+    return window.localStorage.getItem(REMEMBER_BAR_CLOSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function closeRememberBar(): void {
+  try {
+    window.localStorage.setItem(REMEMBER_BAR_CLOSED_KEY, '1');
+  } catch {
+    // Private modes can refuse storage; the bar still closes for this page.
+  }
+  window.dispatchEvent(new StorageEvent('storage', { key: REMEMBER_BAR_CLOSED_KEY, newValue: '1' }));
+}
+
 export default function WaypointPicker({
   type,
   handle,
@@ -58,6 +93,7 @@ export default function WaypointPicker({
   const display = displayName || `@${handle}`;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { prefs, update } = usePreferences();
+  const rememberClosed = useSyncExternalStore(subscribeRememberBar, rememberBarClosed, () => true);
   // `dense` and `grid` are drawn by CompactWaypointGroup; `classic` keeps the
   // CategoryCard path below, collapsible headers and all.
   const layout = prefs.waypointLayout;
@@ -481,21 +517,32 @@ export default function WaypointPicker({
           auto-redirect preference (favourite app per kind of link), which
           lives in account settings; this bar states whether it's on and
           links there rather than setting anything itself. */}
-      <div className="fn-lp-remember" role="region" aria-label="Remember my choice">
-        <div className="fn-lp-remember-text">
-          <span className="fn-lp-remember-title">
-            {prefs.autoRedirect ? 'Auto-redirect is on' : 'Remember my choice'}
-          </span>
-          <span className="fn-lp-remember-sub">
-            {prefs.autoRedirect
-              ? 'Links like this open in your favorite app right away.'
-              : 'Pick a favorite app and links like this open there right away.'}
-          </span>
+      {!rememberClosed && (
+        <div className="fn-lp-remember" role="region" aria-label="Remember my choice">
+          <div className="fn-lp-remember-text">
+            <span className="fn-lp-remember-title">
+              {prefs.autoRedirect ? 'Auto-redirect is on' : 'Remember my choice'}
+            </span>
+            <span className="fn-lp-remember-sub">
+              {prefs.autoRedirect
+                ? 'Links like this open in your favorite app right away.'
+                : 'Pick a favorite app and links like this open there right away.'}
+            </span>
+          </div>
+          <Link href="/account#redirects" className="fn-lp-btn fn-lp-remember-action">
+            {prefs.autoRedirect ? 'Change' : 'Set up'}
+          </Link>
+          <button
+            type="button"
+            className="fn-lp-remember-close"
+            onClick={closeRememberBar}
+            aria-label="Close this bar"
+            title="Close"
+          >
+            <X size={16} aria-hidden />
+          </button>
         </div>
-        <Link href="/account#redirects" className="fn-lp-btn fn-lp-remember-action">
-          {prefs.autoRedirect ? 'Change' : 'Set up'}
-        </Link>
-      </div>
+      )}
     </div>
   );
 }
