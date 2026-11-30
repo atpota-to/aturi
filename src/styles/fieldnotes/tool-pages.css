@@ -1747,12 +1747,12 @@ a.fn-tool-row-title:hover {
   color: var(--text-faint);
 }
 
-/* On a phone the five columns do not fit beside each other at any width
-   that keeps an identifier whole, and a sideways scroll hides four of them.
-   Each row becomes a card instead: the input as its title, then the rest
-   as labelled lines, each label taken from the cell's data-label. The
-   header row stays for screen readers. */
-@media (max-width: 640px) {
+/* Below 900px the five columns do not fit beside each other at any width
+   that keeps an identifier whole (they need about 950px), and a sideways
+   scroll hides most of them. Each row becomes a card instead: the input as
+   its title, then the rest as labelled lines, each label taken from the
+   cell's data-label. The header row stays for screen readers. */
+@media (max-width: 900px) {
   .fn-tool-resolve-table {
     min-width: 0;
   }
