@@ -219,7 +219,7 @@ export default function RecordValidator() {
       }
     >
       {input?.kind === 'error' && <ToolError>{input.reason}</ToolError>}
-      {state.status === 'error' && <ToolError onRetry={state.rerun}>{state.error}</ToolError>}
+      {state.status === 'error' && <ToolError onRetry={state.retryable ? state.rerun : undefined}>{state.error}</ToolError>}
       {state.status === 'loading' && (
         <>
           <ToolVerdict tone="info" title="Checking the record" icon={<LoaderCircle size={18} className="fn-tool-spin" />}>

@@ -316,7 +316,7 @@ export default function Memberships({ subject, heading }: { subject?: string; he
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && !account && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && !account && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
 
       {actor && !account && run.status === 'loading' && (
         <>

@@ -23,6 +23,7 @@
 
 import { matchSupportedUrl, parseAtUri as parseRecordUri } from '@/utils/reverseParsers';
 import { tidToDate } from '@/utils/atproto/tid';
+import { notAHandleOrDid, quoted as quotedInput } from './messages';
 
 export const POST_COLLECTION = 'app.bsky.feed.post';
 export const THREADGATE_COLLECTION = 'app.bsky.feed.threadgate';
@@ -47,9 +48,9 @@ export type PostTarget =
 function postTarget(authority: string | undefined, rkey: string | undefined): PostTarget {
   const clean = (authority ?? '').replace(/^@/, '');
   if (!clean || !rkey) return { ok: false, reason: 'A post’s address needs an account and a record key.' };
-  if (!/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) return { ok: false, reason: `"${rkey}" is not a valid record key.` };
+  if (!/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) return { ok: false, reason: `${quotedInput(rkey)} is not a valid record key.` };
   if (!/^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(clean) && !/^([a-z0-9-]+\.)+[a-z0-9-]+$/i.test(clean)) {
-    return { ok: false, reason: `"${clean}" is not a handle or a DID.` };
+    return { ok: false, reason: notAHandleOrDid(clean) };
   }
   return { ok: true, authority: clean.startsWith('did:') ? clean : clean.toLowerCase(), rkey };
 }

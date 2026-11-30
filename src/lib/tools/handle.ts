@@ -19,6 +19,8 @@
  * itself.
  */
 
+import { quoted } from './messages';
+
 export type HandleInput = { ok: true; handle: string } | { ok: false; reason: string };
 
 /**
@@ -185,7 +187,7 @@ export function readDnsRecords(records: string[]): MethodReading {
     return { did: null, absent: false, problem: 'The record must read exactly did=<your DID>, with no spaces and in lower case.' };
   }
   if (!isDid(did)) {
-    return { did: null, absent: false, problem: `"${did}" is not a valid did:plc or did:web identifier.` };
+    return { did: null, absent: false, problem: `${quoted(did)} is not a valid did:plc or did:web identifier.` };
   }
   return { did, absent: false, problem: null };
 }

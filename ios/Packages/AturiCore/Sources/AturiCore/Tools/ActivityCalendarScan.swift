@@ -131,7 +131,7 @@ public enum ActivityCalendarScan {
             identity = try await resolver.resolveIdentifier(actor)
         } catch {
             try Task.checkCancellation()
-            throw AccountCheckError("\(actor) could not be resolved. Check the spelling, or try its DID.")
+            throw AccountCheckError(ToolMessages.accountNotFound(actor))
         }
         if let inactive = identity.repoStatus {
             throw AccountCheckError(

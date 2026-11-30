@@ -116,7 +116,7 @@ export default function XrpcConsoleResponse({
     return <ToolEmpty>Fill in the parameters and send the request. The response appears here.</ToolEmpty>;
   }
   if (run.status === 'loading') return <ToolSkeleton rows={5} />;
-  if (run.status === 'error') return <ToolError onRetry={run.rerun}>{run.error}</ToolError>;
+  if (run.status === 'error') return <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>;
 
   const result = run.data;
 

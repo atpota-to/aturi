@@ -64,7 +64,7 @@ final class AccountToolModelsTests: XCTestCase {
         model.check(.account(actor: "nobody.invalid"), added: [])
         await model.waitForRuns()
         XCTAssertEqual(model.base.status, .error)
-        XCTAssertEqual(model.base.error, "nobody.invalid does not resolve to an account. Check the spelling, or use its DID.")
+        XCTAssertEqual(model.base.error, "\u{201C}nobody.invalid\u{201D} does not resolve to an account. Check the spelling, or use its DID.")
     }
 
     // MARK: Visibility

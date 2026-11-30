@@ -333,7 +333,7 @@ public struct LabelsClient: Sendable {
         }
         try Task.checkCancellation()
         guard let did else {
-            throw AccountCheckError("\(target.actor) does not resolve to an account. Check the spelling, or use its DID.")
+            throw AccountCheckError(ToolMessages.accountNotFound(target.actor))
         }
         let subject = Labels.subjectFor(target, did: did)
         let asked = Labels.cleanLabelerDids([Labels.blueskyModerationDid] + added.compactMap { $0.did })

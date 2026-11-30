@@ -68,8 +68,8 @@ public enum FeedInspector {
 
     private static func target(_ authority: String, _ rkey: String) -> Input {
         let clean = authority.hasPrefix("@") ? String(authority.dropFirst()) : authority
-        if !isAuthority(clean) { return .invalid("\"\(authority)\" is not a handle or a DID.") }
-        if !isRecordKey(rkey) { return .invalid("\"\(rkey)\" is not a valid record key.") }
+        if !isAuthority(clean) { return .invalid(ToolMessages.notAHandleOrDid(authority)) }
+        if !isRecordKey(rkey) { return .invalid("\(ToolMessages.quoted(rkey)) is not a valid record key.") }
         return .ok(authority: clean.hasPrefix("did:") ? clean : clean.lowercased(), rkey: rkey)
     }
 

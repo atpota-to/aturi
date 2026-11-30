@@ -258,7 +258,7 @@ public enum HandleDebug {
             return MethodReading(did: nil, absent: false, problem: "The record must read exactly did=<your DID>, with no spaces and in lower case.")
         }
         if !isDid(did) {
-            return MethodReading(did: nil, absent: false, problem: "\"\(did)\" is not a valid did:plc or did:web identifier.")
+            return MethodReading(did: nil, absent: false, problem: "\(ToolMessages.quoted(did)) is not a valid did:plc or did:web identifier.")
         }
         return MethodReading(did: did, absent: false, problem: nil)
     }

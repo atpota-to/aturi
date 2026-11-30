@@ -117,7 +117,7 @@ export default function PdsVersionCheck() {
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
       {run.status === 'loading' && !target && (
         <ToolVerdict tone="info" title="Finding the PDS" icon={VERDICT_ICON.pending}>
           Working out whether this is a PDS hostname or an account.

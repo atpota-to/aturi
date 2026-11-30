@@ -15,6 +15,7 @@ import { getList, getProfilesResult, type AppViewProfile } from '@/utils/atproto
 import { backlinksFromPage, getBacklinks, type BacklinksPage } from '@/utils/atproto/constellation';
 import { getRecordsByUris, mapWithConcurrency, resolveMiniDoc } from '@/utils/atproto/slingshot';
 import { resolveActor } from './labelsClient';
+import { FinalError, accountNotFound } from './messages';
 import {
   LISTITEM_SOURCE,
   LIST_PAGE_SIZE,
@@ -65,7 +66,7 @@ const cleanHandle = (handle: string | null | undefined) =>
  */
 export async function loadAccount(actor: string, signal: AbortSignal): Promise<Account> {
   const did = await resolveActor(actor);
-  if (!did) throw new Error(`${actor} does not resolve to an account. Check the spelling, or use its DID.`);
+  if (!did) throw new FinalError(accountNotFound(actor));
 
   let profile: ProfileWithVerification | null = null;
   try {

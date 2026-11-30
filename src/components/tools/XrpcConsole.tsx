@@ -9,6 +9,7 @@ import { Nsid, Segmented } from '@/components/explore/lexicons/primitives';
 import { lookupLexiconSchema } from '@/utils/atproto/lexiconSchemaLookup';
 import { resolveMiniDoc } from '@/utils/atproto/slingshot';
 import { toolHref } from '@/lib/tools/catalog';
+import { FinalError, accountNotFound } from '@/lib/tools/messages';
 import {
   HOST_CHOICES,
   buildRequestUrl,
@@ -136,7 +137,7 @@ async function originFor(request: ConsoleRequest, signal: AbortSignal): Promise<
     throw new Error('Name the account whose PDS should answer, or send the request somewhere else.');
   }
   const identity = await resolveMiniDoc(account, signal);
-  if (!identity?.pds) throw new Error(`No PDS could be found for ${account}. Check the handle or DID.`);
+  if (!identity?.pds) throw new FinalError(accountNotFound(account));
   return identity.pds.replace(/\/$/, '');
 }
 

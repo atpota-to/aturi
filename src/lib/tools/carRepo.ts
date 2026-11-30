@@ -29,8 +29,9 @@
 
 import { CborError, CidLink, cborToJson, decodeCbor, type CborValue } from './cbor';
 import { createCarReader, type CarFile } from './car';
+import { FinalError } from './messages';
 
-export class RepoError extends Error {
+export class RepoError extends FinalError {
   constructor(message: string) {
     super(message);
     this.name = 'RepoError';

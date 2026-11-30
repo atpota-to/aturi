@@ -20,6 +20,7 @@
  */
 
 import { matchSupportedUrl } from '@/utils/reverseParsers';
+import { notAHandleOrDid, quoted } from './messages';
 
 export const FEED_COLLECTION = 'app.bsky.feed.generator';
 
@@ -45,8 +46,8 @@ function isAuthority(value: string): boolean {
 
 function target(authority: string, rkey: string): FeedTarget {
   const clean = authority.replace(/^@/, '');
-  if (!isAuthority(clean)) return { ok: false, reason: `"${authority}" is not a handle or a DID.` };
-  if (!isRecordKey(rkey)) return { ok: false, reason: `"${rkey}" is not a valid record key.` };
+  if (!isAuthority(clean)) return { ok: false, reason: notAHandleOrDid(authority) };
+  if (!isRecordKey(rkey)) return { ok: false, reason: `${quoted(rkey)} is not a valid record key.` };
   return { ok: true, authority: clean.startsWith('did:') ? clean : clean.toLowerCase(), rkey };
 }
 

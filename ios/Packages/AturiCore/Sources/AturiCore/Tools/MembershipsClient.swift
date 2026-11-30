@@ -130,7 +130,7 @@ public struct MembershipsClient: Sendable {
     /// it falls back to the bare identity rather than failing.
     public func loadAccount(_ actor: String) async throws -> Account {
         guard let did = await labels.resolveActor(actor) else {
-            throw AccountCheckError("\(actor) does not resolve to an account. Check the spelling, or use its DID.")
+            throw AccountCheckError(ToolMessages.accountNotFound(actor))
         }
         try Task.checkCancellation()
         guard let profile = await appView.getProfile(did) else {
