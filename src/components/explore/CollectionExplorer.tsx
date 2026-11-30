@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, FilePenLine, X, Loader2, Search } from 'lucide-react';
+import { BookOpen, FilePenLine, X, Loader2, Search, SearchX } from 'lucide-react';
 import { listRecordsPage, type AtRecord } from '@/utils/atproto/pdsClient';
 import {
   msUntilBudget,
@@ -21,6 +21,7 @@ import AppearIn from './AppearIn';
 import Breadcrumb from './Breadcrumb';
 import ShareLinkChip from './ShareLinkChip';
 import { useRepoIdentity } from './useRepoIdentity';
+import { useRepoCollections } from './useRepoCollections';
 import CollectionEditBar from './CollectionEditBar';
 import CollectionRecordRow from './CollectionRecordRow';
 import RecordFile, { RecordFileSkeleton } from './RecordFile';
@@ -537,11 +538,17 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
   // Clear the published snapshot when this list unmounts.
   useEffect(() => () => setBar(null), [setBar]);
 
+  // A collection the repository doesn't list (describeRepo), with no records
+  // to say otherwise: the page says so rather than drawing an empty list
+  // with Live, Edit and a search for records that aren't there.
+  const repoCollections = useRepoCollections(identity.did, identity.pds);
+  const missing = repoCollections !== null && !repoCollections.has(collection) && records.length === 0;
+
   // The way *into* selection mode, for when the in-page Edit button has
   // scrolled away. Only for the repo's owner: a logged-out visitor's Edit
   // reveals an in-page sign-in prompt, which is no use from down here.
   useChromeBarAction(
-    canEdit && !editing && controlsOffscreen
+    canEdit && !editing && controlsOffscreen && !missing
       ? {
           label: 'Edit',
           title: 'Select records to delete',
@@ -551,20 +558,24 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
   );
 
   // The collection page's find action: search the records you've fetched.
-  useChromeBarField({
-    placeholder: 'Search records…',
-    label: 'Search records in this collection',
-    value: filter,
-    onChange: setFilter,
-    resultsId: CHROME_RESULTS_ID,
-    inPage: true,
-    status:
-      records.length === 0
-        ? null
-        : query
-          ? `${formatCount(visibleRecords.length)}/${formatCount(records.length)}`
-          : `${formatCount(records.length)}${done ? '' : '+'}`,
-  });
+  useChromeBarField(
+    missing
+      ? null
+      : {
+          placeholder: 'Search records…',
+          label: 'Search records in this collection',
+          value: filter,
+          onChange: setFilter,
+          resultsId: CHROME_RESULTS_ID,
+          inPage: true,
+          status:
+            records.length === 0
+              ? null
+              : query
+                ? `${formatCount(visibleRecords.length)}/${formatCount(records.length)}`
+                : `${formatCount(records.length)}${done ? '' : '+'}`,
+        },
+  );
 
   const appDomain = appDomainFor(groupPrefix(collection));
   const countLabel =
@@ -810,6 +821,36 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
     </div>
   );
 
+  // Not in the repository: the trail and the name, then a card saying so
+  // where the records would be. Nothing to stream, edit or search.
+  if (missing) {
+    return (
+      <div className="fx-explorer" data-page="collection">
+        <div className="fx-head">
+          <AppearIn rise>
+            <div className="fx-titlebar">
+              <div className="fx-titlebar-text">
+                <Breadcrumb
+                  handle={identity.handle}
+                  did={identity.did}
+                  pds={identity.pds}
+                  collection={collection}
+                  titled
+                />
+                {titleRow}
+              </div>
+            </div>
+          </AppearIn>
+        </div>
+        <div className="fx-main">
+          <AppearIn delay={0.05}>
+            <MissingCollection identity={identity} collection={collection} count={repoCollections?.size ?? 0} />
+          </AppearIn>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fx-explorer" data-page="collection">
       {/* The page's own controls live in this head: Live / Edit and the
@@ -863,6 +904,46 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
           />
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A collection the repository doesn't list, said as the record page says a
+ * record isn't there (RecordExplorer, RecordErrorPanel), in the same card:
+ * the account's other collections are one way on, and the lexicon's use
+ * across the network the other.
+ */
+function MissingCollection({
+  identity,
+  collection,
+  count,
+}: {
+  identity: IdentityBundle;
+  collection: string;
+  /** How many collections the repository does list. */
+  count: number;
+}) {
+  const who = identity.handle ? `@${identity.handle}` : identity.did;
+  const repoHref = `/explore/${encodeRepo(identity.handle || identity.did)}`;
+  return (
+    <div className="fn-rec-card fn-rec-error">
+      <div className="fn-rec-error-kicker">
+        <SearchX size={14} aria-hidden />
+        Not found
+      </div>
+      <h2>This account has no such collection</h2>
+      <p>
+        <strong>{who}</strong>&rsquo;s repository lists {formatCount(count)}{' '}
+        {count === 1 ? 'collection' : 'collections'}, and <code>{collection}</code> isn&rsquo;t one of
+        them. The link may be wrong, or the account has never written a record of this kind.
+      </p>
+      <Link href={repoHref} prefetch={false} className="fn-rec-error-link">
+        See {who}&rsquo;s collections →
+      </Link>
+      <Link href={lexiconPathFor(collection)} prefetch={false} className="fn-rec-error-link">
+        See how {collection} is used across the atmosphere →
+      </Link>
     </div>
   );
 }
