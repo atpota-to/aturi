@@ -401,9 +401,15 @@ export type VersionStanding =
       latest: PdsRelease;
       /** The releases it lacks, oldest first, ending with the latest. */
       missed: PdsRelease[];
+      /**
+       * Those counted against the host: every one that came out longer ago
+       * than RECENT_RELEASE_MS, or has no date to tell. "N releases behind"
+       * is this many.
+       */
+      counted: PdsRelease[];
       /** When the first of them was published: how long it has been behind. */
       since: number | null;
-      /** Every one of them came out within RECENT_RELEASE_MS. */
+      /** Every one of them came out within RECENT_RELEASE_MS, so none is counted. */
       recent: boolean;
     };
 
@@ -424,13 +430,15 @@ export function versionStanding(version: string, list: PdsReleaseList, now: numb
   // out of order (0.5.51 came out half a day before 0.5.50).
   const times = missed.map((release) => release.published).filter((at): at is number => at !== null);
   const since = times.length === missed.length ? Math.min(...times) : null;
+  const counted = missed.filter((release) => release.published === null || now - release.published >= RECENT_RELEASE_MS);
   return {
     state: 'behind',
     running,
     latest,
     missed,
+    counted,
     since,
-    recent: since !== null && now - since < RECENT_RELEASE_MS,
+    recent: counted.length === 0,
   };
 }
 
@@ -467,6 +475,18 @@ export function formatSpan(ms: number): string {
 
 export function releasesBehind(n: number): string {
   return `${n} ${n === 1 ? 'release' : 'releases'} behind`;
+}
+
+/**
+ * The releases a host lacks but is not yet counted as behind on, in a
+ * sentence to close the verdict, so the count beside it adds up.
+ */
+function freshNote(standing: Extract<VersionStanding, { state: 'behind' }>): string {
+  const fresh = standing.missed.length - standing.counted.length;
+  if (fresh === 0) return '';
+  return fresh === 1
+    ? ' One newer release came out in the last two days and isn’t counted.'
+    : ` ${fresh} newer releases came out in the last two days and aren’t counted.`;
 }
 
 /** Why a version that cannot be compared cannot be, in a sentence that follows "It reports …". */
@@ -542,11 +562,10 @@ export function pdsVersionVerdict(
         text: `It runs ${running.version}. npm tags ${latest.version} as the latest release of ${name}.`,
       };
     }
-    const n = standing.missed.length;
     if (standing.recent && standing.since !== null) {
       return {
         tone: 'info',
-        title: `${host} is ${releasesBehind(n)}, as of ${formatSpan(now - standing.since)} ago`,
+        title: `${host} is ${releasesBehind(standing.missed.length)}, as of ${formatSpan(now - standing.since)} ago`,
         text: `It runs ${running.version}. The latest release of ${name} is ${latest.version}, and a host that updates overnight may not have it yet.`,
       };
     }
@@ -554,12 +573,13 @@ export function pdsVersionVerdict(
     const first = standing.missed.find((release) => release.published === standing.since) ?? standing.missed[0];
     return {
       tone: 'warn',
-      title: `${host} is ${releasesBehind(n)}`,
+      title: `${host} is ${releasesBehind(standing.counted.length)}`,
       text:
         `It runs ${running.version}${published(running)}. The latest release of ${name} is ${latest.version}.` +
         (standing.since !== null
           ? ` Behind since ${formatReleaseDay(standing.since)}, when ${first.version} came out (${formatSpan(now - standing.since)} ago).`
-          : ''),
+          : '') +
+        freshNote(standing),
     };
   }
   return {
@@ -622,7 +642,6 @@ export function pdsVersionBadge(
           : `${running.version} is newer than ${latest.version}, the release tagged latest.`,
     };
   }
-  const n = standing.missed.length;
   if (standing.recent && standing.since !== null) {
     return {
       tone: 'quiet',
@@ -632,10 +651,11 @@ export function pdsVersionBadge(
   }
   return {
     tone: 'warn',
-    label: releasesBehind(n),
+    label: releasesBehind(standing.counted.length),
     title:
       `Runs ${running.version}. The latest release of ${name} is ${latest.version}.` +
-      (standing.since !== null ? ` Behind since ${formatReleaseDay(standing.since)}.` : ''),
+      (standing.since !== null ? ` Behind since ${formatReleaseDay(standing.since)}.` : '') +
+      freshNote(standing),
   };
 }
 
