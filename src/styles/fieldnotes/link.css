@@ -197,6 +197,14 @@
   padding: 1.125rem !important;
 }
 
+/* The "View record data" strip reaches the card's edges by pulling out by
+   the card's padding. Its base rule assumes 20px (16px on phones); with the
+   padding trimmed above it overran the border, or fell short of it. */
+.waypoint-page .post-preview.card .fn-post-foot {
+  margin: -4px -1.125rem -1.125rem;
+  padding: 10px 1.125rem;
+}
+
 .waypoint-page .post-preview.card:hover {
   border-color: var(--border-medium);
 }
