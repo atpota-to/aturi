@@ -26,7 +26,7 @@ import GroupHeader from './GroupHeader';
 import { animate, MOTION, unfoldIn } from '@/lib/motion';
 import LeafRow from './LeafRow';
 import CollectionFolders, { CollectionsDisplaySwitch } from './CollectionFolders';
-import { useCollectionsDisplay } from '../workbench/useExplorerView';
+import { useCollectionsDisplay } from '../useCollectionsDisplay';
 
 export default function CollectionsTab({
   identity,
@@ -44,8 +44,8 @@ export default function CollectionsTab({
   /** The collection being viewed, highlighted in the tree. */
   current?: string;
   /**
-   * Keep the pin buttons in the sidebar tree. For the workbench, whose rail
-   * is the only collections tree there is, so pinning has to live in it.
+   * Keep the pin buttons in the sidebar tree, for the account's sidebar
+   * (AccountFrame), which is the only collections tree beside a collection.
    */
   pinnable?: boolean;
 }) {

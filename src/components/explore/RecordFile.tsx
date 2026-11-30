@@ -5,21 +5,21 @@ import type { AtRecord } from '@/utils/atproto/pdsClient';
 import { rkeyFromAtUri } from '@/utils/atproto/urls';
 import { tidToDate, formatTidRelative } from '@/utils/atproto/tid';
 import { previewFor } from '@/utils/atproto/previewExtractors';
-import { SkeletonBar } from '../skeletons/primitives';
+import { SkeletonBar } from './skeletons/primitives';
 import { FileGlyph, fileKindOf } from './FileIcons';
 
 /** An ISO 8601 date-time and nothing else, as `createdAt` fields hold. */
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})?$/;
 
 /**
- * One record as a file in the Files view's icon layout: its kind on the
- * icon, its record key as the name, then what it says and when it was made.
- * The icon-layout twin of <CollectionRecordRow>, and like it purely
- * presentational: <CollectionList> owns the selection state.
+ * One record as a file, when a collection's records are shown as Files:
+ * its kind on the icon, its record key as the name, then what it says and
+ * when it was made. The icon-layout twin of <CollectionRecordRow>, and like
+ * it purely presentational: <CollectionList> owns the selection state.
  *
- * Browsing, the tile is a link the shell opens beside the grid; a double
- * click gives the record the full width, as opening a file would. In
- * selection mode it is a checkbox label instead.
+ * Browsing, the tile is a link the page opens beside the grid on a wide
+ * screen (CollectionInspector). In selection mode it is a checkbox label
+ * instead.
  */
 export default function RecordFile({
   rec,
@@ -29,7 +29,6 @@ export default function RecordFile({
   collection,
   onToggleSelect,
   current,
-  onOpenWide,
 }: {
   rec: AtRecord;
   editing: boolean;
@@ -39,7 +38,6 @@ export default function RecordFile({
   onToggleSelect: (uri: string) => void;
   /** The record open in the preview pane. */
   current?: boolean;
-  onOpenWide?: () => void;
 }) {
   const rkey = rkeyFromAtUri(rec.uri) || '';
   const tidDate = tidToDate(rkey);
@@ -81,7 +79,6 @@ export default function RecordFile({
           className="fx-fd-tile"
           data-current={current || undefined}
           aria-current={current ? 'true' : undefined}
-          onDoubleClick={onOpenWide}
         >
           {body}
         </Link>

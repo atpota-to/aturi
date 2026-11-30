@@ -2,32 +2,17 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
-import { BarChart3, Braces, ChevronRight, FolderTree, List, Pin, Search, Sparkles, Sprout, type LucideIcon } from 'lucide-react';
+import { Braces, ChevronRight, FolderTree, Pin, Search } from 'lucide-react';
 import { usePreferences } from '@/components/PreferencesProvider';
-import {
-  homeScopeFor,
-  LEXICON_LIST_LABELS,
-  LEXICON_LISTS,
-  type LexiconList,
-  type LexiconLocation,
-  type LexiconScope,
-} from '@/lib/lexiconExplorer';
+import { homeScopeFor, type LexiconLocation, type LexiconScope } from '@/lib/lexiconExplorer';
 import { isPinGroup, pinGroupPrefix, PIN_GROUP_SUFFIX, toggleLexiconExplorerPin } from '@/utils/preferences';
 import { searchLexicons } from '@/utils/ufos/client';
 import type { NsidCount } from '@/utils/ufos/config';
 import { formatCount } from '@/utils/ufos/format';
 import { namespaceKey } from '@/utils/ufos/nsid';
-import { SkeletonBar } from '../../skeletons/primitives';
-import LexiconFavicon from '../../tabs/LexiconFavicon';
-import { FileGlyph, FolderGlyph, fileKindOf } from '../../workbench/FileIcons';
+import { SkeletonBar } from '../skeletons/primitives';
+import LexiconFavicon from '../tabs/LexiconFavicon';
 import { namespaceListing, useActiveNamespaces, type NamespaceEntry } from './useLexiconData';
-
-export const LIST_ICONS: Record<LexiconList, LucideIcon> = {
-  trending: Sparkles,
-  top: BarChart3,
-  new: Sprout,
-  all: List,
-};
 
 /** Builds the address of somewhere else, keeping the window and the metric. */
 export type AddressFor = (to: { scope: LexiconScope; nsid?: string | null }) => string;
@@ -38,7 +23,7 @@ export type AddressFor = (to: { scope: LexiconScope; nsid?: string | null }) => 
  * account explorer lifts in every account's collections. It is part of the
  * synced preferences, so it follows a signed-in visitor between devices.
  */
-export function useLexiconPins() {
+function useLexiconPins() {
   const { prefs, update } = usePreferences();
   const pins = prefs.lexiconExplorerPins;
   const set = useMemo(() => new Set(pins), [pins]);
@@ -47,35 +32,21 @@ export function useLexiconPins() {
 }
 
 /**
- * The lexicons workbench's rail: a find field, the four ways to list the
- * whole network, what the visitor has pinned, and the busiest namespaces as
- * a tree that opens a level at a time.
- *
- * Every place is a link the shell turns into a move (LexiconShell), so a
- * middle-click still opens it in a tab of its own.
+ * The lexicon pages' sidebar: a find field, what the visitor has pinned, and
+ * the busiest namespaces as a tree that opens a level at a time. The four
+ * lists of the whole network stay out of it: the landing page shows them
+ * together.
  */
 export default function LexiconRail({
   loc,
   addressFor,
   navigate,
-  files,
-  onDone,
-  lists = true,
 }: {
   loc: LexiconLocation;
   addressFor: AddressFor;
   navigate: (to: string) => void;
-  /** The Files view draws namespaces as folders and lexicons as files. */
-  files: boolean;
-  onDone: () => void;
-  /**
-   * The four lists of the whole network. Classic's sidebar leaves them
-   * out: its landing page shows them together (LexiconFrame).
-   */
-  lists?: boolean;
 }) {
   const { pins, isPinned, toggle } = useLexiconPins();
-  const listOpen = loc.scope.kind === 'list' ? loc.scope.list : null;
 
   return (
     <>
@@ -89,32 +60,9 @@ export default function LexiconRail({
           </Link>
           <span className="fx-lx-railsub">Record types, network-wide</span>
         </div>
-        <button type="button" className="fx-btn fx-btn-sm fx-wb-done" onClick={onDone}>
-          Done
-        </button>
       </div>
 
       <LexiconFind addressFor={addressFor} navigate={navigate} />
-
-      {lists && (
-        <nav aria-label="Lists" className="fx-wb-views">
-          {LEXICON_LISTS.map((list) => {
-            const Icon = LIST_ICONS[list];
-            return (
-              <Link
-                key={list}
-                href={addressFor({ scope: { kind: 'list', list } })}
-                prefetch={false}
-                className="fx-wb-view"
-                aria-current={listOpen === list ? 'page' : undefined}
-              >
-                <Icon size={14} aria-hidden />
-                {LEXICON_LIST_LABELS[list]}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
 
       <div className="fx-wb-tree fx-lx-tree">
         {pins.length > 0 && (
@@ -141,7 +89,7 @@ export default function LexiconRail({
                         aria-current={current ? 'page' : undefined}
                         title={group ? `${name}.*` : name}
                       >
-                        <Glyph files={files} kind={group ? 'namespace' : 'lexicon'} name={name} />
+                        <Glyph kind={group ? 'namespace' : 'lexicon'} />
                         <span className="fx-row-text">
                           {name}
                           {group && <span className="fx-row-dim">.*</span>}
@@ -155,14 +103,13 @@ export default function LexiconRail({
             </ul>
           </>
         )}
-        <NamespaceTree loc={loc} addressFor={addressFor} files={files} isPinned={isPinned} toggle={toggle} />
+        <NamespaceTree loc={loc} addressFor={addressFor} isPinned={isPinned} toggle={toggle} />
       </div>
     </>
   );
 }
 
-function Glyph({ files, kind, name }: { files: boolean; kind: 'namespace' | 'lexicon'; name: string }) {
-  if (files) return kind === 'namespace' ? <FolderGlyph prefix={namespaceKey(name)} /> : <FileGlyph kind={fileKindOf(name)} />;
+function Glyph({ kind }: { kind: 'namespace' | 'lexicon' }) {
   return kind === 'namespace' ? (
     <FolderTree size={13} aria-hidden className="fx-lx-glyph" data-kind="namespace" />
   ) : (
@@ -345,13 +292,11 @@ function openPrefixOf(loc: LexiconLocation): string | null {
 function NamespaceTree({
   loc,
   addressFor,
-  files,
   isPinned,
   toggle,
 }: {
   loc: LexiconLocation;
   addressFor: AddressFor;
-  files: boolean;
   isPinned: (entry: string) => boolean;
   toggle: (entry: string) => void;
 }) {
@@ -428,7 +373,6 @@ function NamespaceTree({
                   depth={0}
                   loc={loc}
                   addressFor={addressFor}
-                  files={files}
                   expanded={expanded}
                   flip={flip}
                   isPinned={isPinned}
@@ -448,7 +392,6 @@ function TreeNode({
   depth,
   loc,
   addressFor,
-  files,
   expanded,
   flip,
   isPinned,
@@ -458,7 +401,6 @@ function TreeNode({
   depth: number;
   loc: LexiconLocation;
   addressFor: AddressFor;
-  files: boolean;
   expanded: Set<string>;
   flip: (prefix: string) => void;
   isPinned: (entry: string) => boolean;
@@ -508,7 +450,7 @@ function TreeNode({
           aria-current={current ? 'page' : undefined}
           title={prefix}
         >
-          {depth === 0 && !files ? <LexiconFavicon prefix={prefix} /> : <Glyph files={files} kind="namespace" name={prefix} />}
+          {depth === 0 ? <LexiconFavicon prefix={prefix} /> : <Glyph kind="namespace" />}
           <span className="fx-row-text">{label}</span>
         </Link>
         <PinButton pinned={isPinned(groupEntry)} onToggle={() => toggle(groupEntry)} name={`${prefix}.*`} />
@@ -534,7 +476,6 @@ function TreeNode({
                   depth={depth + 1}
                   loc={loc}
                   addressFor={addressFor}
-                  files={files}
                   expanded={expanded}
                   flip={flip}
                   isPinned={isPinned}
@@ -547,7 +488,6 @@ function TreeNode({
                   depth={depth + 1}
                   loc={loc}
                   addressFor={addressFor}
-                  files={files}
                   accounts={child.counts.dids_estimate}
                   pinned={isPinned(child.name)}
                   toggle={toggle}
@@ -566,7 +506,6 @@ function TreeLeaf({
   depth,
   loc,
   addressFor,
-  files,
   accounts,
   pinned,
   toggle,
@@ -575,7 +514,6 @@ function TreeLeaf({
   depth: number;
   loc: LexiconLocation;
   addressFor: AddressFor;
-  files: boolean;
   accounts: number;
   pinned: boolean;
   toggle: (entry: string) => void;
@@ -592,7 +530,7 @@ function TreeLeaf({
           aria-current={current ? 'page' : undefined}
           title={nsid}
         >
-          <Glyph files={files} kind="lexicon" name={nsid} />
+          <Glyph kind="lexicon" />
           <span className="fx-row-text">{nsid.slice(nsid.lastIndexOf('.') + 1)}</span>
           <span className="fx-row-count" title={`${accounts.toLocaleString()} accounts`}>
             {formatCount(accounts)}

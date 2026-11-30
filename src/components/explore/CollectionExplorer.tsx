@@ -23,8 +23,8 @@ import ShareLinkChip from './ShareLinkChip';
 import { useRepoIdentity } from './useRepoIdentity';
 import CollectionEditBar from './CollectionEditBar';
 import CollectionRecordRow from './CollectionRecordRow';
-import RecordFile, { RecordFileSkeleton } from './workbench/RecordFile';
-import { useCollectionsDisplay } from './workbench/useExplorerView';
+import RecordFile, { RecordFileSkeleton } from './RecordFile';
+import { useCollectionsDisplay } from './useCollectionsDisplay';
 import { CollectionsDisplaySwitch } from './tabs/CollectionFolders';
 import { RecordInspector, useRecordInspector } from './CollectionInspector';
 import NotFoundPanel from '@/components/NotFoundPanel';
@@ -51,56 +51,6 @@ type Props = {
   collection: string;
 };
 
-/**
- * How the record list is hosted when it isn't the collection page: as a pane
- * of the workbench or the Files view (workbench/ExplorerShell.tsx), which
- * draw the frame, the breadcrumb and the sidebar themselves and show the open
- * record beside the list rather than on a page of its own.
- */
-export type CollectionPaneOptions = {
-  /** `rows` is the record table; `icons` draws each record as a file. */
-  display: 'rows' | 'icons';
-  /** The record open beside the list, which wears the selected fill. */
-  currentRkey?: string | null;
-  /**
-   * Called when the collection turns out to hold exactly one record, where
-   * the collection page leaves for that record's page.
-   */
-  onSingleton: (rkey: string) => void;
-  /**
-   * The records on screen, in order: the host steps through them, and shows
-   * one at once when it is opened rather than reading it again first.
-   */
-  onVisibleRecords?: (records: AtRecord[]) => void;
-  /** A record deleted beside the list: its row is dropped without a refetch. */
-  removedUri?: string | null;
-  /** A file double-clicked: the host gives the record the full width. */
-  onOpenWide?: () => void;
-  /**
-   * Where the Lexicon button goes. The host opens the lexicon beside the
-   * list, as it does a record, where the collection page leaves for the
-   * lexicon's own page.
-   */
-  lexiconHref?: string;
-  /**
-   * The host is showing something else over the list (what links to the
-   * open record) and keeps the list mounted under it, so coming back finds
-   * the same rows at the same scroll. Covered, the list gives up its place
-   * in the phone toolbar: the search and Edit there would act on rows that
-   * aren't on screen.
-   */
-  covered?: boolean;
-};
-
-/** The record list of one collection, as a pane. See {@link CollectionPaneOptions}. */
-export function CollectionPane({
-  identity,
-  collection,
-  ...pane
-}: { identity: IdentityBundle; collection: string } & CollectionPaneOptions) {
-  return <CollectionList identity={identity} collection={collection} pane={pane} />;
-}
-
 export default function CollectionExplorer({ repo, collection }: Props) {
   const { identity, error: identityError } = useRepoIdentity(repo);
 
@@ -122,25 +72,11 @@ export default function CollectionExplorer({ repo, collection }: Props) {
   );
 }
 
-function CollectionList({
-  identity,
-  collection,
-  pane,
-}: {
-  identity: IdentityBundle;
-  collection: string;
-  /** Set when hosted as a pane; the collection page leaves it out. */
-  pane?: CollectionPaneOptions;
-}) {
+function CollectionList({ identity, collection }: { identity: IdentityBundle; collection: string }) {
   const router = useRouter();
-  // Read by effects that must not re-run when the host re-renders with fresh
-  // callbacks.
-  const paneRef = useRef(pane);
-  paneRef.current = pane;
   // The page draws its records as the visitor chose on the Collections tab:
-  // rows, or files in Files. A pane is told by its host.
-  const pageDisplay = useCollectionsDisplay() === 'files' ? 'icons' : 'rows';
-  const display = pane?.display ?? pageDisplay;
+  // rows, or files in Files.
+  const display = useCollectionsDisplay() === 'files' ? 'icons' : 'rows';
   const { agent, did: signedInDid, session, loading: sessionLoading } = useAtprotoSession();
   const [records, setRecords] = useState<AtRecord[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
@@ -301,21 +237,8 @@ function CollectionList({
     if (records.length !== 1) return;
     const rkey = rkeyFromAtUri(records[0].uri);
     if (!rkey) return;
-    // As a pane there is no record page to leave for: the host opens the
-    // record beside the list instead.
-    if (paneRef.current) {
-      paneRef.current.onSingleton(rkey);
-      return;
-    }
     router.replace(`/explore/${repoSeg}/${collection}/${encodeURIComponent(rkey)}`);
   }, [done, loading, live, editing, records, repoSeg, collection, router]);
-
-  // A record deleted from the inspector beside the list: drop its row.
-  const removedUri = pane?.removedUri ?? null;
-  useEffect(() => {
-    if (!removedUri) return;
-    setRecords((prev) => prev.filter((r) => r.uri !== removedUri));
-  }, [removedUri]);
 
   // One lowercased haystack per record — its rkey plus its whole JSON body,
   // so a search finds records by content ("that post about mushrooms") and
@@ -343,33 +266,26 @@ function CollectionList({
     [records, haystacks, query],
   );
 
-  // The host steps through what's on screen (newer, older), so it is told
-  // the records in order whenever they change.
+  // The inspector steps through what's on screen (newer, older), in order.
   const visibleRkeys = useMemo(
     () => visibleRecords.map((r) => rkeyFromAtUri(r.uri) || ''),
     [visibleRecords],
   );
-  useEffect(() => {
-    paneRef.current?.onVisibleRecords?.(visibleRecords);
-  }, [visibleRecords]);
 
-  // On the page, a record opens beside the list on a wide screen
-  // (CollectionInspector.tsx); a pane's host has its own inspector.
-  const inspector = useRecordInspector({ enabled: !pane, collection, rkeys: visibleRkeys });
+  // A record opens beside the list on a wide screen (CollectionInspector.tsx).
+  const inspector = useRecordInspector({ collection, rkeys: visibleRkeys });
   const inspectedSeed = useMemo(
     () => (inspector.open ? visibleRecords[inspector.at] ?? null : null),
     [inspector.open, inspector.at, visibleRecords],
   );
 
-  // Stepping can land on a row outside the pane's scroller, or below the
-  // page's fold: bring it in.
-  const paneScrollRef = useRef<HTMLDivElement>(null);
-  const currentRkey = pane?.currentRkey ?? inspector.open;
+  // Stepping can land on a row below the page's fold: bring it in.
+  const currentRkey = inspector.open;
   useEffect(() => {
     if (!currentRkey) return;
-    const scope = pane ? paneScrollRef.current : document.getElementById(CHROME_RESULTS_ID);
+    const scope = document.getElementById(CHROME_RESULTS_ID);
     scope?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [currentRkey, pane]);
+  }, [currentRkey]);
 
   // Show the row skeleton only while the collection could still turn out to
   // have records: an empty set with pages left is the initial load, or the gap
@@ -625,7 +541,7 @@ function CollectionList({
   // scrolled away. Only for the repo's owner: a logged-out visitor's Edit
   // reveals an in-page sign-in prompt, which is no use from down here.
   useChromeBarAction(
-    canEdit && !editing && controlsOffscreen && !pane?.covered
+    canEdit && !editing && controlsOffscreen
       ? {
           label: 'Edit',
           title: 'Select records to delete',
@@ -635,24 +551,20 @@ function CollectionList({
   );
 
   // The collection page's find action: search the records you've fetched.
-  useChromeBarField(
-    pane?.covered
-      ? null
-      : {
-          placeholder: 'Search records…',
-          label: 'Search records in this collection',
-          value: filter,
-          onChange: setFilter,
-          resultsId: CHROME_RESULTS_ID,
-          inPage: true,
-          status:
-            records.length === 0
-              ? null
-              : query
-                ? `${formatCount(visibleRecords.length)}/${formatCount(records.length)}`
-                : `${formatCount(records.length)}${done ? '' : '+'}`,
-        },
-  );
+  useChromeBarField({
+    placeholder: 'Search records…',
+    label: 'Search records in this collection',
+    value: filter,
+    onChange: setFilter,
+    resultsId: CHROME_RESULTS_ID,
+    inPage: true,
+    status:
+      records.length === 0
+        ? null
+        : query
+          ? `${formatCount(visibleRecords.length)}/${formatCount(records.length)}`
+          : `${formatCount(records.length)}${done ? '' : '+'}`,
+  });
 
   const appDomain = appDomainFor(groupPrefix(collection));
   const countLabel =
@@ -662,9 +574,6 @@ function CollectionList({
         ? `${formatCount(visibleRecords.length)} of ${formatCount(records.length)} loaded`
         : `${formatCount(records.length)} ${done ? `record${records.length === 1 ? '' : 's'}` : 'loaded'}`;
 
-  // The pieces below are shared by the two ways this list is hosted: as its
-  // own page, and as a pane of the workbench or the Files view, which draw
-  // their own frame around it.
   const titleRow = (
     <div className="fx-title-row">
       <h1 className="fx-h1">{collection}</h1>
@@ -689,7 +598,7 @@ function CollectionList({
         Live
       </button>
       <Link
-        href={pane?.lexiconHref ?? lexiconPathFor(collection)}
+        href={lexiconPathFor(collection)}
         prefetch={false}
         className="fx-btn"
         title="This collection's lexicon: usage across the network and its schema"
@@ -725,15 +634,8 @@ function CollectionList({
       )}
       {/* No universal link route for collections — share the explorer URL.
           Hidden on phones, where the bottom bar's copy-link is on
-          screen at the same time (explorer.css). As a pane the host's
-          toolbar carries the copy-link for wherever you are. */}
-      {!pane && (
-        <ShareLinkChip
-          url={`/explore/${repoSeg}/${collection}`}
-          iconOnly
-          className="fx-title-share"
-        />
-      )}
+          screen at the same time (explorer.css). */}
+      <ShareLinkChip url={`/explore/${repoSeg}/${collection}`} iconOnly className="fx-title-share" />
     </div>
   );
 
@@ -796,18 +698,11 @@ function CollectionList({
             }
           }}
         />
-        {/* A pane too narrow for the count beside the field drops it
-            (workbench.css); a search keeps its tally here instead. */}
-        {pane && query && (
-          <span className="fx-field-status">
-            {formatCount(visibleRecords.length)}/{formatCount(records.length)}
-          </span>
-        )}
       </label>
       <span className="fx-records-tools-meta" aria-live="polite">
         {countLabel}
       </span>
-      {!pane && <CollectionsDisplaySwitch />}
+      <CollectionsDisplaySwitch />
     </div>
   );
 
@@ -840,7 +735,7 @@ function CollectionList({
 
   const list =
     display === 'icons' ? (
-      // The Files view: each record a file, named by its key.
+      // Files: each record a file, named by its key.
       <SkeletonSwap loading={awaitingFirstPage} skeleton={<RecordFileSkeleton />}>
         {visibleRecords.length > 0 && (
           <ul className="fx-fd-grid" data-editing={editing || undefined}>
@@ -854,7 +749,6 @@ function CollectionList({
                 collection={collection}
                 onToggleSelect={toggleSelect}
                 current={currentRkey !== null && visibleRkeys[i] === currentRkey}
-                onOpenWide={pane?.onOpenWide}
               />
             ))}
           </ul>
@@ -915,33 +809,6 @@ function CollectionList({
       )}
     </div>
   );
-
-  // As a pane: the title and actions stay put, the records scroll under
-  // them, and the foot stays in reach at the bottom. The host supplies the
-  // breadcrumb and the sidebar.
-  if (pane) {
-    return (
-      <div className="fx-wb-pane" data-display={pane.display}>
-        {/* `data-crumbed`: the host's breadcrumb ends on this collection, so
-            a phone, where the two would stack, shows the name once. */}
-        <div ref={setControlsNode} className="fx-wb-pane-head" data-crumbed>
-          <div className="fx-titlebar">
-            {titleRow}
-            {actions}
-          </div>
-          {editBlock}
-        </div>
-        <section aria-label="Records" className="fx-records fx-wb-records" id={CHROME_RESULTS_ID}>
-          {tools}
-          <div ref={paneScrollRef} className="fx-wb-scroll">
-            {messages}
-            {list}
-          </div>
-          {foot}
-        </section>
-      </div>
-    );
-  }
 
   return (
     <div className="fx-explorer" data-page="collection">

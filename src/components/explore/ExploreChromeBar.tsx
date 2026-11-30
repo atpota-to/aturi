@@ -382,9 +382,9 @@ function TransportButtons({ transport }: { transport: ChromeBarTransport }) {
 }
 
 /**
- * The button for the page's own panel (the stream monitor's filters, the
- * explorer workbench's collections), with a count of what's set in it, so a
- * narrowed view reads as narrowed while the panel is shut.
+ * The button for the page's own panel (the stream monitor's filters), with
+ * a count of what's set in it, so a narrowed view reads as narrowed while
+ * the panel is shut.
  */
 function PagePanelButton({ panel }: { panel: ChromeBarPanel }) {
   const name = panel.count > 0 ? `${panel.label}, ${panel.count} set` : panel.label;

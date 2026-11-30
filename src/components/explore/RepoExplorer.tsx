@@ -180,8 +180,7 @@ function RepoView({ identity }: { identity: IdentityBundle }) {
  * The account card: the AppView profile (unless the visitor hid the rich
  * preview), its relationships once read (ExchangeCard), the repo's identity
  * rows, then its label and visibility checks. Shared by the repo page and
- * the collection page's sidebar, and drawn by the Workbench and Files rails
- * too, so the checks are on every layout's card.
+ * the account's sidebar (RailAccount).
  */
 export function AccountCard({
   identity,

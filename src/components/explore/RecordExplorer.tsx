@@ -81,20 +81,17 @@ function paneTabOf(slotId: string, hasPreview: boolean): RecordPaneTab {
 }
 
 /**
- * How the record view is hosted when it isn't the record page: as the
- * inspector of the workbench or the Files view (workbench/ExplorerShell.tsx),
- * beside the list the record was opened from.
+ * How the record view is hosted when it isn't the record page: as a pane
+ * beside the list the record was opened from, a collection's records
+ * (CollectionInspector) or what links to an account (PeekableBacklinks).
  *
  * The page's sections are all still here, in the visitor's own order and
  * with their own hidden ones left out; a pane files them under tabs, since
- * it has a third of the page's width. Given the main width (`wide`) it lays
- * them out as the page does.
+ * it has a third of the page's width.
  */
 export type RecordPaneOptions = {
-  /** Stepping, widening and closing, drawn by the host in the pane's head. */
+  /** Stepping and closing, drawn by the host in the pane's head. */
   controls: ReactNode;
-  /** The pane has the main width: the page's two columns, not tabs. */
-  wide: boolean;
   /** The open tab, held by the host so it survives stepping to another record. */
   tab: RecordPaneTab;
   onTab: (tab: RecordPaneTab) => void;
@@ -103,9 +100,9 @@ export type RecordPaneOptions = {
   /** The record was deleted in the editor; the page would leave for the collection. */
   onDeleted: () => void;
   /**
-   * The host lists what links to the record in its main pane. The backlinks
-   * card then names the relationships and links each to its list there,
-   * rather than listing the records in a third of the page's width.
+   * Where each kind of link to the record is listed. The backlinks card then
+   * names the relationships and links each onward, rather than listing the
+   * records in a third of the page's width.
    */
   links?: BacklinksLauncher | null;
 };
@@ -225,9 +222,7 @@ function RecordView({
   }, [identity, collection, decodedRkey, seed]);
 
   const atUri = `at://${identity.did}/${collection}/${decodedRkey}`;
-  // Only while the pane sits beside the host's main pane: given the full
-  // width it covers that pane, and lists the linking records itself.
-  const launcher = pane && !pane.wide ? pane.links : null;
+  const launcher = pane ? pane.links : null;
   const repoSeg = encodeRepo(identity.handle || identity.did);
   const isPost = collection === 'app.bsky.feed.post';
   const hasRichCard = recordHasRichCard(collection, decodedRkey);
@@ -237,9 +232,9 @@ function RecordView({
   // defaults so first paint matches SSR and doesn't flicker.
   const settled = !prefsLoading;
   const recordSections = settled ? prefs.recordSections : DEFAULT_RECORD_SECTIONS;
-  // In a pane without the main width, the sections are filed under tabs
-  // rather than set in two columns (see the read-mode layout below).
-  const tabbed = Boolean(pane && !pane.wide);
+  // In a pane, the sections are filed under tabs rather than set in two
+  // columns (see the read-mode layout below).
+  const tabbed = Boolean(pane);
   // There the Preview tab is itself the switch: the card always shows under
   // it, with no "Hide rich preview" control beneath, and the page's setting
   // is left to the page. Otherwise a hidden card left the tab holding only
@@ -326,7 +321,7 @@ function RecordView({
   // them.
   const frame = (body: ReactNode, bar?: ReactNode) =>
     pane ? (
-      <div className="fn-rec fx-wb-rec" data-wide={pane.wide || undefined}>
+      <div className="fn-rec fx-wb-rec">
         <div className="fx-wb-insp-head">
           <h2 className="fx-wb-insp-rkey" title={decodedRkey}>
             {decodedRkey}
@@ -505,8 +500,8 @@ function RecordView({
 
   type Placed = { id: string; column: 'main' | 'aside'; node: ReactNode };
   const placed: Placed[] = [];
-  // The classic page has no account card, so the author's checks head its
-  // side column. In a workbench pane the rail beside it has the card.
+  // The record page has no account card, so the author's checks head its
+  // side column. A pane, beside a list, leaves them out.
   if (record && !pane) placed.push({ id: 'author', column: 'aside', node: <AuthorChecks identity={identity} /> });
   if (record && recordForPreview) {
     let recordPlaced = false;

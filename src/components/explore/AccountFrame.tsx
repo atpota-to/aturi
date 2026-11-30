@@ -31,8 +31,7 @@ import { SkeletonAccountCard, SkeletonBar, SkeletonTreePane } from './skeletons/
 import CollectionsTab from './tabs/CollectionsTab';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
-import RailAccount from './workbench/RailAccount';
-import { useExplorerView } from './workbench/useExplorerView';
+import RailAccount from './RailAccount';
 
 const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
   collections: FolderTree,
@@ -61,17 +60,8 @@ type Level = 'repo' | 'collection' | 'record';
  * pages: the sidebar stays where it was, with its tree folded and scrolled
  * as it was left, and only the page beside it changes. PageTransition holds
  * its key across those moves for the same reason.
- *
- * Only the classic layout has the frame. The Workbench and Files views draw
- * a full-window shell of their own, rail included (ExplorerShell).
  */
 export default function AccountFrame({ repo, children }: { repo: string; children: ReactNode }) {
-  const view = useExplorerView();
-  if (view !== 'classic') return <>{children}</>;
-  return <ClassicFrame repo={repo}>{children}</ClassicFrame>;
-}
-
-function ClassicFrame({ repo, children }: { repo: string; children: ReactNode }) {
   const [account, setAccount] = useState<FrameAccount | null>(null);
 
   useEffect(() => {
@@ -182,9 +172,7 @@ function AccountRail({
         <RailAccount
           identity={identity}
           base={base}
-          card
           browsing={level !== 'repo'}
-          onDone={() => {}}
           footer={
             <ProfileViewSwitch
               minimal={profileHidden}

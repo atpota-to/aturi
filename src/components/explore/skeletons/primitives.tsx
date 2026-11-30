@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { Skeleton, type SkeletonShape } from '@/components/SkeletonLoader';
-import { useBreadcrumbBar } from '../BreadcrumbContext';
 
 /**
  * Shared shapes for the explore route skeletons.
@@ -80,46 +79,29 @@ export function SkeletonBreadcrumb({
   /** Mirrors <Breadcrumb titled>: no bottom margin, trailing separator. */
   titled?: boolean;
 }) {
-  // The line <Breadcrumb> carries under itself on a phone, when it carries
-  // one (BreadcrumbBarProvider), held at the switch's size.
-  const bar = useBreadcrumbBar();
   return (
-    <>
-      <div
-        className="fx-crumbs"
-        // Carrying the switch, the row is its line of text and no taller, as
-        // the real one is, so the switch under it doesn't shift on load.
-        style={{ marginBottom: titled ? 0 : '1.5rem', minHeight: bar ? undefined : '1.5rem' }}
-      >
-        {widths.map((width, i) => (
-          <span key={i} className="fx-crumb">
-            {i > 0 && (
-              <span aria-hidden className="fx-crumb-sep">
-                /
-              </span>
-            )}
-            <SkeletonBar width={width} />
-          </span>
-        ))}
-        {titled && (
-          <span aria-hidden className="fx-crumb-sep">
-            /
-          </span>
-        )}
-        {share && (
-          <span style={{ marginLeft: 'auto' }}>
-            <SkeletonBar width="5.5rem" height="1.6rem" shape="control" />
-          </span>
-        )}
-      </div>
-      {bar && (
-        <div className="fx-crumbbar">
-          <span className="fx-crumbbar-skel">
-            <SkeletonBar width="100%" height="100%" shape="control" />
-          </span>
-        </div>
+    <div className="fx-crumbs" style={{ marginBottom: titled ? 0 : '1.5rem', minHeight: '1.5rem' }}>
+      {widths.map((width, i) => (
+        <span key={i} className="fx-crumb">
+          {i > 0 && (
+            <span aria-hidden className="fx-crumb-sep">
+              /
+            </span>
+          )}
+          <SkeletonBar width={width} />
+        </span>
+      ))}
+      {titled && (
+        <span aria-hidden className="fx-crumb-sep">
+          /
+        </span>
       )}
-    </>
+      {share && (
+        <span style={{ marginLeft: 'auto' }}>
+          <SkeletonBar width="5.5rem" height="1.6rem" shape="control" />
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -127,7 +109,7 @@ export function SkeletonBreadcrumb({
  * Stand-in for the explorer's account card (<ProfileHeader> with the identity
  * rows): round avatar, name and handle, two lines of bio, the three stats,
  * the DID / handle / PDS list and the "Open profile in…" row. `flat` drops
- * the frame, for the workbench's rail, where the card lies flat on the rail.
+ * the frame, for the sidebar, where the card lies flat on it.
  */
 export function SkeletonAccountCard({ flat = false }: { flat?: boolean }) {
   return (
@@ -521,39 +503,6 @@ export function SkeletonFieldCard({ rows = 5 }: { rows?: number }) {
  */
 export function SkeletonViewSwitch({ width = '8rem' }: { width?: string }) {
   return <SkeletonBar width={width} height="0.6rem" />;
-}
-
-/**
- * Stand-in for <AccountStats>' "Repo at a glance" tiles. Adopts the same
- * `.account-stats-grid` class the live tiles use, so the column count and the
- * mobile breakpoint come from one place.
- */
-export function SkeletonStatTiles({ tiles = 8 }: { tiles?: number }) {
-  return (
-    <div className="account-stats-grid">
-      {Array.from({ length: tiles }).map((_, i) => (
-        <div
-          key={i}
-          style={{
-            padding: '0.75rem 0.875rem',
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-medium)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.4rem',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <SkeletonBar width="1rem" height="1rem" />
-            <SkeletonBar width={['4.5rem', '3.5rem', '6rem', '4rem'][i % 4]} height="0.55rem" />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', height: '1.75rem' }}>
-            <SkeletonBar width={['2rem', '2.5rem', '1.5rem', '5rem'][i % 4]} height="0.9rem" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** Section heading — the serif `h2`s that label a page's blocks. */

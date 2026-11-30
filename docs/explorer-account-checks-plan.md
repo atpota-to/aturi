@@ -3,6 +3,10 @@
 Status: built. All milestones below are done; see Left over for what was
 not, and why.
 
+The Workbench and Files layouts named below have since been removed:
+Classic is the explorer's one layout, so what this plan says of the other
+two is a record of how it was built.
+
 Labels and Visibility (the shadowban checker) run by themselves for every
 account the Explorer opens, and show on the account card in all three
 layouts (Workbench, Files, Classic), with a full view one click away. Lists
