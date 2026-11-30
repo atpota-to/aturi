@@ -21,7 +21,7 @@ import {
   type Neighbourhood,
 } from '@/utils/atproto/graphData';
 import { useTreeMotion, type MotionNode } from './motion';
-import { Face, GraphDefs, atName, fmt, markProps, nameOf, openOn, relationColor, truncate, wrapLines, type FocusProps } from './shared';
+import { Face, GraphDefs, Legend, atName, fmt, markProps, nameOf, openOn, relationColor, truncate, wrapLines, type FocusProps } from './shared';
 
 /* ------------------------------------------------------------------ */
 /* Shared drawing                                                       */
@@ -338,9 +338,14 @@ export function FlowAccount({ data, focus, onFocus, onSelect }: { data: Neighbou
   const lastAt = last ? motion.place(last.key) : undefined;
   const focusedDid = focus?.kind === 'person' ? focus.person.did : null;
 
-  const colorOf = (did: string): string | undefined => {
+  // Each person's ring is their relation to the account, as the key under
+  // the chart says: from the read when they're in it, and otherwise from
+  // where they were found. The account's own followers follow it; anyone
+  // else read live has no measured link to it.
+  const colorOf = (did: string, group: string): string => {
     const p = people.get(did);
-    return p ? relationColor(relationOf(p)) : undefined;
+    if (p) return relationColor(relationOf(p));
+    return relationColor(group === `${subject.did}|followers` ? 'follower' : 'further');
   };
 
   const drawCard = (it: Card) => {
@@ -400,7 +405,7 @@ export function FlowAccount({ data, focus, onFocus, onSelect }: { data: Neighbou
           )}
         >
           <rect x={0} y={0} width={PERSON_W} height={CARD_H} rx={10} className="fx-graph-card" data-open={it.open || undefined} />
-          <Face x={28} y={CARD_H / 2} r={15} avatar={a.avatar} name={nameOf(a)} ring={colorOf(a.did)} />
+          <Face x={28} y={CARD_H / 2} r={15} avatar={a.avatar} name={nameOf(a)} ring={colorOf(a.did, it.parent)} />
           <text x={54} y={22} className="fx-graph-t-name">
             {truncate(nameOf(a), it.count != null ? 20 : 24)}
           </text>
@@ -470,6 +475,9 @@ export function FlowAccount({ data, focus, onFocus, onSelect }: { data: Neighbou
           </g>
         </g>
       </FlowBox>
+      {/* Only people carry the colours, so the key comes with the first of
+          them, under the chart so the chart doesn't jump. */}
+      {items.some((i) => i.type === 'person') && <Legend subject={atName(subject)} />}
       <p className="fx-graph-caption">
         Open a relationship to see who’s in it, and a person to open theirs. Drag a card with a mouse to move it.
       </p>
