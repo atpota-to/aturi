@@ -586,6 +586,16 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* From 640px up the bar keeps its own Sign in button (.fn-header-session)
+   beside the menu button, so the menu's would be the same button twice. On
+   phones the bar gives way to the bottom toolbar and the menu's is the only
+   one. */
+@media (min-width: 640px) {
+  .fn-menu-session .fn-menu-signin {
+    display: none;
+  }
+}
+
 .fn-header .compact-nav-grid {
   gap: 6px;
 }
@@ -2239,4 +2249,41 @@ html[data-reduce-motion='true'][data-phone-search] body {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
   }
+}
+
+/* ---------- Skip to content ----------
+   The root layout's first link, for keyboard users: off screen until it has
+   focus, then a small card in the top corner. It jumps to the target
+   <Header> draws just past the bar, which is out of flow and invisible. */
+.fn-skip-link {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 1000;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 1.5rem));
+}
+
+.fn-skip-link:focus,
+.fn-skip-link:focus-visible {
+  transform: none;
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+.fn-skip-target {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  outline: none;
 }

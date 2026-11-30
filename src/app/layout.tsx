@@ -154,6 +154,12 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
       <body>
+        {/* The first stop for keyboard users: past the bar's links and
+            fields to the page itself. Off screen until focused (chrome.css);
+            the target is drawn at the end of <Header>. */}
+        <a href="#main-content" className="fn-skip-link">
+          Skip to content
+        </a>
         {/* Site-level identity for machine readers: who runs this, what the
             site is, what the software does. Record and profile pages add
             their own more specific JSON-LD alongside it. */}

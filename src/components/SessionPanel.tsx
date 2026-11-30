@@ -144,7 +144,8 @@ export default function SessionPanel({ onNavigate, onSignInActiveChange }: Props
             setSignInStep('handle');
           }}
           // Two of the menu's three columns (chrome.css, "One grid").
-          className="compact-nav-link compact-nav-link-accent fn-menu-span-2"
+          // fn-menu-signin: hidden where the bar shows its own Sign in.
+          className="compact-nav-link compact-nav-link-accent fn-menu-span-2 fn-menu-signin"
           style={{ font: 'inherit', textAlign: 'left', width: '100%' }}
         >
           <LogIn size={16} />

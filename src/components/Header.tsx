@@ -886,6 +886,13 @@ export default function Header(_props: HeaderProps) {
       {/* Dims the page behind the phone menu sheet. Outside the header so a
           press on it counts as outside, which is what closes the menu. */}
       <div className="fn-menu-scrim" data-open={isExpanded || undefined} aria-hidden />
+
+      {/* Where the root layout's "Skip to content" link lands: just past the
+          bar, so the next Tab is the page's own first control. Every page
+          draws its bar through this component, so the target follows the
+          bar wherever a page puts it. Positioned out of flow, so it takes no
+          cell in the grids some pages set the bar in. */}
+      <span id="main-content" tabIndex={-1} className="fn-skip-target" />
     </>
   );
 }
