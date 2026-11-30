@@ -1568,43 +1568,44 @@ function Explorer({
 
   const links = useMemo(() => blockLinks(blockIndex), [blockIndex]);
   const foldedCount = insights?.folded.size ?? 0;
+  // The figures are there from the start, counting up from nothing, so the
+  // controls before them never move while the thread is read. The progress
+  // comes after them, and where the toolbar is wide stands out of its row
+  // altogether (graph.css); it used to sit in front of them and push them,
+  // and the search field with them, about as its words changed.
   const summary = !thread ? null : (
     <>
+      <span
+        className="fx-tx-stat"
+        data-tone="block"
+        title={
+          insights?.stage === 'done'
+            ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
+            : undefined
+        }
+      >
+        <Ban size={13} aria-hidden />
+        {plural(links.length, 'block', 'blocks')}
+      </span>
+      <button
+        type="button"
+        className="fx-tx-stat"
+        data-tone="cut"
+        onClick={nextCut}
+        disabled={!cuts.length}
+        title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
+      >
+        {fmt(cuts.length)} left out
+      </button>
+      <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
+        {fmt(foldedCount)} folded
+      </span>
       {(!insights || insights.stage !== 'done') && (
-        <span className="fx-graph-status" role="status">
+        <span className="fx-graph-status fx-tx-progress" role="status">
           {!insights || insights.stage === 'reading'
             ? 'Looking for left-out replies…'
             : `Reading blocks… ${Math.round(insights.blocksDone * 100)}%`}
         </span>
-      )}
-      {insights && (
-        <>
-          <span
-            className="fx-tx-stat"
-            data-tone="block"
-            title={
-              insights.stage === 'done'
-                ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
-                : undefined
-            }
-          >
-            <Ban size={13} aria-hidden />
-            {plural(links.length, 'block', 'blocks')}
-          </span>
-          <button
-            type="button"
-            className="fx-tx-stat"
-            data-tone="cut"
-            onClick={nextCut}
-            disabled={!cuts.length}
-            title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
-          >
-            {fmt(cuts.length)} left out
-          </button>
-          <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
-            {fmt(foldedCount)} folded
-          </span>
-        </>
       )}
     </>
   );
