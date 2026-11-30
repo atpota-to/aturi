@@ -21,6 +21,7 @@ import {
 import { FONT_SCALE_INIT_SCRIPT } from "@/lib/fontScale";
 import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import { getSiteUrl } from "@/lib/config";
+import { APP_STORE_ID } from "@/lib/appStore";
 import { buildSiteJsonLd } from "@/lib/structuredData";
 import { serializeJsonLd } from "@/utils/sanitize";
 import "./globals.css";
@@ -80,6 +81,12 @@ export const metadata: Metadata = {
     description: "Travel between clients with the browser extension, share universal Atmosphere links, and explore any account's PDS data.",
     images: ['/og-images/aturi-home.png'],
   },
+  // Safari's Smart App Banner on iPhone and iPad: a strip at the top of the
+  // page that offers the Aturi app with one tap, or Open once it is
+  // installed (Safari works out which). Safari draws and dismisses it itself;
+  // other browsers ignore the tag. Only once the App Store listing's id is
+  // configured (src/lib/appStore.ts).
+  ...(APP_STORE_ID ? { itunes: { appId: APP_STORE_ID } } : {}),
 };
 
 /**
