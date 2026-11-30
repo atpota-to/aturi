@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { Nsid } from '@/components/explore/lexicons/primitives';
+import { useDidLabel } from '@/components/explore/lexicons/workbench/useDidLabel';
 import { toolHref } from '@/lib/tools/catalog';
 import { parseValidatorInput, type ValidatorInput } from '@/lib/tools/validateInput';
 import { checkRecord, recordVerdict, type RecordCheck } from '@/lib/tools/validateRun';
@@ -107,6 +108,16 @@ const LOOKUP_WORD: Record<SchemaLookup['status'], { label: string; tone: 'pass' 
   invalid: { label: 'Not an NSID', tone: 'outline' },
 };
 
+/** A lexicon's publisher by handle, as the Explorer names it; its DID is what the copy button takes. */
+function Publisher({ did }: { did: string }) {
+  const label = useDidLabel(did);
+  return (
+    <Link href={`/explore/${did}`} prefetch={false} title={did}>
+      {label}
+    </Link>
+  );
+}
+
 function Schemas({ check }: { check: RecordCheck }) {
   const { schema } = check;
   return (
@@ -119,9 +130,7 @@ function Schemas({ check }: { check: RecordCheck }) {
             </Link>
           </ToolFact>
           <ToolFact label="Published by" copy={schema.authority.did}>
-            <Link href={`/explore/${schema.authority.did}`} prefetch={false}>
-              {schema.authority.did}
-            </Link>
+            <Publisher did={schema.authority.did} />
           </ToolFact>
           <ToolFact label="Found by" plain>
             {schema.authority.via === 'dns'
