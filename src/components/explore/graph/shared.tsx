@@ -206,6 +206,24 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
   return [ref, width];
 }
 
+/**
+ * Where to scroll one axis of a tree drawing to open on a card at [a, b]:
+ * the card whole, then each of `starts` (the near edges of the cards on its
+ * way back to the first one, nearest first) for as long as they still fit
+ * beside it with `margin` either side, the lot in the middle. Both thread
+ * drawings put a post's way back up and to the left of it, so on each axis
+ * this opens on the post with as much of its parent chain as there's room
+ * for; on a phone, that's the post alone, whole and in the middle.
+ */
+export function openOn(size: number, a: number, b: number, starts: readonly number[], margin: number): number {
+  let from = a;
+  for (const s of starts) {
+    if (b - s + margin * 2 > size) break;
+    from = s;
+  }
+  return Math.max(0, (from + b) / 2 - size / 2);
+}
+
 const ZOOMS = [1, 1.5, 2, 3, 4];
 
 /**

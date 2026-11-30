@@ -63,6 +63,7 @@ import {
   fmt,
   markProps,
   nameOf,
+  openOn,
   relationColor,
   truncate,
   usePickedDetails,
@@ -233,6 +234,9 @@ const PAD = 48;
  * be brought in from the screen's edge rather than pinned to it.
  */
 const PAD_X = 160;
+/** How far the canvas zooms out and in. */
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2;
 /** The search and filters, which a phone shows as a sheet (aria-controls). */
 const SHEET_ID = 'fx-tx-tools';
 
@@ -948,24 +952,44 @@ function Explorer({
 
   const placeOf = motion.place;
 
-  // Open on the post the explorer was opened from, in the middle.
+  // Open on the post the explorer was opened from, all of it on screen, with
+  // as much of its way back up to the first post as fits beside and above
+  // it (openOn). On a phone that's the post alone, in the middle.
   const started = useRef(false);
   const autoScroll = useRef<{ left: number; top: number } | null>(null);
   const focusKey = useMemo(
     () => (thread ? ([...byKey.values()].find((n) => n.kind === 'post' && n.post.uri === thread.focus)?.key ?? thread.root.uri) : null),
     [thread, byKey],
   );
+  const openingView = useCallback(
+    (box: HTMLElement, key: string, z: number): { left: number; top: number } | null => {
+      const p = placeOf(key);
+      if (!p) return null;
+      const up: { x: number; y: number }[] = [];
+      for (let k = p.parent; k; ) {
+        const a = placeOf(k);
+        if (!a) break;
+        up.push(a);
+        k = a.parent;
+      }
+      return {
+        left: openOn(box.clientWidth, (p.x + PAD_X) * z, (p.x + PAD_X + p.w) * z, up.map((a) => (a.x + PAD_X) * z), 40),
+        top: openOn(box.clientHeight, (p.y + PAD) * z, (p.y + PAD + p.h) * z, up.map((a) => (a.y + PAD) * z), 24),
+      };
+    },
+    [placeOf],
+  );
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !layout || !focusKey || started.current) return;
     started.current = true;
-    const p = placeOf(focusKey);
-    if (p) {
-      box.scrollLeft = Math.max(0, (p.x + PAD_X) * zoom - box.clientWidth / 3);
-      box.scrollTop = Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2);
+    const at = openingView(box, focusKey, zoom);
+    if (at) {
+      box.scrollLeft = at.left;
+      box.scrollTop = at.top;
       autoScroll.current = { left: box.scrollLeft, top: box.scrollTop };
     }
-  }, [layout, focusKey, placeOf, zoom]);
+  }, [layout, focusKey, openingView, zoom]);
 
   // Left-out replies land a moment after the thread and push the cards
   // around them aside. If the reader hasn't moved the view yet, it follows
@@ -978,14 +1002,10 @@ function Explorer({
     if (followed.current || !cutsKnown || !box || !at || !focusKey) return;
     followed.current = true;
     if (Math.abs(box.scrollLeft - at.left) > 2 || Math.abs(box.scrollTop - at.top) > 2) return;
-    const p = placeOf(focusKey);
-    if (!p) return;
-    box.scrollTo({
-      left: Math.max(0, (p.x + PAD_X) * zoom - box.clientWidth / 3),
-      top: Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2),
-      behavior: still() ? 'auto' : 'smooth',
-    });
-  }, [cutsKnown, focusKey, placeOf, zoom]);
+    const next = openingView(box, focusKey, zoom);
+    if (!next) return;
+    box.scrollTo({ ...next, behavior: still() ? 'auto' : 'smooth' });
+  }, [cutsKnown, focusKey, openingView, zoom]);
 
   const zoomRef = useRef(zoom);
   useEffect(() => {
@@ -1066,7 +1086,7 @@ function Explorer({
     const box = boxRef.current;
     if (!box) return;
     setZoom((z) => {
-      const k = Math.max(0.35, Math.min(2, next)) / z;
+      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)) / z;
       const px = at?.x ?? box.clientWidth / 2;
       const py = at?.y ?? box.clientHeight / 2;
       const cx = box.scrollLeft + px;
@@ -1120,11 +1140,16 @@ function Explorer({
   const width = layout ? Math.max(layout.width, motion.bounds.right) + PAD_X * 2 : 0;
   const height = layout ? Math.max(layout.height, motion.bounds.bottom) + PAD * 2 : 0;
 
+  // Fit shows the whole tree when the smallest zoom can. A big thread's
+  // can't (the one with 527 posts is 34,000px tall at full size), so then
+  // it fits the tree's width, or as much as the smallest zoom allows, and
+  // goes to the first post, which the layout keeps top left. Either way it
+  // ends on the first post.
   const fit = () => {
     const box = boxRef.current;
     if (!box || !layout) return;
-    const z = Math.min(1, box.clientWidth / width, box.clientHeight / height);
-    setZoom(Math.max(0.35, z));
+    const whole = Math.min(1, box.clientWidth / width, box.clientHeight / height);
+    setZoom(whole >= MIN_ZOOM ? whole : Math.max(MIN_ZOOM, Math.min(1, box.clientWidth / width)));
     requestAnimationFrame(() => box.scrollTo({ left: 0, top: 0 }));
   };
 
