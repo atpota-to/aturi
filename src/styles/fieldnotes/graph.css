@@ -1621,6 +1621,11 @@ g[data-moving] .fx-graph-mark,
   cursor: grab;
 }
 
+/* Nothing to pan while it says it's reading, or that it couldn't. */
+.fx-tx-canvas:has(> .fx-tx-msg) {
+  cursor: auto;
+}
+
 .fx-tx-canvas[data-dragging] {
   cursor: grabbing;
   user-select: none;
@@ -1632,6 +1637,56 @@ g[data-moving] .fx-graph-mark,
 
 .fx-tx-msg {
   margin: 48px;
+}
+
+/* A thread that couldn't be read: the record page's error card (record.css,
+   .fn-rec-error), in the middle of the empty canvas. */
+.fx-tx-error {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 48px auto;
+  padding: 20px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+}
+
+.fx-tx-error-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.fx-tx-error-kicker svg {
+  color: var(--text-accent);
+}
+
+.fx-tx-error h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.fx-tx-error p:not(.fx-tx-error-kicker) {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .fx-tx-error {
+    margin: 24px 16px;
+  }
 }
 
 .fx-tx-side {

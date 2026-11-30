@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, Search, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import PageToolbar from '@/components/PageToolbar';
 import {
   defaultFolds,
@@ -1673,10 +1673,10 @@ function Explorer({
           </div>
         )}
         <div className="fx-tx-tools">
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} aria-label="Zoom out">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} disabled={!layout} aria-label="Zoom out">
             <Minus size={14} aria-hidden />
           </button>
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} aria-label="Zoom in">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} disabled={!layout} aria-label="Zoom in">
             <Plus size={14} aria-hidden />
           </button>
           {motion.moved && (
@@ -1685,7 +1685,7 @@ function Explorer({
               Tidy
             </button>
           )}
-          <button type="button" className="fx-graph-tool" onClick={fit}>
+          <button type="button" className="fx-graph-tool" onClick={fit} disabled={!layout}>
             <Scan size={14} aria-hidden />
             Fit
           </button>
@@ -1731,7 +1731,17 @@ function Explorer({
           {...drawingProps}
         >
           {failed ? (
-            <p className="explore-error fx-tx-msg">Couldn’t read this thread from the Bluesky AppView.</p>
+            <div className="fx-tx-msg fx-tx-error" role="alert">
+              <p className="fx-tx-error-kicker">
+                <TriangleAlert size={14} aria-hidden />
+                Couldn’t read
+              </p>
+              <h3>This thread couldn’t be read</h3>
+              <p>
+                Bluesky’s AppView didn’t return this post’s thread. The post may have been deleted, or the AppView may be
+                having trouble; try again in a moment.
+              </p>
+            </div>
           ) : !layout ? (
             <p className="explore-placeholder fx-tx-msg" role="status">
               Reading the thread…
@@ -1866,9 +1876,9 @@ function Explorer({
           ...(motion.moved
             ? [{ id: 'tidy', label: 'Put the cards you moved back in place', icon: <RotateCcw size={17} aria-hidden />, onClick: motion.tidy }]
             : []),
-          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25) },
-          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25) },
-          { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit },
+          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25), disabled: !layout },
+          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25), disabled: !layout },
+          { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit, disabled: !layout },
           { id: 'close', label: 'Close', icon: <X size={19} aria-hidden />, onClick: onClose },
         ]}
       />
