@@ -427,6 +427,16 @@ public enum FeedInspector {
         return needsViewer(httpStatus: skeleton.httpStatus, xrpcError: skeleton.xrpcError)
     }
 
+    /// True when a skeleton is one pinned post and nothing after it
+    /// (`isSignInNotice`). That is how a personalised feed answers a request
+    /// with no signed-in viewer: it pins a notice asking the reader to sign
+    /// in where the feed would be. A feed with only one post in it has no
+    /// reason to pin it.
+    public static func isSignInNotice(_ skeleton: SkeletonProbe?) -> Bool {
+        guard let items = skeleton?.items, items.count == 1, skeleton?.cursor == nil else { return false }
+        return items[0].reason?.type.hasSuffix("#skeletonReasonPin") == true
+    }
+
     private static func answerLine(status: AnswerStatus, httpStatus: Int?, xrpcError: String?, message: String?, error: String?) -> String {
         if status == .error { return "→ \(error ?? "no answer")" }
         let named = xrpcError.map { ", \($0)" } ?? ""
@@ -639,6 +649,15 @@ public enum FeedInspector {
                 detail: detail
             )
         }
+        if isSignInNotice(skeleton) {
+            return ServiceCheck(
+                id: id,
+                status: .info,
+                title: title,
+                summary: "The generator returned one pinned post and nothing after it, which is how a personalised feed answers a request with no signed-in viewer. The post is its notice, not the feed.",
+                detail: detail
+            )
+        }
         let count = items.count
         if count == 0 {
             return ServiceCheck(
@@ -786,6 +805,13 @@ public enum FeedInspector {
                 tone: .info,
                 title: "\(name) answers only for a signed-in viewer",
                 text: "Its record and service check out. The generator personalises the feed, so it returns nothing to an anonymous request."
+            )
+        }
+        if isSignInNotice(evidence.probe.value?.skeleton) {
+            return ServiceVerdict(
+                tone: .info,
+                title: "\(name) answers only for a signed-in viewer",
+                text: "Its record and service check out. Asked without a signed-in viewer, the generator returns only a pinned notice, so the feed itself cannot be previewed here."
             )
         }
         let warnings = checks.filter { $0.status == .warn }

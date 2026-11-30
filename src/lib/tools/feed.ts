@@ -246,6 +246,18 @@ export function needsViewer(answer: { httpStatus?: number; xrpcError?: string } 
   return answer.httpStatus === 401 || answer.httpStatus === 403 || /auth/i.test(answer.xrpcError ?? '');
 }
 
+/**
+ * True when a skeleton is one pinned post and nothing after it. That is how
+ * a personalised feed answers a request with no signed-in viewer: it pins
+ * a notice asking the reader to sign in where the feed would be, and the
+ * generator says so in a post rather than an error. A feed with only one
+ * post in it has no reason to pin it.
+ */
+export function isSignInNotice(skeleton: FeedSkeletonProbe | undefined): boolean {
+  if (!skeleton?.items || skeleton.items.length !== 1 || skeleton.cursor) return false;
+  return (skeleton.items[0].reason?.type ?? '').endsWith('#skeletonReasonPin');
+}
+
 function answerLine(answer: GeneratorAnswer): string {
   if (answer.status === 'error') return `→ ${answer.error ?? 'no answer'}`;
   const named = answer.xrpcError ? `, ${answer.xrpcError}` : '';
@@ -440,6 +452,16 @@ function skeletonCheck(skeleton: FeedSkeletonProbe): FeedCheck {
       detail,
     };
   }
+  if (isSignInNotice(skeleton)) {
+    return {
+      id,
+      status: 'info',
+      title,
+      summary:
+        'The generator returned one pinned post and nothing after it, which is how a personalised feed answers a request with no signed-in viewer. The post is its notice, not the feed.',
+      detail,
+    };
+  }
   const count = skeleton.items.length;
   if (count === 0) {
     return {
@@ -565,6 +587,13 @@ export function feedVerdict(evidence: FeedEvidence, checks: FeedCheck[], name: s
       tone: 'info',
       title: `${name} answers only for a signed-in viewer`,
       text: 'Its record and service check out. The generator personalises the feed, so it returns nothing to an anonymous request.',
+    };
+  }
+  if (isSignInNotice(evidence.probe?.skeleton)) {
+    return {
+      tone: 'info',
+      title: `${name} answers only for a signed-in viewer`,
+      text: 'Its record and service check out. Asked without a signed-in viewer, the generator returns only a pinned notice, so the feed itself cannot be previewed here.',
     };
   }
   const warnings = checks.filter((check) => check.status === 'warn');
