@@ -362,9 +362,12 @@
   outline-offset: 2px;
 }
 
+/* --fx-graph-scroll-h is also what a ZoomBox's sheet fits at 1× (shared.tsx),
+   so a drawing fitted to the box is never taller than the box. */
 .fx-graph-scroll {
+  --fx-graph-scroll-h: min(72vh, 680px);
   overflow: auto;
-  max-height: min(72vh, 680px);
+  max-height: var(--fx-graph-scroll-h);
   overscroll-behavior: contain;
 }
 

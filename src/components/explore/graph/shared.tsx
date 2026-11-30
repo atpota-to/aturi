@@ -230,6 +230,12 @@ const ZOOMS = [1, 1.5, 2, 3, 4];
  * A drawing drawn to fit, with zoom buttons. Zooming widens the drawing and
  * the box scrolls natively, so a phone pans with a finger and a trackpad with
  * two, with no pan code of our own, and the page around it still scrolls.
+ *
+ * Fitted (1×) means fitted both ways: as wide as the box, or `maxWidth`, but
+ * never taller than the box can be (graph.css), unless the drawing is read
+ * by scrolling down (`scrolls`). The Orbit used to fit the width alone, so
+ * on a laptop its outer ring ran under the bottom of the box while Fit and
+ * Zoom out, already at 1×, were greyed out.
  */
 export function ZoomBox({
   label,
@@ -237,6 +243,7 @@ export function ZoomBox({
   aspect,
   children,
   tools,
+  scrolls = false,
 }: {
   label: string;
   /** The drawing's widest at 1×, in CSS pixels. */
@@ -245,6 +252,8 @@ export function ZoomBox({
   aspect: number;
   children: ReactNode;
   tools?: ReactNode;
+  /** Fitted to the box's width alone, and read by scrolling down. */
+  scrolls?: boolean;
 }) {
   const [level, setLevel] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -288,7 +297,13 @@ export function ZoomBox({
         </span>
       </div>
       <div ref={boxRef} className="fx-graph-scroll" role="group" aria-label={label}>
-        <div className="fx-graph-sheet" style={{ width: `calc(min(100%, ${maxWidth}px) * ${zoom})`, aspectRatio: `1 / ${aspect}` }}>
+        <div
+          className="fx-graph-sheet"
+          style={{
+            width: `calc(min(100%, ${maxWidth}px${scrolls ? '' : `, var(--fx-graph-scroll-h) / ${aspect}`}) * ${zoom})`,
+            aspectRatio: `1 / ${aspect}`,
+          }}
+        >
           {children}
         </div>
       </div>
