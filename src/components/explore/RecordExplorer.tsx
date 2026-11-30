@@ -361,7 +361,7 @@ function RecordView({
   const signInNode = !session ? (
     <div className="fn-rec-card fn-rec-signin">
       <p>Sign in with your handle to edit your own records.</p>
-      <SignInPanel defaultInput={identity.handle || ''} />
+      <SignInPanel />
     </div>
   ) : null;
 

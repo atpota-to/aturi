@@ -668,7 +668,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
             <strong>{identity.handle ? `@${identity.handle}` : identity.did}</strong> to
             select and delete your own records.
           </p>
-          <SignInPanel defaultInput={identity.handle || identity.did} />
+          <SignInPanel />
         </div>
       )}
       {editing && deleteError && (
