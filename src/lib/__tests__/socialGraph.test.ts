@@ -210,7 +210,7 @@ test('icicle widths share the parent by replies under each child', () => {
   assert.equal(cells.find((c) => c.post.uri === 'a2x')!.y, 120);
 });
 
-test('flow tree folds, pages replies and centres parents', () => {
+test('flow tree folds, pages replies and lines parents up with their first reply', () => {
   const root = buildThread(FLAT, 'root')!;
   const open = flowLayout(root, { folded: new Set(), expanded: new Set(), perNode: 6, colWidth: 100, rowHeight: 10 });
   assert.equal(open.cards.length, 6);
@@ -218,7 +218,8 @@ test('flow tree folds, pages replies and centres parents', () => {
   // Most-discussed first: a (4) above b (1).
   const y = (uri: string) => open.cards.find((c) => c.post.uri === uri)!.y;
   assert.ok(y('a') < y('b'));
-  assert.equal(y('root'), (y('a') + y('b')) / 2);
+  assert.equal(y('root'), y('a'));
+  assert.equal(y('root'), 0);
 
   const folded = flowLayout(root, { folded: new Set(['a']), expanded: new Set(), colWidth: 100, rowHeight: 10 });
   assert.equal(folded.cards.find((c) => c.post.uri === 'a')!.folded, 3);
@@ -257,7 +258,7 @@ test('small helpers', () => {
   assert.deepEqual(stackAround(100, 3, 60, 50), [15, 75, 135]);
 });
 
-test('tree layout keeps cards apart and parents level with their children', () => {
+test('tree layout keeps cards apart and parents level with their first child', () => {
   const leaf = (key: string, h = 40): TreeNode => ({ key, w: 100, h, children: [] });
   const root: TreeNode = {
     key: 'root',
@@ -275,11 +276,17 @@ test('tree layout keeps cards apart and parents level with their children', () =
   assert.equal(width, 550);
   // Leaves never overlap, in order.
   for (const [u, v] of [['a1', 'a2'], ['a2', 'a3']]) assert.ok(at(u).y + at(u).h + 10 <= at(v).y);
-  // A parent is centred on its children.
-  const mid = (k: string) => at(k).y + at(k).h / 2;
-  assert.equal(mid('a'), (mid('a1') + mid('a3')) / 2);
-  // A parent taller than its children pushes them down rather than poking out above.
-  assert.ok(at('root').y >= 0);
+  // A parent is level with its first child, so the root is top left.
+  assert.equal(at('a').y, at('a1').y);
+  assert.equal(at('root').y, 0);
+  assert.equal(at('root').y, at('a').y);
   assert.ok(height >= at('root').y + at('root').h);
   assert.equal(at('a2').parent, 'a');
+  // A parent taller than its children holds the next subtree down below it.
+  const tall = treeLayout(
+    { key: 'r', w: 100, h: 40, children: [{ key: 'p', w: 100, h: 120, children: [leaf('c')] }, leaf('q')] },
+    { colGap: 50, rowGap: 10 },
+  ).nodes;
+  const t = (k: string) => tall.find((n) => n.key === k)!;
+  assert.ok(t('q').y >= t('p').y + t('p').h + 10);
 });
