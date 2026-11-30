@@ -21,7 +21,7 @@ import {
   type Neighbourhood,
 } from '@/utils/atproto/graphData';
 import { useTreeMotion, type MotionNode } from './motion';
-import { Face, GraphDefs, atName, fmt, markProps, nameOf, relationColor, truncate, wrapLines, type FocusProps } from './shared';
+import { Face, GraphDefs, atName, fmt, markProps, nameOf, openOn, relationColor, truncate, wrapLines, type FocusProps } from './shared';
 
 /* ------------------------------------------------------------------ */
 /* Shared drawing                                                       */
@@ -59,9 +59,13 @@ function FlowBox({
   /**
    * A card (in drawing coordinates) to bring into view when `key` changes:
    * scrolled sideways only as far as it takes to show it with a little of
-   * what's beside it, and centred up and down.
+   * what's beside it, and centred up and down. `tail` is room to its right
+   * that's shown with it when both fit (a folded post's "+n"). Given `up`,
+   * the corners of the cards on its way back to the first one (nearest
+   * first), it's the view the box opens on instead: the card with as many
+   * of those as fit beside and above it (openOn).
    */
-  reveal: { x: number; y: number; w: number; h: number; key: string } | null;
+  reveal: { x: number; y: number; w: number; h: number; key: string; tail?: number; up?: { x: number; y: number }[] } | null;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -69,10 +73,21 @@ function FlowBox({
     const box = ref.current;
     if (!box || !reveal) return;
     const margin = 48;
+    const tail = reveal.tail && reveal.w + reveal.tail + margin * 2 <= box.clientWidth ? reveal.tail : 0;
+    const right = reveal.x + reveal.w + tail;
     let left = box.scrollLeft;
-    if (reveal.x - margin < left) left = reveal.x - margin;
-    else if (reveal.x + reveal.w + margin > left + box.clientWidth) left = reveal.x + reveal.w + margin - box.clientWidth;
-    const top = reveal.y + reveal.h / 2 - box.clientHeight / 2;
+    let top: number;
+    if (reveal.up) {
+      left = openOn(box.clientWidth, reveal.x, right, reveal.up.map((u) => u.x), PAD);
+      top = openOn(box.clientHeight, reveal.y, reveal.y + reveal.h, reveal.up.map((u) => u.y), PAD);
+    } else {
+      // A narrower margin where the box has no room for the full one, so
+      // the card's start never goes off the left.
+      const m = Math.max(0, Math.min(margin, (box.clientWidth - (right - reveal.x)) / 2));
+      if (reveal.x - m < left) left = reveal.x - m;
+      else if (right + m > left + box.clientWidth) left = right + m - box.clientWidth;
+      top = reveal.y + reveal.h / 2 - box.clientHeight / 2;
+    }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
     // Only the key decides when to scroll; the card moves with layout.
@@ -553,6 +568,16 @@ export function FlowThread({
   const width = Math.max((layout.maxDepth + 1) * T_COL, motion.bounds.right) + 120;
   const height = Math.max(layout.rows * T_ROW, T_ROW, motion.bounds.bottom) + PAD;
   const revealAt = motion.place(lastToggled ?? current) ?? motion.place(root.uri);
+  // The box opens on the post the page is about, with as much of its way
+  // back to the first post as fits; after that it follows whatever was last
+  // folded or opened. A folded post brings its "+n" with it.
+  const up: { x: number; y: number }[] = [];
+  for (let k = lastToggled ? null : revealAt?.parent; k; ) {
+    const a = motion.place(k);
+    if (!a) break;
+    up.push({ x: a.x + PAD, y: a.y + PAD / 2 });
+    k = a.parent;
+  }
 
   const drawCard = (it: Card) => {
     if (it.type === 'stub') {
@@ -654,7 +679,15 @@ export function FlowThread({
         height={height}
         reveal={
           revealAt
-            ? { x: revealAt.x + PAD, y: revealAt.y + PAD / 2, w: T_W, h: T_H, key: `${lastToggled ?? current}:${folded.size}:${expanded.size}` }
+            ? {
+                x: revealAt.x + PAD,
+                y: revealAt.y + PAD / 2,
+                w: T_W,
+                h: T_H,
+                key: `${lastToggled ?? current}:${folded.size}:${expanded.size}`,
+                tail: revealAt.data.type === 'card' && revealAt.data.hidden > 0 ? 80 : 0,
+                up: lastToggled ? undefined : up,
+              }
             : null
         }
         onTidy={motion.moved ? motion.tidy : undefined}
