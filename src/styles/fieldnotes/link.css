@@ -594,7 +594,8 @@
 .fn-lp-picker .waypoint-row-link,
 .fn-lp-picker .waypoint-row:hover .waypoint-row-link {
   gap: 0.75rem;
-  padding: 0 0.25rem 0 0.875rem;
+  padding: 0 0.875rem;
+  transition: padding-right 0.15s ease;
 }
 
 .fn-lp-picker .waypoint-row-name {
@@ -621,12 +622,35 @@
 }
 
 /* --text-tertiary rather than faint: on touch this button is always shown
-   (below), and a control needs 3:1 against the row to be found. */
+   (below), and a control needs 3:1 against the row to be found.
+
+   At rest the button takes no room, so the host sits on the same 14px
+   gutter as the icon on the left; an invisible 40px slot read as a stray
+   right margin. Hover or keyboard focus opens the slot and the host slides
+   over to make way. Width 0 rather than display: none keeps the button in
+   the tab order, and :focus-within opens it as soon as it is reached. */
 .fn-lp-picker .waypoint-row-copy {
-  width: 40px;
+  flex: none;
+  width: 0;
+  overflow: hidden;
   justify-content: center;
   padding: 0;
   color: var(--text-tertiary);
+  transition: width 0.15s ease, opacity 0.15s ease, color 0.2s ease;
+}
+
+/* Held at full size while the slot opens, so the icon is uncovered
+   rather than squeezed. */
+.fn-lp-picker .waypoint-row-copy svg {
+  flex: none;
+}
+
+.fn-lp-picker .waypoint-row:is(:hover, :focus-within) .waypoint-row-link {
+  padding-right: 0.25rem;
+}
+
+.fn-lp-picker .waypoint-row:is(:hover, :focus-within) .waypoint-row-copy {
+  width: 40px;
 }
 
 .fn-lp-picker .waypoint-row-copy:hover {
@@ -644,7 +668,12 @@
 /* Touch: no hover to reveal the copy button, so it stays. The host
    stays too (the design keeps it at phone width); it ellipsises first. */
 @media (hover: none), (max-width: 600px) {
+  .fn-lp-picker .waypoint-row-link {
+    padding-right: 0.25rem;
+  }
+
   .fn-lp-picker .waypoint-row-copy {
+    width: 40px;
     opacity: 1;
     margin-left: 0;
   }
