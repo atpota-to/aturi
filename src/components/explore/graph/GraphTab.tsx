@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import type { IdentityBundle } from '@/utils/atproto/identity';
 import { relationOf } from '@/lib/socialGraph';
 import {
@@ -92,7 +92,26 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
     router.replace(qs ? `?${qs}` : '?', { scroll: false });
   }
 
-  if (failed && !data) return <p className="explore-error">Couldn’t read this account’s graph. Try again in a moment.</p>;
+  // The thread explorer's error card (graph.css), in place of the legacy red
+  // box, with Refresh to read again rather than leaving the page.
+  if (failed && !data) {
+    return (
+      <div className="fx-tx-error" role="alert">
+        <p className="fx-tx-error-kicker">
+          <TriangleAlert size={14} aria-hidden />
+          Couldn’t read
+        </p>
+        <h3>This account’s graph couldn’t be read</h3>
+        <p>The AppView didn’t answer for its followers or engagement. It may be having trouble; try again in a moment.</p>
+        <div>
+          <button type="button" className="fx-btn fx-btn-sm" onClick={refresh}>
+            <RefreshCw size={13} aria-hidden />
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const subjectName = data ? atName(data.subject) : identity.handle ? `@${identity.handle}` : 'this account';
   const empty = data?.stage === 'done' && data.people.length === 0;

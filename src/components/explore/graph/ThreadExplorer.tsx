@@ -369,6 +369,11 @@ function Explorer({
     focusRef.current = focus;
   }, [focus]);
   const [zoom, setZoom] = useState(1);
+  // The zoom buttons turn off at the limits zoomTo clamps to, rather than
+  // staying lit and doing nothing. The slack covers a clamp landing a hair
+  // inside a limit.
+  const atMinZoom = zoom <= MIN_ZOOM + 0.001;
+  const atMaxZoom = zoom >= MAX_ZOOM - 0.001;
   const [reveal, setReveal] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -1674,10 +1679,10 @@ function Explorer({
           </div>
         )}
         <div className="fx-tx-tools">
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} disabled={!layout} aria-label="Zoom out">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} disabled={!layout || atMinZoom} aria-label="Zoom out">
             <Minus size={14} aria-hidden />
           </button>
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} disabled={!layout} aria-label="Zoom in">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} disabled={!layout || atMaxZoom} aria-label="Zoom in">
             <Plus size={14} aria-hidden />
           </button>
           {motion.moved && (
@@ -1877,8 +1882,8 @@ function Explorer({
           ...(motion.moved
             ? [{ id: 'tidy', label: 'Put the cards you moved back in place', icon: <RotateCcw size={17} aria-hidden />, onClick: motion.tidy }]
             : []),
-          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25), disabled: !layout },
-          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25), disabled: !layout },
+          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25), disabled: !layout || atMinZoom },
+          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25), disabled: !layout || atMaxZoom },
           { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit, disabled: !layout },
           { id: 'close', label: 'Close', icon: <X size={19} aria-hidden />, onClick: onClose },
         ]}
