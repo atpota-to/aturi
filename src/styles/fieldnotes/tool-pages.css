@@ -2043,10 +2043,64 @@ a.fn-tool-row-title:hover {
 
 .fn-tool-activity-month {
   grid-row: 1;
+  min-width: 0;
   font-size: 11px;
   line-height: 14px;
   white-space: nowrap;
   color: var(--text-tertiary);
+}
+
+/* The name holds at the scroller's left edge, past the weekday gutter, for
+   as long as its month has room for it (ActivityHeatmap sets data-cut once
+   it has not). */
+.fn-tool-activity-month > span {
+  position: sticky;
+  left: var(--fn-tool-activity-gutter);
+}
+
+.fn-tool-activity-month[data-cut] > span {
+  visibility: hidden;
+}
+
+/* Where the grid runs on past an edge of the scroller, that edge fades into
+   the card, so a phone showing three months can be seen to hold more. The
+   fade starts below the month names, which stay crisp. */
+.fn-tool-activity-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.fn-tool-activity-frame::before,
+.fn-tool-activity-frame::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  z-index: 2;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.fn-tool-activity-frame::before {
+  left: var(--fn-tool-activity-gutter);
+  background: linear-gradient(to right, var(--bg-secondary), transparent);
+}
+
+.fn-tool-activity-frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-secondary), transparent);
+}
+
+.fn-tool-activity-frame[data-before]::before,
+.fn-tool-activity-frame[data-after]::after {
+  opacity: 1;
+}
+
+.fn-tool-activity-map[data-compact] .fn-tool-activity-frame::before,
+.fn-tool-activity-map[data-compact] .fn-tool-activity-frame::after {
+  top: 16px;
 }
 
 /* The weekday gutter: one strip down the seven rows, held at the left edge
