@@ -279,7 +279,8 @@ function RecordView({
       {/* On the page, the way to the records beside this one. A pane's host
           steps through its own list instead. */}
       {!pane && <RecordSteps identity={identity} collection={collection} rkey={decodedRkey} />}
-      {isPost && <ThreadExplorer uri={atUri} rkey={decodedRkey} />}
+      {/* Not for a post that couldn't be read: there's no thread to explore. */}
+      {isPost && !recordError && <ThreadExplorer uri={atUri} rkey={decodedRkey} />}
       <CopyTextButton value={atUri} label="Copy at:// URI" />
       {/* The Edit button stays watched (setEditChipEl) so the chrome bar
           offers the same action exactly while it isn't on screen. */}

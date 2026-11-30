@@ -128,8 +128,9 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
         </p>
       ) : data ? (
         <>
-          {/* Exchange names its own directions on its figures, so it carries no key. */}
-          {layout !== 'ledger' && layout !== 'exchange' && <Legend subject={subjectName} />}
+          {/* Exchange names its own directions on its figures, so it carries no
+              key, and Flow shows its own once it draws people (FlowAccount). */}
+          {layout === 'orbit' && <Legend subject={subjectName} />}
           <div className="fx-graph-split" data-open={shown ? '' : undefined}>
             <div className="fx-graph-main" {...drawingProps}>
               {layout === 'orbit' && <OrbitAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
