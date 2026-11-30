@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import StreamMonitor, { StreamMonitorSkeleton } from '@/components/tools/StreamMonitor';
 import { ChromeBarProvider } from '@/components/explore/ChromeBarContext';
 import ExploreChromeBar from '@/components/explore/ExploreChromeBar';
+import { TOOLS_OG_IMAGE } from '@/lib/tools/metadata';
 
 const TITLE = 'Stream monitor · aturi.to';
 const DESCRIPTION =
@@ -11,8 +12,8 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
+  openGraph: { title: TITLE, description: DESCRIPTION, type: 'website', images: [TOOLS_OG_IMAGE] },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: [TOOLS_OG_IMAGE] },
 };
 
 /** The intro, which the monitor keeps behind an ⓘ beside its title. */
