@@ -9,6 +9,7 @@ import {
   readXrpcFailure,
   type LexiconSummary,
 } from '@/lib/tools/xrpc';
+import { statusLine as httpStatusLine } from '@/lib/tools/messages';
 import { ToolCode, ToolEmpty, ToolError, ToolJson, ToolSkeleton, ToolVerdict } from './ToolFrame';
 import type { ToolRun } from './useToolQuery';
 
@@ -53,21 +54,6 @@ export type ConsoleResult = (
   url: string;
   /** The host it went to, which for a PDS is only known once the account is resolved. */
   origin: string;
-};
-
-/** HTTP/2 carries no reason phrase, so the common ones are spelled here. */
-const REASONS: Record<number, string> = {
-  200: 'OK',
-  400: 'Bad Request',
-  401: 'Unauthorized',
-  403: 'Forbidden',
-  404: 'Not Found',
-  429: 'Too Many Requests',
-  500: 'Internal Server Error',
-  501: 'Not Implemented',
-  502: 'Bad Gateway',
-  503: 'Service Unavailable',
-  504: 'Gateway Timeout',
 };
 
 /**
@@ -140,8 +126,7 @@ export default function XrpcConsoleResponse({
     );
   }
 
-  const reason = REASONS[result.status];
-  const statusLine = `${result.status}${reason ? ` ${reason}` : ''}`;
+  const statusLine = httpStatusLine(result.status);
   const ok = result.status >= 200 && result.status < 300;
 
   if (result.kind === 'binary') {

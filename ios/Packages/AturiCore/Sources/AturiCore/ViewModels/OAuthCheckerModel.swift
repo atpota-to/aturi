@@ -103,8 +103,8 @@ public final class OAuthCheckerModel {
     /// The document as fetched, or as a server derives it for the localhost form.
     public var document: JSONValue? {
         if let loopback { return loopback.document }
-        guard let document = probe.value?.document, document.objectValue != nil else { return nil }
-        return document
+        // Only a document that was served: an error response's JSON is not one.
+        return OAuthChecker.servedDocument(probe.value)
     }
 
     public var kindLabel: String? {
