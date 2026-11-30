@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
-import { fetchCachedCredBlueScore, type CredBlueScore } from '@/utils/credBlueScore';
+import { fetchCachedCredBlueScore, type CredBlueLookup } from '@/utils/credBlueScore';
 import { CRED_BLUE_BASE } from '@/utils/atproto/config';
 
 type State =
   | { status: 'loading' }
-  | { status: 'ready'; score: CredBlueScore | null };
+  | { status: 'ready'; lookup: CredBlueLookup };
 
 type Props = {
   /** Handle or DID — passed straight to api.cred.blue. */
@@ -24,8 +24,8 @@ export default function CredBlueScoreBadge({ identifier, linkHandle }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    fetchCachedCredBlueScore(identifier).then((score) => {
-      if (!cancelled) setEntry({ id: identifier, state: { status: 'ready', score } });
+    fetchCachedCredBlueScore(identifier).then((lookup) => {
+      if (!cancelled) setEntry({ id: identifier, state: { status: 'ready', lookup } });
     });
     return () => {
       cancelled = true;
@@ -35,12 +35,14 @@ export default function CredBlueScoreBadge({ identifier, linkHandle }: Props) {
   const state: State =
     entry && entry.id === identifier ? entry.state : { status: 'loading' };
 
-  if (state.status === 'loading') return null;
+  // Nothing while loading, and nothing when cred.blue didn't answer: saying
+  // "not yet scored" then would be a guess.
+  if (state.status === 'loading' || state.lookup.status === 'unavailable') return null;
 
   const handleForLink = (linkHandle || identifier).replace(/^@/, '');
   const credUrl = `${CRED_BLUE_BASE}/${encodeURIComponent(handleForLink)}`;
 
-  if (!state.score) {
+  if (state.lookup.status === 'unscored') {
     return (
       <a
         href={credUrl}
@@ -69,14 +71,14 @@ export default function CredBlueScoreBadge({ identifier, linkHandle }: Props) {
     );
   }
 
-  const { combined } = state.score.scores;
+  const { combined } = state.lookup.score.scores;
 
   return (
     <a
       href={credUrl}
       target="_blank"
       rel="noreferrer"
-      title={`Bluesky ${state.score.scores.bluesky} · ATProto ${state.score.scores.atproto}`}
+      title={`Bluesky ${state.lookup.score.scores.bluesky} · ATProto ${state.lookup.score.scores.atproto}`}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

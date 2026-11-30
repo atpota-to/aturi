@@ -25,7 +25,7 @@ import {
   flattenSources,
   getBacklinkSources,
 } from '@/utils/atproto/constellation';
-import { fetchCachedCredBlueScore, type CredBlueScore } from '@/utils/credBlueScore';
+import { fetchCachedCredBlueScore, type CredBlueLookup } from '@/utils/credBlueScore';
 import { CRED_BLUE_BASE } from '@/utils/atproto/config';
 import { Skeleton } from '@/components/SkeletonLoader';
 import Odometer from '@/components/Odometer';
@@ -85,15 +85,15 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
     { did: string; stats: Stats | null; error: string | null } | null
   >(null);
   const [credBlueEntry, setCredBlueEntry] = useState<
-    { id: string; score: CredBlueScore | null } | null
+    { id: string; lookup: CredBlueLookup } | null
   >(null);
 
   const stats = statsEntry && statsEntry.did === did ? statsEntry.stats : null;
   const error = statsEntry && statsEntry.did === did ? statsEntry.error : null;
   const credBlueId = handle || did;
-  const credBlue: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null } =
+  const credBlue: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup } =
     credBlueEntry && credBlueEntry.id === credBlueId
-      ? { status: 'ready', score: credBlueEntry.score }
+      ? { status: 'ready', lookup: credBlueEntry.lookup }
       : { status: 'loading' };
 
   useEffect(() => {
@@ -188,8 +188,8 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
   useEffect(() => {
     let cancelled = false;
     const identifier = handle || did;
-    fetchCachedCredBlueScore(identifier).then((score) => {
-      if (!cancelled) setCredBlueEntry({ id: identifier, score });
+    fetchCachedCredBlueScore(identifier).then((lookup) => {
+      if (!cancelled) setCredBlueEntry({ id: identifier, lookup });
     });
     return () => {
       cancelled = true;
@@ -332,7 +332,7 @@ function CredBlueTile({
   handle,
   interactive,
 }: {
-  state: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null };
+  state: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup };
   handle: string;
   interactive: boolean;
 }) {
@@ -347,7 +347,20 @@ function CredBlueTile({
   if (state.status === 'loading') {
     return <StatTile icon={icon} label={label} href={href} interactive={interactive} />;
   }
-  if (!state.score) {
+  if (state.lookup.status === 'unavailable') {
+    return (
+      <StatTile
+        icon={icon}
+        label={label}
+        hint="cred.blue didn't answer, so there is no score to show. Click to open it."
+        href={href}
+        valueLabel="—"
+        sublabel="cred.blue didn't answer"
+        interactive={interactive}
+      />
+    );
+  }
+  if (state.lookup.status === 'unscored') {
     return (
       <StatTile
         icon={icon}
@@ -360,7 +373,7 @@ function CredBlueTile({
       />
     );
   }
-  const { combined, bluesky, atproto } = state.score.scores;
+  const { combined, bluesky, atproto } = state.lookup.score.scores;
   return (
     <StatTile
       icon={icon}
