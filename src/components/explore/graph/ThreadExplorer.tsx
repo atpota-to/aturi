@@ -483,7 +483,8 @@ function Explorer({
   const opName = thread?.root.handle ? `@${thread.root.handle}` : 'the first poster';
 
   // What a big thread starts with folded: past the second level, except on
-  // the way to the post the explorer was opened from.
+  // the way to the post the explorer was opened from, and that post itself,
+  // whose replies are what someone opening it from there came to read.
   const ancestors = useMemo(() => {
     if (!thread) return new Set<string>();
     const byUri = new Map(flattenThread(thread.root).map((p) => [p.uri, p]));
@@ -496,6 +497,7 @@ function Explorer({
     if (!thread) return new Set<string>();
     const f = defaultFolds(thread.root);
     for (const a of ancestors) f.delete(a);
+    f.delete(thread.focus);
     return f;
   }, [folded, thread, ancestors]);
   const expandedNow = useMemo(() => new Set([...expanded, ...ancestors]), [expanded, ancestors]);
