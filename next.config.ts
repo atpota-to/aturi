@@ -33,6 +33,16 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // A pasted AT URI after the domain: aturi.to/at://did:plc:…/collection/
+      // rkey. Browsers and Next fold the `//` into one slash, so it arrives as
+      // /at:/did:plc:…, and some people type /at/did:plc:… instead. Both open
+      // the Explorer. This is done here rather than by a page: a folder named
+      // `at:[...slug]` is not a dynamic route to Next (a segment is either
+      // literal or dynamic), so /at:/… answered 404, and the /at/[...slug]
+      // page re-encoded segments Next had already encoded, so a DID arrived
+      // as did%253Aplc%253A… and did not resolve.
+      { source: '/at\\:/:path+', destination: '/explore/:path+', permanent: false },
+      { source: '/at/:path+', destination: '/explore/:path+', permanent: false },
       { source: '/explorer', destination: '/explore', permanent: true },
       { source: '/explorer/:path*', destination: '/explore/:path*', permanent: true },
       { source: '/universal-links', destination: '/waypoints', permanent: true },
