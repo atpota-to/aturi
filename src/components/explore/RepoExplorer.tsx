@@ -278,8 +278,8 @@ function IdentityRow({ identity }: { identity: IdentityBundle }) {
 }
 
 /**
- * The tabs a visitor sees: Stats goes with the "Repo at a glance" section
- * when they hide it in Settings.
+ * The tabs a visitor sees: Stats goes when they hide it in Settings (the
+ * `repoGlance` section, "Stats tab" there).
  */
 export function useRepoTabs(): readonly { id: RepoTabId; label: string }[] {
   const { prefs, loading } = usePreferences();
