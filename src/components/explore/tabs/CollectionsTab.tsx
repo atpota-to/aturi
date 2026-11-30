@@ -244,17 +244,10 @@ export default function CollectionsTab({
     setOpenOverrides((prev) => ({ ...prev, [key]: !isOpen(key, prefix) }));
   }
 
-  // The sidebar's tree is its own scroller on wide screens; bring the row
-  // for the current collection into it. The scroller alone moves, never the
-  // window (scrollIntoView would also scroll the page on a phone).
+  // The sidebar's tree runs on inside the sidebar's one scroll
+  // (explorer.css, .fx-rail), so it doesn't scroll itself to the current
+  // collection: that cut the collection's group off above it.
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    const row = scroller?.querySelector<HTMLElement>('.fx-row[data-current]');
-    if (!sidebar || !scroller || !row || scroller.scrollHeight <= scroller.clientHeight) return;
-    scroller.scrollTop =
-      row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
-  }, [sidebar, current, collections]);
 
   // Row by row: when the collections first replace the skeleton, the tree's
   // first rows land top to bottom, 70ms apart, each rising 4px.

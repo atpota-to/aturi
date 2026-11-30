@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
@@ -30,6 +30,7 @@ import { ProfileViewSwitch, REPO_TABS, REPO_TOOL_TABS, useRepoTabs, type RepoTab
 import { SkeletonAccountCard, SkeletonBar, SkeletonTreePane } from './skeletons/primitives';
 import CollectionsTab from './tabs/CollectionsTab';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
+import { useRailFlow } from './useRailFlow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
 import RailAccount from './RailAccount';
 
@@ -104,6 +105,8 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
   // (RepoView): the sidebar under the page leaves it out.
   const stacked = useMediaQuery(STACKED_QUERY);
   const railAccount = !(stacked && level === 'repo');
+  const frameRef = useRef<HTMLDivElement>(null);
+  useRailFlow(frameRef, !value.error);
 
   // An account that didn't resolve has nothing for a sidebar; the page says
   // why on its own.
@@ -111,7 +114,7 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
 
   return (
     <FrameContext.Provider value={value}>
-      <div className="fx-frame" data-level={level} data-crumbs={scrolledPast || undefined}>
+      <div ref={frameRef} className="fx-frame" data-level={level} data-crumbs={scrolledPast || undefined}>
         <aside className="fx-rail fx-side" aria-label="Account" data-tree={tree || undefined}>
           {value.identity ? (
             <AccountRail

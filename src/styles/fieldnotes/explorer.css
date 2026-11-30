@@ -191,10 +191,15 @@
 }
 
 /* Beside the page, the sidebar holds still under the site header while the
-   page scrolls, and scrolls on its own if it runs longer than the window.
-   With the tree in it, it fills the window's height and the tree takes
-   what the rows above leave, scrolling there with its filter held above it,
-   as in the workbench. */
+   page scrolls, and scrolls on its own if it runs longer than the window:
+   one scroll for all of it. Its rows keep their own height, so the tree,
+   the pinned lexicons and a PDS's groups run on inside that scroll rather
+   than each scrolling in a box of its own, which cut a collection's group
+   off above the collection it scrolled to.
+   Beside a page shorter than the sidebar there is no room to hold still in,
+   and the page's first scroll carried it up under the header with its foot
+   still cut off. There it flows with the page at its full height instead
+   (`data-rail-flows`, useRailFlow). */
 @media (min-width: 960px) {
   .fx-frame {
     grid-template-columns: 300px minmax(0, 1fr);
@@ -209,24 +214,29 @@
     overscroll-behavior: contain;
     transition:
       top 0.2s ease-out,
-      max-height 0.2s ease-out,
-      height 0.2s ease-out;
+      max-height 0.2s ease-out;
   }
-  .fx-rail[data-tree] {
-    height: calc(100dvh - var(--fx-sticky-top) - 16px);
-  }
-  .fx-rail > .fx-wb-tree {
-    min-height: 240px;
-  }
-  .fx-rail .fx-wb-tree .fx-tree-scroll {
-    flex: 1;
-    min-height: 0;
+  .fx-frame[data-rail-flows] > .fx-rail {
+    position: static;
     max-height: none;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-bottom: 28px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+    overflow: visible;
+  }
+  /* `.fx-frame >` outranks the rows' own rules, which come later. */
+  .fx-frame > .fx-rail > *,
+  .fx-frame > .fx-rail .fx-wb-tree > .fx-tree-pane {
+    flex: none;
+  }
+  .fx-frame > .fx-rail .fx-tree-scroll,
+  .fx-frame > .fx-rail .fx-lx-tree > .fx-lx-pins,
+  .fx-frame > .fx-rail .fx-pd-groups {
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .fx-frame > .fx-rail .fx-tree-scroll {
+    padding-bottom: 0;
   }
 }
 

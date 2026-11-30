@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useMemo, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { parsePdsLocation, pdsAddress, type PdsLocation } from '@/lib/pdsExplorer';
 import { normalizePdsBase } from '@/utils/atproto/pdsServer';
 import { useBreadcrumbTrail } from '../BreadcrumbContext';
 import PdsExplorer from '../PdsExplorer';
+import { useRailFlow } from '../useRailFlow';
 import PdsRail, { type AddressPatch } from './PdsRail';
 
 /** What /explore/pds/{host} renders. Keyed by host: another PDS starts with its own rail and list. */
@@ -39,6 +40,8 @@ function PdsPage({ host }: { host: string }) {
     [loc],
   );
   const { scrolledPast } = useBreadcrumbTrail();
+  const frameRef = useRef<HTMLDivElement>(null);
+  useRailFlow(frameRef);
 
   // A group in the sidebar narrows the list on this page: rewrite the query
   // in place. Links elsewhere (the tools) navigate as usual.
@@ -58,7 +61,7 @@ function PdsPage({ host }: { host: string }) {
   }, []);
 
   return (
-    <div className="fx-frame" data-crumbs={scrolledPast || undefined}>
+    <div ref={frameRef} className="fx-frame" data-crumbs={scrolledPast || undefined}>
       <aside className="fx-rail fx-side" aria-label="PDS" onClickCapture={onClickCapture}>
         <PdsRail base={base} host={host} loc={loc} addressFor={addressFor} />
       </aside>

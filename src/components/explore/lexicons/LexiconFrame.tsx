@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
+import { Suspense, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { lexiconAddress, parseLexiconLocation, type LexiconLocation } from '@/lib/lexiconExplorer';
 import { useBreadcrumbTrail } from '../BreadcrumbContext';
 import { SkeletonBar, SkeletonTreePane } from '../skeletons/primitives';
+import { useRailFlow } from '../useRailFlow';
 import LexiconRail, { type AddressFor } from './LexiconRail';
 
 /**
@@ -21,8 +22,10 @@ import LexiconRail, { type AddressFor } from './LexiconRail';
  */
 export default function LexiconFrame({ children }: { children: ReactNode }) {
   const { scrolledPast } = useBreadcrumbTrail();
+  const frameRef = useRef<HTMLDivElement>(null);
+  useRailFlow(frameRef);
   return (
-    <div className="fx-frame" data-crumbs={scrolledPast || undefined}>
+    <div ref={frameRef} className="fx-frame" data-crumbs={scrolledPast || undefined}>
       <aside className="fx-rail fx-side" aria-label="Lexicons" data-tree>
         {/* The rail reads the query (a search, the window), which a static
             page only has in the browser. */}
