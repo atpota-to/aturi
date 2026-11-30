@@ -448,8 +448,8 @@ final class WaypointCatalogTests: XCTestCase {
             Meta(id: "sifa", name: "Sifa", category: "atmosphereApps", families: [.sifa], expected: ["id.sifa."], types: full),
             Meta(id: "blento", name: "Blento", category: "atmosphereApps", families: [.blento], expected: ["app.blento."], types: full),
             Meta(id: "anisotaReader", name: "Anisota Reader", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: full),
-            Meta(id: "offprint", name: "Offprint", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: full),
-            Meta(id: "pckt", name: "pckt", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: full),
+            Meta(id: "offprint", name: "Offprint", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: [.profile, .record]),
+            Meta(id: "pckt", name: "pckt", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: [.profile, .record]),
             Meta(id: "standardReader", name: "Standard Reader", category: "publications", families: [.standardSite], expected: ["pub.leaflet.", "site.standard."], types: full),
             Meta(id: "aturiExplore", name: "Aturi Explore", category: "devTools", families: [.atprotoExplorer], expected: nil, types: full),
             Meta(id: "pdsls", name: "PDSls", category: "devTools", families: [.atprotoExplorer], expected: nil, types: full),
@@ -525,16 +525,21 @@ final class WaypointCatalogTests: XCTestCase {
 
     // MARK: Type helpers and categorisation
 
+    // Every waypoint but the two document readers is offered on a post,
+    // most of them falling back to the author's profile in that app. Offprint
+    // and pckt have no profile URL to fall back to, and their record path is a
+    // 404 for a Bluesky post, so they offer nothing there.
     func testListsPostCapableWaypointsInOrder() {
         let ids = WaypointCatalog.forType(.post).map(\.id)
         XCTAssertEqual(ids.first, "anisota")
         XCTAssertTrue(ids.contains("bluesky"))
-        XCTAssertEqual(ids, WaypointCatalog.order)
+        XCTAssertEqual(ids, WaypointCatalog.order.filter { $0 != "offprint" && $0 != "pckt" })
     }
 
-    func testListSupportExcludesReddwarfAndLea() {
+    func testListSupportExcludesReddwarfLeaAndTheDocumentReaders() {
         let ids = WaypointCatalog.forType(.list).map(\.id)
-        XCTAssertEqual(ids, WaypointCatalog.order.filter { $0 != "reddwarf" && $0 != "lea" })
+        let excluded: Set = ["reddwarf", "lea", "offprint", "pckt"]
+        XCTAssertEqual(ids, WaypointCatalog.order.filter { !excluded.contains($0) })
         XCTAssertTrue(WaypointCatalog.forType(.unknown).isEmpty)
     }
 
@@ -542,7 +547,7 @@ final class WaypointCatalogTests: XCTestCase {
         let groups = WaypointCatalog.categorized(for: .post)
         XCTAssertEqual(groups.map(\.category.id), ["blueskyClients", "publications", "atmosphereApps", "devTools"])
         XCTAssertEqual(groups[0].waypoints.map(\.id), ["anisota", "bluesky", "bluepy", "reddwarf", "impro", "lea"])
-        XCTAssertEqual(groups[1].waypoints.map(\.id), ["leaflet", "anisotaReader", "offprint", "pckt", "standardReader"])
+        XCTAssertEqual(groups[1].waypoints.map(\.id), ["leaflet", "anisotaReader", "standardReader"])
         XCTAssertEqual(groups[2].waypoints.map(\.id), ["aturi", "pinksky", "margin", "semble", "streamplace", "grain", "popfeed", "sifa", "blento", "tangled"])
         XCTAssertEqual(groups[3].waypoints.map(\.id), ["aturiExplore", "pdsls", "atptools", "taproot"])
         // The forks are reachable through the parent's subcategory, and the
