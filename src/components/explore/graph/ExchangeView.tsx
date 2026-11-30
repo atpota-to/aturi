@@ -152,6 +152,10 @@ function Overlap({ totals }: { totals: ExchangeTotals }) {
  * arrow keys, names it above the chart. Days before `readFrom` had none of
  * the subject's posts read for engagement, and are shaded on the in side
  * rather than drawn as quiet.
+ *
+ * The gutter names the two halves beside the line, and the scale's top at
+ * each end: the same number twice, since one scale runs both ways, which
+ * read as a mistake while nothing said which half was which.
  */
 function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: number; readFrom: number }) {
   const [ref, width] = useWidth<HTMLElement>();
@@ -159,7 +163,8 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
   const n = days.in.length;
   const max = Math.max(1, ...days.in, ...days.out);
   const W = Math.max(240, width || 640);
-  const gutter = 10 + fmt(max).length * 7;
+  const sides = W >= 520 ? ['Inbound', 'Outbound'] : ['In', 'Out'];
+  const gutter = 10 + Math.max(fmt(max).length * 7, sides[1].length * 6.4);
   const half = 46;
   const base = 4 + half;
   const H = base + 1 + half + 4;
@@ -233,6 +238,12 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
         <line x1={gutter} x2={W} y1={base + 0.5} y2={base + 0.5} className="fx-graph-days-base" />
         <text x={gutter - 6} y={12} textAnchor="end" className="fx-graph-t-num fx-graph-days-tick">
           {fmt(max)}
+        </text>
+        <text x={gutter - 6} y={base - 5} textAnchor="end" className="fx-graph-days-side">
+          {sides[0]}
+        </text>
+        <text x={gutter - 6} y={base + 15} textAnchor="end" className="fx-graph-days-side">
+          {sides[1]}
         </text>
         <text x={gutter - 6} y={H - 4} textAnchor="end" className="fx-graph-t-num fx-graph-days-tick">
           {fmt(max)}

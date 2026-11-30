@@ -1231,6 +1231,13 @@ g[data-moving] .fx-graph-mark,
   font-weight: 500;
 }
 
+/* Which half is which, beside the line: inbound above, outbound below. */
+.fx-graph-days-side {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .fx-graph-day rect {
   transition: opacity var(--motion-press) ease;
 }
