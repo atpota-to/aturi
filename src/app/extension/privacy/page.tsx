@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/pageMetadata';
 import Header from '@/components/Header';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Browser Extension Privacy Policy - aturi.to',
   description:
     'Privacy policy for the Aturi browser extension. What data it stores, what permissions it uses, and why.',
-};
+});
 
 export default function ExtensionPrivacyPage() {
   return (
