@@ -28,7 +28,15 @@ export const EXPLORER_VIEWS = ['workbench', 'files', 'classic'] as const;
 export type ExplorerView = (typeof EXPLORER_VIEWS)[number];
 
 /** What a visitor who has never chosen sees, and what the server renders. */
-export const DEFAULT_EXPLORER_VIEW: ExplorerView = 'workbench';
+export const DEFAULT_EXPLORER_VIEW: ExplorerView = 'classic';
+
+/**
+ * Whether the view switch is drawn. Off while Classic is tried as the only
+ * layout: every visitor gets the default, whatever they chose before, so
+ * nobody is left in Workbench or Files with no switch to leave by. A stored
+ * choice is ignored rather than cleared, so turning this back on restores it.
+ */
+export const EXPLORER_VIEW_SWITCH = false;
 
 export const EXPLORER_VIEW_LABELS: Record<ExplorerView, string> = {
   workbench: 'Workbench',
@@ -41,8 +49,19 @@ export const FILES_LAYOUTS = ['icons', 'list'] as const;
 export type FilesLayout = (typeof FILES_LAYOUTS)[number];
 export const DEFAULT_FILES_LAYOUT: FilesLayout = 'icons';
 
+/**
+ * How Classic draws a repository's collections: the tree (`list`), or as a
+ * file browser (`files`), with namespaces and collections as folders and a
+ * collection's records as files. Chosen on the repo page's Collections tab
+ * and kept for the collection page's records too.
+ */
+export const COLLECTIONS_DISPLAYS = ['list', 'files'] as const;
+export type CollectionsDisplay = (typeof COLLECTIONS_DISPLAYS)[number];
+export const DEFAULT_COLLECTIONS_DISPLAY: CollectionsDisplay = 'list';
+
 const VIEW_KEY = 'aturi.explorerView';
 const LAYOUT_KEY = 'aturi.explorerFilesLayout';
+const DISPLAY_KEY = 'aturi.explorerCollectionsDisplay';
 
 const listeners = new Set<() => void>();
 
@@ -67,14 +86,16 @@ function write(key: string, value: string): void {
 // Held in memory once read, so a browser that refuses storage still switches.
 let view: ExplorerView | null = null;
 let layout: FilesLayout | null = null;
+let display: CollectionsDisplay | null = null;
 
 export function subscribeExplorerView(onChange: () => void): () => void {
   listeners.add(onChange);
   // Another tab changing the view changes this one too.
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== VIEW_KEY && event.key !== LAYOUT_KEY) return;
+    if (event.key !== VIEW_KEY && event.key !== LAYOUT_KEY && event.key !== DISPLAY_KEY) return;
     view = null;
     layout = null;
+    display = null;
     onChange();
   };
   window.addEventListener('storage', onStorage);
@@ -85,6 +106,7 @@ export function subscribeExplorerView(onChange: () => void): () => void {
 }
 
 export function getExplorerView(): ExplorerView {
+  if (!EXPLORER_VIEW_SWITCH) return DEFAULT_EXPLORER_VIEW;
   if (view === null) view = read(VIEW_KEY, EXPLORER_VIEWS, DEFAULT_EXPLORER_VIEW);
   return view;
 }
@@ -113,6 +135,22 @@ export function setFilesLayout(next: FilesLayout): void {
   if (getFilesLayout() === next) return;
   layout = next;
   write(LAYOUT_KEY, next);
+  listeners.forEach((listener) => listener());
+}
+
+export function getCollectionsDisplay(): CollectionsDisplay {
+  if (display === null) display = read(DISPLAY_KEY, COLLECTIONS_DISPLAYS, DEFAULT_COLLECTIONS_DISPLAY);
+  return display;
+}
+
+export function getCollectionsDisplayOnServer(): CollectionsDisplay {
+  return DEFAULT_COLLECTIONS_DISPLAY;
+}
+
+export function setCollectionsDisplay(next: CollectionsDisplay): void {
+  if (getCollectionsDisplay() === next) return;
+  display = next;
+  write(DISPLAY_KEY, next);
   listeners.forEach((listener) => listener());
 }
 

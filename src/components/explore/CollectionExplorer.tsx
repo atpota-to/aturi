@@ -11,22 +11,22 @@ import {
   pointsAvailable,
 } from '@/utils/atproto/writeThrottle';
 import { encodeRepo, rkeyFromAtUri } from '@/utils/atproto/urls';
-import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
+import type { IdentityBundle } from '@/utils/atproto/identity';
 import {
   createJetstreamConnection,
   type JetstreamCommit,
 } from '@/utils/atproto/jetstream';
 import { appDomainFor, groupPrefix, lexiconPathFor } from '@/utils/ufos/nsid';
-import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
-import { usePreferences } from '@/components/PreferencesProvider';
 import AppearIn from './AppearIn';
 import Breadcrumb from './Breadcrumb';
 import ShareLinkChip from './ShareLinkChip';
-import { AccountCard, RepoNavCard } from './RepoExplorer';
-import AccountToolLinks from './AccountToolLinks';
+import { useRepoIdentity } from './useRepoIdentity';
 import CollectionEditBar from './CollectionEditBar';
 import CollectionRecordRow from './CollectionRecordRow';
 import RecordFile, { RecordFileSkeleton } from './workbench/RecordFile';
+import { useCollectionsDisplay } from './workbench/useExplorerView';
+import { CollectionsDisplaySwitch } from './tabs/CollectionFolders';
+import { RecordInspector, useRecordInspector } from './CollectionInspector';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import { replay } from '@/lib/motion';
@@ -102,24 +102,7 @@ export function CollectionPane({
 }
 
 export default function CollectionExplorer({ repo, collection }: Props) {
-  const [identity, setIdentity] = useState<IdentityBundle | null>(null);
-  const [identityError, setIdentityError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIdentity(null);
-    setIdentityError(null);
-    resolveIdentifier(repo)
-      .then((id) => {
-        if (!cancelled) setIdentity(id);
-      })
-      .catch((err) => {
-        if (!cancelled) setIdentityError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo]);
+  const { identity, error: identityError } = useRepoIdentity(repo);
 
   if (identityError) {
     return (
@@ -154,11 +137,11 @@ function CollectionList({
   // callbacks.
   const paneRef = useRef(pane);
   paneRef.current = pane;
+  // The page draws its records as the visitor chose on the Collections tab:
+  // rows, or files in Files. A pane is told by its host.
+  const pageDisplay = useCollectionsDisplay() === 'files' ? 'icons' : 'rows';
+  const display = pane?.display ?? pageDisplay;
   const { agent, did: signedInDid, session, loading: sessionLoading } = useAtprotoSession();
-  const { prefs, loading: prefsLoading } = usePreferences();
-  // The sidebar's account card honours the repo page's section prefs (the
-  // rich preview and identity rows can each be hidden there).
-  const repoSections = prefsLoading ? DEFAULT_REPO_SECTIONS : prefs.repoSections;
   const [records, setRecords] = useState<AtRecord[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [done, setDone] = useState(false);
@@ -370,13 +353,23 @@ function CollectionList({
     paneRef.current?.onVisibleRecords?.(visibleRecords);
   }, [visibleRecords]);
 
-  // Stepping can land on a row outside the pane's scroller: bring it in.
+  // On the page, a record opens beside the list on a wide screen
+  // (CollectionInspector.tsx); a pane's host has its own inspector.
+  const inspector = useRecordInspector({ enabled: !pane, collection, rkeys: visibleRkeys });
+  const inspectedSeed = useMemo(
+    () => (inspector.open ? visibleRecords[inspector.at] ?? null : null),
+    [inspector.open, inspector.at, visibleRecords],
+  );
+
+  // Stepping can land on a row outside the pane's scroller, or below the
+  // page's fold: bring it in.
   const paneScrollRef = useRef<HTMLDivElement>(null);
-  const currentRkey = pane?.currentRkey ?? null;
+  const currentRkey = pane?.currentRkey ?? inspector.open;
   useEffect(() => {
     if (!currentRkey) return;
-    paneScrollRef.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [currentRkey]);
+    const scope = pane ? paneScrollRef.current : document.getElementById(CHROME_RESULTS_ID);
+    scope?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [currentRkey, pane]);
 
   // Show the row skeleton only while the collection could still turn out to
   // have records: an empty set with pages left is the initial load, or the gap
@@ -814,6 +807,7 @@ function CollectionList({
       <span className="fx-records-tools-meta" aria-live="polite">
         {countLabel}
       </span>
+      {!pane && <CollectionsDisplaySwitch />}
     </div>
   );
 
@@ -845,7 +839,7 @@ function CollectionList({
   );
 
   const list =
-    pane?.display === 'icons' ? (
+    display === 'icons' ? (
       // The Files view: each record a file, named by its key.
       <SkeletonSwap loading={awaitingFirstPage} skeleton={<RecordFileSkeleton />}>
         {visibleRecords.length > 0 && (
@@ -860,7 +854,7 @@ function CollectionList({
                 collection={collection}
                 onToggleSelect={toggleSelect}
                 current={currentRkey !== null && visibleRkeys[i] === currentRkey}
-                onOpenWide={pane.onOpenWide}
+                onOpenWide={pane?.onOpenWide}
               />
             ))}
           </ul>
@@ -975,31 +969,32 @@ function CollectionList({
         {editBlock}
       </div>
 
-      <aside className="fx-side" aria-label="Account and repository">
-        <AppearIn delay={0.08}>
-          <AccountCard
-            identity={identity}
-            profileHidden={sectionHidden(repoSections, 'profile')}
-            identityHidden={sectionHidden(repoSections, 'identity')}
-          />
-        </AppearIn>
-        <AppearIn delay={0.1}>
-          <AccountToolLinks did={identity.did} />
-        </AppearIn>
-        <AppearIn delay={0.12}>
-          <RepoNavCard identity={identity} collection={collection} />
-        </AppearIn>
-      </aside>
-
-      <div className="fx-main">
+      <div className="fx-main" data-inspect={inspector.open ? '' : undefined}>
         <AppearIn delay={0.05} id={CHROME_RESULTS_ID}>
-          <section aria-label="Records" className="fx-card fx-records">
+          <section aria-label="Records" className="fx-card fx-records" onClickCapture={inspector.onClickCapture}>
             {tools}
             {messages}
             {list}
             {foot}
           </section>
         </AppearIn>
+        {inspector.open && (
+          <RecordInspector
+            identity={identity}
+            collection={collection}
+            rkey={inspector.open}
+            at={inspector.at}
+            count={inspector.count}
+            step={inspector.step}
+            close={inspector.close}
+            seed={inspectedSeed}
+            onDeleted={() => {
+              const uri = `at://${identity.did}/${collection}/${inspector.open}`;
+              setRecords((prev) => prev.filter((r) => r.uri !== uri));
+              inspector.close();
+            }}
+          />
+        )}
       </div>
     </div>
   );

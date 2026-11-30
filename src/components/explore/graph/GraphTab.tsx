@@ -2,33 +2,45 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
 import type { IdentityBundle } from '@/utils/atproto/identity';
 import { relationOf } from '@/lib/socialGraph';
-import { loadNeighbourhood, STAGE_LABELS, STAGE_ORDER, type Neighbourhood } from '@/utils/atproto/graphData';
+import {
+  forgetNeighbourhood,
+  loadNeighbourhood,
+  STAGE_LABELS,
+  STAGE_ORDER,
+  type Neighbourhood,
+} from '@/utils/atproto/graphData';
 import { Segmented } from '../lexicons/primitives';
+import { ExchangeAccount } from './ExchangeView';
 import { FlowAccount } from './FlowView';
 import { LedgerAccount } from './LedgerView';
 import { OrbitAccount } from './OrbitView';
 import { GraphDetail, GraphTip, Legend, atName, fmt, usePickedDetails, type GraphFocus } from './shared';
 
-export const GRAPH_LAYOUTS = ['orbit', 'ledger', 'flow'] as const;
+export const GRAPH_LAYOUTS = ['orbit', 'ledger', 'flow', 'exchange'] as const;
 export type GraphLayout = (typeof GRAPH_LAYOUTS)[number];
 
 export const GRAPH_LAYOUT_OPTIONS: { value: GraphLayout; label: string }[] = [
   { value: 'orbit', label: 'Orbit' },
   { value: 'ledger', label: 'Ledger' },
   { value: 'flow', label: 'Flow' },
+  { value: 'exchange', label: 'Exchange' },
 ];
 
 /**
- * The account's Graph tab: who sits around it, in three views of the same
+ * The account's Graph tab: who sits around it, in four views of the same
  * read. Orbit shows where everyone sits at once, Ledger who engages with
- * whom, and Flow lets you walk outward from the account one relationship at
- * a time. The layout is kept in the address (`?layout=`), so Back and a
+ * whom, Flow lets you walk outward from the account one relationship at a
+ * time, and Exchange counts engagement as relationships, in, out and both
+ * ways. The layout is kept in the address (`?layout=`), so Back and a
  * shared link land on the same view.
  *
  * Nothing is read until the tab is opened; the read is staged (see
- * graphData.ts). A progress bar names each stage as it runs, and the drawing
+ * graphData.ts). A finished read is kept in the browser for a day
+ * (graphStore.ts) and shown again without a request; the head says how old
+ * it is and Refresh reads it again. A progress bar names each stage as it runs, and the drawing
  * fills in underneath it as the data lands: dots appear as accounts are
  * found and move rings as follows are checked.
  *
@@ -43,6 +55,8 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
   const layout: GraphLayout = (GRAPH_LAYOUTS as readonly string[]).includes(param ?? '') ? (param as GraphLayout) : 'orbit';
   const [data, setData] = useState<Neighbourhood | null>(null);
   const [failed, setFailed] = useState(false);
+  // Bumped by Refresh, to run the read below again once the kept one is gone.
+  const [reads, setReads] = useState(0);
   const {
     picked: selected,
     pick,
@@ -61,7 +75,14 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
       if (!done && !ac.signal.aborted) setFailed(true);
     });
     return () => ac.abort();
-  }, [identity.did, identity.pds]);
+  }, [identity.did, identity.pds, reads]);
+
+  async function refresh() {
+    setData(null);
+    setFailed(false);
+    await forgetNeighbourhood(identity.did);
+    setReads((n) => n + 1);
+  }
 
   function selectLayout(next: GraphLayout) {
     const params = new URLSearchParams(searchParams.toString());
@@ -85,7 +106,20 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
     <div ref={rootRef} className="fx-graph" data-pick onKeyDown={onKeyDown}>
       <div className="fx-graph-head">
         <Segmented ariaLabel="Graph layout" options={GRAPH_LAYOUT_OPTIONS} value={layout} onChange={selectLayout} />
-        {!loading && <p className="fx-graph-status">{fmt(data.people.length)} accounts</p>}
+        {!loading && (
+          <>
+            <p className="fx-graph-status">
+              {fmt(data.people.length)} accounts ·{' '}
+              <time dateTime={new Date(data.windowEnd).toISOString()} title={new Date(data.windowEnd).toLocaleString()}>
+                read {readAgo(data.windowEnd)}
+              </time>
+            </p>
+            <button type="button" className="fx-btn fx-btn-sm fx-graph-refresh" onClick={refresh}>
+              <RefreshCw size={13} aria-hidden />
+              Refresh
+            </button>
+          </>
+        )}
       </div>
       {loading && <GraphProgress data={data} />}
       {empty ? (
@@ -94,12 +128,14 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
         </p>
       ) : data ? (
         <>
-          {layout !== 'ledger' && <Legend subject={subjectName} />}
+          {/* Exchange names its own directions on its figures, so it carries no key. */}
+          {layout !== 'ledger' && layout !== 'exchange' && <Legend subject={subjectName} />}
           <div className="fx-graph-split" data-open={shown ? '' : undefined}>
             <div className="fx-graph-main" {...drawingProps}>
               {layout === 'orbit' && <OrbitAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
               {layout === 'ledger' && <LedgerAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
               {layout === 'flow' && <FlowAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
+              {layout === 'exchange' && <ExchangeAccount data={data} focus={shown} onFocus={preview} onSelect={pick} />}
             </div>
             {shown && <GraphDetail focus={shown} subjectName={subjectName} onClose={closePane} />}
           </div>
@@ -110,6 +146,15 @@ export default function GraphTab({ identity }: { identity: IdentityBundle }) {
       )}
     </div>
   );
+}
+
+/** How long ago a read started, in words: "just now", "12 minutes ago", "3 hours ago". */
+function readAgo(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'} ago`;
 }
 
 /**

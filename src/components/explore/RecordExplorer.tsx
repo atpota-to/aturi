@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Eye, EyeOff, Pencil, SearchX, TriangleAlert } from 'lucide-react';
 import { getRecord, getRecordUrl, type AtRecord } from '@/utils/atproto/pdsClient';
-import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
+import type { IdentityBundle } from '@/utils/atproto/identity';
 import { encodeRepo } from '@/utils/atproto/urls';
 import { lexiconPathFor } from '@/utils/ufos/nsid';
 import { getMarginLexiconDisplayName, getMarginLexiconType } from '@/utils/marginLexicons';
@@ -31,6 +31,8 @@ import SignInPanel from './SignInPanel';
 import LinkButton from './LinkButton';
 import { useChromeBarAction } from './ChromeBarContext';
 import { useOffscreen } from './useOffscreen';
+import { useRepoIdentity } from './useRepoIdentity';
+import RecordSteps from './RecordSteps';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import {
@@ -119,30 +121,13 @@ export function RecordPane({
 }
 
 export default function RecordExplorer({ repo, collection, rkey }: Props) {
-  const [identity, setIdentity] = useState<IdentityBundle | null>(null);
-  const [identityError, setIdentityError] = useState<string | null>(null);
+  const { identity, error: identityError } = useRepoIdentity(repo);
   const { prefs, loading: prefsLoading } = usePreferences();
   const skeletonShape = recordSkeletonShape(
     collection,
     decodeRkey(rkey),
     sectionHidden(prefsLoading ? DEFAULT_RECORD_SECTIONS : prefs.recordSections, 'richPreview'),
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    setIdentity(null);
-    setIdentityError(null);
-    resolveIdentifier(repo)
-      .then((id) => {
-        if (!cancelled) setIdentity(id);
-      })
-      .catch((err) => {
-        if (!cancelled) setIdentityError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo]);
 
   if (identityError) {
     return (
@@ -291,6 +276,9 @@ function RecordView({
   );
   const titleActions = (
     <div className="fn-rec-actions">
+      {/* On the page, the way to the records beside this one. A pane's host
+          steps through its own list instead. */}
+      {!pane && <RecordSteps identity={identity} collection={collection} rkey={decodedRkey} />}
       {isPost && <ThreadExplorer uri={atUri} rkey={decodedRkey} />}
       <CopyTextButton value={atUri} label="Copy at:// URI" />
       {/* The Edit button stays watched (setEditChipEl) so the chrome bar
@@ -883,28 +871,25 @@ function RecordErrorPanel({
     headline = 'No schema published for this lexicon';
     body = (
       <>
-        <code>{rkey}</code> is used across the network, but{' '}
         <strong>@{handle}</strong> hasn&rsquo;t published a{' '}
-        <code>com.atproto.lexicon.schema</code> record defining it. That&rsquo;s
-        common: a lexicon can be widely adopted without a formal schema record
-        in its owner&rsquo;s repository.
+        <code>com.atproto.lexicon.schema</code> record for <code>{rkey}</code>. Many
+        lexicons are used without one.
       </>
     );
   } else if (notFound) {
     headline = 'This record doesn’t exist';
     body = (
       <>
-        We couldn&rsquo;t find a <code>{collection}</code> record with key{' '}
-        <code>{rkey}</code> in <strong>@{handle}</strong>&rsquo;s repository. It
-        may have been deleted, or the link may be incorrect.
+        No <code>{collection}</code> record with key <code>{rkey}</code> in{' '}
+        <strong>@{handle}</strong>&rsquo;s repo. It may have been deleted, or the link
+        may be wrong.
       </>
     );
   } else {
     headline = 'Couldn’t load this record';
     body = (
       <>
-        The PDS returned an error{status ? ` (HTTP ${status})` : ''} while
-        fetching this record. It might be a temporary problem. Try again in a
+        The PDS returned an error{status ? ` (HTTP ${status})` : ''}. Try again in a
         moment.
       </>
     );

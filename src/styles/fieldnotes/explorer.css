@@ -59,6 +59,227 @@
   }
 }
 
+/* --- the account frame --------------------------------------------------- */
+
+/* The account's sidebar beside every page of its repository: the repo page,
+   a collection, a record (AccountFrame). The frame is a layout Next keeps
+   mounted across those pages, so the sidebar stays put while the page beside
+   it changes; the pages inside draw only their head and main column.
+
+   The doubled class outranks the narrower containers the record page and
+   the one-column pages set on the same element. */
+.container-narrow.container-narrow:has(.fx-frame) {
+  max-width: 1600px;
+}
+@media (min-width: 769px) {
+  .container-narrow.container-narrow:has(.fx-frame) {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+}
+
+.fx-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  font-family: var(--font-sans);
+  /* The tree in the sidebar is outside the page's .fx-explorer, so the
+     stripes it reads are set here too (see .fx-explorer below). */
+  --fx-stripe: color-mix(in srgb, var(--bg-tertiary) 70%, var(--bg-secondary));
+  --fx-stripe-hover: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 6%);
+  /* The Files view's folder and file tones (workbench.css, .fx-wb), for the
+     collections and records drawn as folders and files here. */
+  --fx-fd-folder: color-mix(in srgb, var(--text-accent) 24%, var(--bg-secondary));
+  --fx-fd-folder-back: color-mix(in srgb, var(--text-accent) 52%, var(--bg-secondary));
+  --fx-fd-page: var(--bg-secondary);
+}
+:root:not([data-theme='light']) .fx-frame {
+  --fx-fd-page: color-mix(in srgb, var(--text-primary) 9%, var(--bg-secondary));
+}
+/* Stacked, the page comes first: the trail stays the top of the screen, as
+   it is in every view on a phone, and a phone shouldn't scroll past a tree
+   to reach the list or the record it asked for. The repo page carries the
+   account card itself while stacked (RepoView). */
+.fx-frame {
+  grid-template-areas:
+    'page'
+    'rail';
+}
+.fx-stacked-only {
+  display: contents;
+}
+@media (min-width: 960px) {
+  .fx-stacked-only {
+    display: none;
+  }
+}
+.fx-frame-main {
+  grid-area: page;
+  min-width: 0;
+}
+/* The pages drop their own sidebar column inside the frame. */
+.fx-frame-main .fx-explorer[data-page] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  grid-template-areas:
+    'head'
+    'main';
+}
+
+/* One panel, with the workbench rail's rows on it (workbench.css): the
+   account laid flat, its views, the tools, then the collections tree.
+   `.fx-side` is on it for the classic sidebar's rules about the tree's
+   compact rows; the doubled selector keeps that class's grid area off it. */
+.fx-frame > .fx-rail {
+  grid-area: rail;
+}
+.fx-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+}
+.fx-rail > :last-child {
+  border-bottom: 0;
+}
+.fx-rail .fx-wb-tree {
+  padding-bottom: 8px;
+}
+.fx-wb-acct-foot {
+  display: flex;
+  margin: 0 16px 14px;
+}
+.fx-wb-acct-foot .fx-textlink {
+  margin: -4px 0 0 -8px;
+}
+.fx-rail code.fx-mono,
+.fx-rail code.fx-row-text {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.fx-rail code.fx-row-text {
+  font-size: inherit;
+  color: inherit;
+}
+.fx-rail code.fx-mono {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+/* Stacked on the repo page, the views would sit right over the tab strip
+   that names the same views. */
+@media (max-width: 959px) {
+  .fx-frame[data-level='repo'] .fx-rail-views {
+    display: none;
+  }
+}
+
+/* Where what sticks under the site header stops: the header's 57px and the
+   page's own top margin, or the condensed breadcrumb's 32px strip as well
+   once it has dropped out of the header (`data-crumbs`). */
+.fx-frame {
+  --fx-sticky-top: calc(57px + 1.5rem);
+}
+.fx-frame[data-crumbs] {
+  --fx-sticky-top: calc(57px + 32px + 16px);
+}
+
+/* Beside the page, the sidebar holds still under the site header while the
+   page scrolls, and scrolls on its own if it runs longer than the window.
+   With the tree in it, it fills the window's height and the tree takes
+   what the rows above leave, scrolling there with its filter held above it,
+   as in the workbench. */
+@media (min-width: 960px) {
+  .fx-frame {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas: 'rail page';
+    gap: 24px;
+  }
+  .fx-rail {
+    position: sticky;
+    top: var(--fx-sticky-top);
+    max-height: calc(100dvh - var(--fx-sticky-top) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transition:
+      top 0.2s ease-out,
+      max-height 0.2s ease-out,
+      height 0.2s ease-out;
+  }
+  .fx-rail[data-tree] {
+    height: calc(100dvh - var(--fx-sticky-top) - 16px);
+  }
+  .fx-rail > .fx-wb-tree {
+    min-height: 240px;
+  }
+  .fx-rail .fx-wb-tree .fx-tree-scroll {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 28px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  }
+}
+
+/* A record open beside the collection's list (CollectionInspector), from
+   1200px: the list keeps the larger share, and the record holds still under
+   the site header as the sidebar does, its sections scrolling inside it. The
+   workbench's record pane (workbench.css) draws what's in it, under the same
+   container name, so its narrow rules apply here too. */
+.fx-main[data-inspect] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 44%);
+  align-items: start;
+  gap: 16px;
+}
+.fx-insp {
+  position: sticky;
+  top: var(--fx-sticky-top, 80px);
+  height: calc(100dvh - var(--fx-sticky-top, 80px) - 16px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container: fx-wb-insp / inline-size;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  transition: top 0.2s ease-out, height 0.2s ease-out;
+}
+.fx-insp > .fx-wb-rec {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  padding-top: 0;
+}
+/* The Backlinks tab with a linking record open beside its list
+   (PeekableBacklinks): the same split, inside the tab's sheet. */
+.fx-peekable[data-peek] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 46%);
+  align-items: start;
+  gap: 16px;
+}
+.fx-peekable-list {
+  min-width: 0;
+}
+
+/* Stepping brings the open row into view: clear of the header above and of
+   the phone toolbar's height below. */
+.fx-records [data-current] {
+  scroll-margin-top: 120px;
+  scroll-margin-bottom: 24px;
+}
+
 .fx-head {
   grid-area: head;
   min-width: 0;
@@ -478,6 +699,95 @@
 .fx-stat-label {
   font-size: 12px;
   color: var(--text-tertiary);
+}
+
+/* The card's relationships (ExchangeCard.tsx): a quiet offer to read them,
+   the read under way, then the Exchange summary (graph.css). Ruled off from
+   the profile above as the identity list is. */
+.fx-acct-x {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-acct > .fx-acct-x:not(:first-child) {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.fx-acct-x-read {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.fx-acct-x-read:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+.fx-acct-x-read:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+.fx-acct-x-read > svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+.fx-acct-x-go {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+.fx-acct-x-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.fx-acct-x-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+.fx-acct-x-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+.fx-acct-x-link:hover {
+  color: var(--accent-forest);
+}
+.fx-acct-x-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-tertiary);
+}
+.fx-acct-x-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-accent);
+  transition: width 0.3s ease;
 }
 
 /* The identity list: DID / handle / PDS / Joined, label column + value. */
@@ -1024,7 +1334,8 @@
     padding: 14px;
     gap: 12px;
   }
-  .fx-acct > .fx-dl:not(:first-child) {
+  .fx-acct > .fx-dl:not(:first-child),
+  .fx-acct > .fx-acct-x:not(:first-child) {
     padding-top: 12px;
   }
 }
@@ -1066,8 +1377,58 @@
     padding: 12px;
   }
 }
+/* Stacked, the account page's strip runs wider than the screen, and a tab
+   scrolled past the card's edge was cut off in the page's own gutter. The
+   strip reaches into that gutter on both sides and pads itself back by the
+   same amount, so at rest the first tab sits where it did, and a scrolled tab
+   runs on to the screen's edge. The padding is scroll padding too, so a tab
+   brought into view by the keyboard stops clear of the edge. */
+@media (max-width: 959px) {
+  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs {
+    margin-inline: calc(-1 * var(--page-edge));
+    padding-inline: calc(var(--page-edge) + var(--tab-inset));
+    scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
+  }
+}
 
 /* --- collections tree ---------------------------------------------------- */
+
+/* The List / Files switch (CollectionsDisplaySwitch) at the end of the
+   tree's tools and of a collection's: the same deeper track the view switch
+   wears (workbench.css), so it reads as a control on the card's fill. */
+.fx-tree-tools > .fn-segmented,
+.fx-records-tools > .fn-segmented {
+  flex: none;
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+.fx-tree-tools > .fn-segmented {
+  margin-left: auto;
+}
+.fx-tree-tools > .fn-segmented + .fx-btn-icon {
+  margin-left: 0;
+}
+
+/* The collections as folders (CollectionFolders): the path to the open
+   folder, then its folders as the Files view's tiles. */
+.fx-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-folders .fx-fd-path {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+.fx-folders .fx-fd-grid {
+  padding: 0 0 8px;
+}
+.fx-explorer code.fx-fd-name {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
 
 .fx-tree-tools {
   display: flex;
