@@ -8,9 +8,11 @@ import { toolHref } from '@/lib/tools/catalog';
 import {
   LIST_PAGE_SIZE,
   groupMemberships,
+  loadedNote,
   membershipSummary,
   mergeMemberships,
   parseAccountInput,
+  verificationsMeta,
   type Membership,
   type Verification,
 } from '@/lib/tools/memberships';
@@ -331,7 +333,10 @@ export default function Memberships({ subject, heading }: { subject?: string; he
             tone="info"
             title={
               settled
-                ? `${who} ${membershipSummary(listTotal, verifications ? verifications.total : null)}`
+                ? `${who} ${membershipSummary(
+                    listTotal,
+                    verifications ? { counted: verifications.counted, records: verifications.total } : null,
+                  )}`
                 : `Looking up ${who}`
             }
             icon={settled ? <BadgeCheck size={18} /> : <LoaderCircle size={18} className="fn-tool-spin" />}
@@ -341,7 +346,7 @@ export default function Memberships({ subject, heading }: { subject?: string; he
 
           <ToolSection
             title="Verifications"
-            meta={verifications && verifications.total > 0 ? verifications.total.toLocaleString() : null}
+            meta={verifications ? verificationsMeta({ counted: verifications.counted, records: verifications.total }) : null}
           >
             {result?.verifications === undefined ? (
               <ToolSkeleton rows={2} />
@@ -410,9 +415,7 @@ export default function Memberships({ subject, heading }: { subject?: string; he
                   </button>
                 )}
                 <span className="fn-tool-note" aria-live="polite">
-                  {listTotal !== null
-                    ? `${Math.min(loadedRecords, listTotal).toLocaleString()} of ${listTotal.toLocaleString()} memberships loaded, newest first`
-                    : `${loadedRecords.toLocaleString()} memberships loaded, newest first`}
+                  {loadedNote(loadedRecords, listTotal, items.length)}
                 </span>
               </div>
               {more?.error && <ToolError onRetry={loadMore}>{more.error}</ToolError>}

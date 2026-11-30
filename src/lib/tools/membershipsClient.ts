@@ -189,6 +189,12 @@ export type VerificationList = {
    * few records it no longer returns; its total only when there are more.
    */
   total: number;
+  /**
+   * How many of them Bluesky counts: the AppView's own list for the
+   * account, which is the authority on it and covers records past the
+   * page read here.
+   */
+  counted: number;
 };
 
 /**
@@ -204,7 +210,8 @@ export async function loadVerifications(
   const page = (await getBacklinks(did, VERIFICATION_SOURCE, { limit: VERIFICATION_LIMIT })) as CountedPage | null;
   if (!page) throw new Error('Constellation did not answer. Try again in a moment.');
   const records = backlinksFromPage(page);
-  if (records.length === 0) return { items: [], total: 0 };
+  const counted = considered.filter((v) => v.isValid).length;
+  if (records.length === 0) return { items: [], total: 0, counted };
 
   const [values, issuers] = await Promise.all([
     getRecordsByUris<{ handle?: unknown; displayName?: unknown; createdAt?: unknown }>(records.map(recordUri), { signal }),
@@ -232,5 +239,5 @@ export async function loadVerifications(
     };
   });
   const total = page.cursor && typeof page.total === 'number' ? Math.max(page.total, items.length) : items.length;
-  return { items: sortVerifications(items), total };
+  return { items: sortVerifications(items), total, counted };
 }

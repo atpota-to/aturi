@@ -120,14 +120,39 @@ final class MembershipsTests: XCTestCase {
     }
 
     func testMembershipSummaryReadsNaturallyAtZeroOneAndMany() {
-        XCTAssertEqual(Memberships.membershipSummary(lists: 0, verifications: 0), "is on no lists and has no verifications")
-        XCTAssertEqual(Memberships.membershipSummary(lists: 1, verifications: 1), "is on 1 list and has 1 verification")
-        XCTAssertEqual(Memberships.membershipSummary(lists: 12, verifications: 2), "is on 12 lists and has 2 verifications")
+        func v(_ counted: Int, _ records: Int? = nil) -> Memberships.VerificationCount {
+            Memberships.VerificationCount(counted: counted, records: records ?? counted)
+        }
+        XCTAssertEqual(Memberships.membershipSummary(lists: 0, verifications: v(0)), "is on no lists and has no verifications")
+        XCTAssertEqual(Memberships.membershipSummary(lists: 1, verifications: v(1)), "is on 1 list and has 1 verification")
+        XCTAssertEqual(Memberships.membershipSummary(lists: 12, verifications: v(2)), "is on 12 lists and has 2 verifications")
         XCTAssertEqual(Memberships.membershipSummary(lists: 3, verifications: nil), "is on 3 lists")
         // A count that could not be made is left out, not guessed at.
-        XCTAssertEqual(Memberships.membershipSummary(lists: nil, verifications: 2), "has 2 verifications")
+        XCTAssertEqual(Memberships.membershipSummary(lists: nil, verifications: v(2)), "has 2 verifications")
         XCTAssertEqual(Memberships.membershipSummary(lists: nil, verifications: nil), "could not be looked up")
         XCTAssertEqual(Memberships.membershipSummary(lists: 12_345, verifications: nil), "is on 12,345 lists")
+    }
+
+    func testTheHeadlineCountsTheVerificationsBlueskyCountsNotEveryRecord() {
+        XCTAssertEqual(
+            Memberships.membershipSummary(lists: 49_173, verifications: Memberships.VerificationCount(counted: 0, records: 57)),
+            "is on 49,173 lists and has no verifications that count"
+        )
+        XCTAssertEqual(Memberships.membershipSummary(lists: nil, verifications: Memberships.VerificationCount(counted: 2, records: 57)), "has 2 verifications")
+        XCTAssertEqual(Memberships.verificationsMeta(Memberships.VerificationCount(counted: 0, records: 57)), "none of 57 counted")
+        XCTAssertEqual(Memberships.verificationsMeta(Memberships.VerificationCount(counted: 2, records: 57)), "2 of 57 counted")
+        XCTAssertNil(Memberships.verificationsMeta(Memberships.VerificationCount(counted: 0, records: 0)))
+    }
+
+    func testTheLoadedLineSaysWhyThereAreFewerRowsThanMemberships() {
+        XCTAssertEqual(Memberships.loadedNote(loaded: 25, total: 49_173, shown: 25), "25 of 49,173 memberships loaded, newest first")
+        XCTAssertEqual(
+            Memberships.loadedNote(loaded: 25, total: 49_173, shown: 17),
+            "25 of 49,173 memberships loaded, newest first. They are on 17 lists, since the account was added to some more than once."
+        )
+        // Constellation's total can trail what was read; the rows are measured against the number shown.
+        XCTAssertEqual(Memberships.loadedNote(loaded: 30, total: 25, shown: 25), "25 of 25 memberships loaded, newest first")
+        XCTAssertEqual(Memberships.loadedNote(loaded: 3, total: nil, shown: 3), "3 memberships loaded, newest first")
     }
 }
 
@@ -258,6 +283,9 @@ final class MembershipsClientTests: XCTestCase {
         )
         // All of them fit on one page, so the rows are the count.
         XCTAssertEqual(list.total, 2)
+        // The AppView's own list decides how many count.
+        XCTAssertEqual(list.counted, 1)
+        XCTAssertEqual(list.count, Memberships.VerificationCount(counted: 1, records: 2))
         XCTAssertEqual(list.items.map { $0.uri }, [MembershipsFixture.trusted, MembershipsFixture.untrusted])
         XCTAssertEqual(list.items.map { $0.standing }, [.valid, .untrusted])
         XCTAssertEqual(list.items[0].issuer.displayName, "Verifier")
