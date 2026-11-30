@@ -110,8 +110,8 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
   // Records can only be deleted from your own repository, so selection mode is
   // gated on the signed-in user owning this repo. The Edit button itself is
   // also offered to logged-out visitors though: pressing it reveals a sign-in
-  // prompt prefilled with this repo's handle (mirrors the record page) so the
-  // owner can sign in and start managing in two clicks. We hide it only from
+  // prompt naming this repo's account, with the field left for the visitor's
+  // own handle, so the owner can sign in and start managing. We hide it only from
   // someone signed in as a *different* account — they can't edit here.
   const canEdit = Boolean(agent && signedInDid && signedInDid === identity.did);
   const loggedOut = !session && !sessionLoading;
