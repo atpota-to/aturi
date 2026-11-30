@@ -1,13 +1,14 @@
 'use client';
 
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
-import { Search } from 'lucide-react';
+import { Lock, Search } from 'lucide-react';
 import { Nsid, Segmented } from '@/components/explore/lexicons/primitives';
 import {
   familiesOf,
   groupMethods,
   looksLikeMethodNsid,
   nameOf,
+  needsSession,
   searchMethods,
   type XrpcMethod,
 } from '@/lib/tools/xrpc';
@@ -28,6 +29,20 @@ import { ToolCard, ToolEmpty, ToolSection, ToolSkeleton, type ToolExample } from
 const POPOVER_LIMIT = 8;
 /** Matches listed on the page while none is. */
 const SEARCH_LIMIT = 60;
+
+/**
+ * The mark on a method that needs a signed-in session. The console has no
+ * signed-in mode, so these are listed for reference and marked rather than
+ * left to fail without warning.
+ */
+export function SessionTag() {
+  return (
+    <span className="fn-tool-pill fn-tool-xrpc-session" title="Needs a signed-in session, which the console does not send">
+      <Lock size={10} aria-hidden />
+      Sign-in
+    </span>
+  );
+}
 
 /**
  * A method typed by its full NSID that the index does not list: a third
@@ -144,6 +159,7 @@ export function XrpcMethodPicker({
                 >
                   <span className="fn-tool-xrpc-pop-nsid">
                     <Nsid value={method.nsid} />
+                    {needsSession(method) && <SessionTag />}
                   </span>
                   {method.description && <span className="fn-tool-xrpc-pop-desc">{method.description}</span>}
                 </li>
@@ -167,17 +183,23 @@ export function XrpcMethodPicker({
 function MethodRow({
   method,
   full,
+  marked = true,
   onPick,
 }: {
   method: XrpcMethod;
   /** Show the whole NSID rather than the name, where rows are not under a namespace heading. */
   full?: boolean;
+  /** Mark a method that needs a session. Off where its group heading already says so. */
+  marked?: boolean;
   onPick: (nsid: string) => void;
 }) {
   return (
     <li>
       <button type="button" className="fn-tool-xrpc-row" onClick={() => onPick(method.nsid)}>
-        <span className="fn-tool-xrpc-row-name">{full ? <Nsid value={method.nsid} /> : nameOf(method.nsid)}</span>
+        <span className="fn-tool-xrpc-row-name">
+          {full ? <Nsid value={method.nsid} /> : nameOf(method.nsid)}
+          {marked && needsSession(method) && <SessionTag />}
+        </span>
         {method.description && <span className="fn-tool-xrpc-row-desc">{method.description}</span>}
       </button>
     </li>
@@ -244,22 +266,33 @@ export function XrpcMethodCatalog({
       <div className="fn-tool-bar fn-tool-xrpc-families">
         <Segmented ariaLabel="Namespace" options={options} value={family} onChange={setFamily} />
       </div>
+      <p className="fn-tool-note fn-tool-xrpc-session-note">
+        Methods marked <SessionTag /> need a signed-in session. The console sends requests without one, so they
+        are listed for reference.
+      </p>
       <div className="fn-tool-xrpc-groups">
-        {groups.map((group) => (
-          <ToolCard key={group.namespace} flush className="fn-tool-xrpc-group">
-            <h3 className="fn-tool-xrpc-group-head">
-              <span>
-                <Nsid value={group.namespace} />
-              </span>
-              <span>{group.methods.length}</span>
-            </h3>
-            <ul className="fn-tool-xrpc-rows">
-              {group.methods.map((method) => (
-                <MethodRow key={method.nsid} method={method} onPick={onPick} />
-              ))}
-            </ul>
-          </ToolCard>
-        ))}
+        {groups.map((group) => {
+          // A namespace that needs a session throughout says so once, on its heading.
+          const allSession = group.methods.every(needsSession);
+          return (
+            <ToolCard key={group.namespace} flush className="fn-tool-xrpc-group">
+              <h3 className="fn-tool-xrpc-group-head">
+                <span>
+                  <Nsid value={group.namespace} />
+                </span>
+                <span>
+                  {allSession && <SessionTag />}
+                  {group.methods.length}
+                </span>
+              </h3>
+              <ul className="fn-tool-xrpc-rows">
+                {group.methods.map((method) => (
+                  <MethodRow key={method.nsid} method={method} marked={!allSession} onPick={onPick} />
+                ))}
+              </ul>
+            </ToolCard>
+          );
+        })}
       </div>
     </ToolSection>
   );

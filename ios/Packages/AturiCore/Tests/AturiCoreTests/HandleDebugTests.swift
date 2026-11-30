@@ -168,6 +168,44 @@ final class HandleDebugTests: XCTestCase {
         XCTAssertEqual(HandleDebug.verdict(evidence, checks: checks).tone, .fail)
     }
 
+    func testAHandleUnderAProviderWithNoSuchAccountIsNotToldToPublishADNSRecord() {
+        let hosted = "nobody-xyz-123.bsky.social"
+        let observed = HandleDebug.Probe(
+            handle: hosted,
+            dns: TxtProbe(name: "_atproto.\(hosted)", status: .none, records: []),
+            http: HandleDebug.HTTPProbe(url: "https://\(hosted)/.well-known/atproto-did", status: .answered, httpStatus: 404, body: "User not found"),
+            provider: HandleDebug.Provider(host: "bsky.social", userDomains: [".bsky.social"])
+        )
+        let evidence = HandleDebug.Evidence(handle: hosted, probe: .done(observed))
+        let checks = HandleDebug.buildChecks(evidence)
+        XCTAssertEqual(checks.map(\.id), [.dns, .http, .document, .claim])
+        XCTAssertEqual(checks.map(\.status), [.info, .fail, .skip, .skip])
+        XCTAssertFalse(checks.flatMap(\.fix).contains { $0.contains("TXT record") || $0.contains("Serve a plain text file") })
+        let verdict = HandleDebug.verdict(evidence, checks: checks)
+        XCTAssertEqual(verdict.title, "nobody-xyz-123.bsky.social is not an account on bsky.social")
+        XCTAssertTrue(verdict.text.contains("gives out handles under .bsky.social, and none of its accounts has this one"))
+
+        // A parent domain that is not a PDS leaves the usual advice in place.
+        var own = observed
+        own.provider = nil
+        let ownChecks = HandleDebug.buildChecks(HandleDebug.Evidence(handle: hosted, probe: .done(own)))
+        XCTAssertEqual(ownChecks.first { $0.id == .dns }?.fix.first?.hasPrefix("Add a TXT record at _atproto.nobody-xyz-123.bsky.social"), true)
+    }
+
+    func testWhichProviderAHandleCouldBeHostedBy() {
+        XCTAssertEqual(HandleDebug.providerHost(for: "alice.bsky.social"), "bsky.social")
+        XCTAssertEqual(HandleDebug.providerHost(for: "alice.example.com"), "example.com")
+        XCTAssertNil(HandleDebug.providerHost(for: "example.com"))
+        let blacksky = HandleDebug.Provider(host: "blacksky.app", userDomains: [".myatproto.social", ".blacksky.app"])
+        XCTAssertEqual(HandleDebug.hostedUnder("alice.blacksky.app", provider: blacksky), ".blacksky.app")
+        XCTAssertEqual(HandleDebug.hostedUnder("Alice.Blacksky.App", provider: blacksky), ".blacksky.app")
+        XCTAssertNil(HandleDebug.hostedUnder("alice.example.com", provider: blacksky))
+        XCTAssertNil(HandleDebug.hostedUnder("alice.bsky.social", provider: nil))
+        XCTAssertEqual(HandleDebug.readUserDomains([".bsky.social", ""]), [".bsky.social"])
+        XCTAssertNil(HandleDebug.readUserDomains([]))
+        XCTAssertNil(HandleDebug.readUserDomains(nil))
+    }
+
     func testTheTwoMethodsDisagreeingIsAWarningAndDNSWins() {
         let evidence = HandleDebug.Evidence(
             handle: handle,
@@ -293,6 +331,22 @@ final class HandleDebugClientTests: XCTestCase {
         XCTAssertEqual(probe.dns.records, ["did=\(did)"])
         XCTAssertEqual(HandleDebug.resolvedDid(probe), did)
         XCTAssertTrue(transport.requests.contains { $0.url?.absoluteString == "https://dns.google/resolve?name=_atproto.alice.example.com&type=TXT" })
+    }
+
+    func testAHandleThatResolvesToNothingAsksItsParentWhetherItHandsOutHandles() async {
+        let transport = HandleDebugFakeTransport([
+            ("https://bsky.social/xrpc/com.atproto.server.describeServer", .init(status: 200, body: #"{"did":"did:web:bsky.social","availableUserDomains":[".bsky.social"]}"#)),
+        ])
+        let probe = await HandleDebugClient(http: HTTPClient(transport: transport)).probe("nobody.bsky.social")
+        XCTAssertEqual(probe.provider, HandleDebug.Provider(host: "bsky.social", userDomains: [".bsky.social"]))
+
+        // One that resolves does not ask.
+        let resolving = HandleDebugFakeTransport([
+            ("dns.google/resolve", .init(status: 200, body: #"{"Status":0,"Answer":[{"type":16,"data":"\"did=\#(did)\""}]}"#)),
+        ])
+        let resolved = await HandleDebugClient(http: HTTPClient(transport: resolving)).probe(handle)
+        XCTAssertNil(resolved.provider)
+        XCTAssertFalse(resolving.requests.contains { $0.url?.absoluteString.contains("describeServer") == true })
     }
 
     func testAnAppViewWithNoProfileSaysWhatItAnswered() async {

@@ -81,8 +81,8 @@ export const TOOLS: ToolEntry[] = [
   {
     slug: 'xrpc',
     title: 'XRPC console',
-    desc: 'Call any atproto query: pick a method, fill in its parameters from the lexicon, and read the response.',
-    tile: 'Call any atproto query and read the response.',
+    desc: 'Call public atproto queries: pick a method, fill in its parameters from the lexicon, and read the response.',
+    tile: 'Call public atproto queries and read the response.',
     group: 'network',
     Icon: SquareTerminal,
     keywords: ['xrpc', 'api', 'console', 'playground', 'query', 'endpoint', 'request'],

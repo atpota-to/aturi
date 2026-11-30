@@ -255,8 +255,13 @@ public final class RelayCheckModel {
 
     private func fromAccount(_ mini: MiniDoc?, identifier: String, generation gen: Int) async {
         guard gen == generation, !Task.isCancelled else { return }
-        guard let mini, let host = RelayCheck.hostOfEndpoint(mini.pds) else {
-            error = "\(identifier) could not be resolved to an account with a PDS."
+        guard let mini else {
+            error = ToolMessages.accountNotFound(identifier)
+            isResolving = false
+            return
+        }
+        guard let host = RelayCheck.hostOfEndpoint(mini.pds) else {
+            error = "The DID document of \(ToolMessages.quoted(identifier)) names no PDS."
             isResolving = false
             return
         }

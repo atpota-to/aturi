@@ -292,7 +292,7 @@ export default function LabelChecker({ subject, heading }: { subject?: string; h
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {base.status === 'error' && <ToolError onRetry={base.rerun}>{base.error}</ToolError>}
+      {base.status === 'error' && <ToolError onRetry={base.retryable ? base.rerun : undefined}>{base.error}</ToolError>}
 
       {base.status === 'loading' && (
         <>

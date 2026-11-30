@@ -18,6 +18,7 @@ import { APPVIEW } from '@/utils/atproto/config';
 import { withDeadline } from '@/utils/requestDeadline';
 import { mapWithConcurrency, resolveMiniDoc } from '@/utils/atproto/slingshot';
 import { resolveActor } from './labelsClient';
+import { FinalError, accountNotFound } from './messages';
 import {
   BLOCK_COLLECTION,
   GRAPH_PAGE_LIMIT,
@@ -194,7 +195,7 @@ function person(view: ProfileView & { did: string }): Person {
 
 async function loadAccount(actor: string, signal: AbortSignal) {
   const did = await resolveActor(actor);
-  if (!did) throw new Error(`${actor} does not resolve to an account. Check the spelling, or use its DID.`);
+  if (!did) throw new FinalError(accountNotFound(actor));
   const answer = await getJson<ProfileView>(
     `${APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`,
     signal,

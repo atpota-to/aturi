@@ -277,8 +277,10 @@ function ResolveTableRow({ row }: { row: ResolveRow }) {
   const host = pdsHost(row.pds);
   return (
     <tr data-state={row.state}>
-      <td data-mono>{row.input}</td>
-      <td data-mono>
+      <td data-mono data-label="Input">
+        {row.input}
+      </td>
+      <td data-mono data-label="DID">
         {row.did ? (
           <Link href={`/explore/${row.did}`} prefetch={false}>
             {row.did}
@@ -287,8 +289,10 @@ function ResolveTableRow({ row }: { row: ResolveRow }) {
           <Dash />
         )}
       </td>
-      <td data-mono>{row.handle ? `@${row.handle}` : <Dash />}</td>
-      <td data-mono>
+      <td data-mono data-label="Handle">
+        {row.handle ? `@${row.handle}` : <Dash />}
+      </td>
+      <td data-mono data-label="PDS">
         {host ? (
           <Link href={`/explore/pds/${encodeURIComponent(host)}`} prefetch={false}>
             {host}
@@ -297,7 +301,7 @@ function ResolveTableRow({ row }: { row: ResolveRow }) {
           <Dash />
         )}
       </td>
-      <td>
+      <td data-label="Status">
         <span className="fn-tool-resolve-status">
           <span className="fn-tool-pill" data-tone={status.tone}>
             {status.label}

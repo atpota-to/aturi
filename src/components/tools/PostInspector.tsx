@@ -9,6 +9,7 @@ import { getRecord } from '@/utils/atproto/pdsClient';
 import { getRecordByUri, resolveMiniDoc } from '@/utils/atproto/slingshot';
 import { explorePathFromAtUri } from '@/utils/atproto/urls';
 import { toolHref } from '@/lib/tools/catalog';
+import { FinalError, accountNotFound } from '@/lib/tools/messages';
 import {
   POSTGATE_COLLECTION,
   POST_COLLECTION,
@@ -97,7 +98,7 @@ async function investigate(
   // a record is gone; the repository's own PDS can.
   if (!record) {
     const identity = await resolveMiniDoc(target.authority, signal);
-    if (!identity) throw new Error(`${target.authority} did not resolve to an account.`);
+    if (!identity) throw new FinalError(accountNotFound(target.authority));
     try {
       record = await getRecord(identity.pds.replace(/\/$/, ''), {
         repo: identity.did,
@@ -106,11 +107,10 @@ async function investigate(
       });
     } catch (err) {
       const status = (err as { status?: number }).status;
-      throw new Error(
-        status === 400 || status === 404
-          ? 'There is no post at this address. It may have been deleted.'
-          : 'The post could not be read: its PDS did not answer.',
-      );
+      if (status === 400 || status === 404) {
+        throw new FinalError('There is no post at this address. It may have been deleted.');
+      }
+      throw new Error('The post could not be read: its PDS did not answer.');
     }
   }
 
@@ -340,7 +340,7 @@ export default function PostInspector() {
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && !evidence && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && !evidence && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
       {run.status === 'loading' && !evidence && (
         <ToolVerdict tone="info" title="Reading the record" icon={VERDICT_ICON.pending}>
           Fetching the post from its repository.

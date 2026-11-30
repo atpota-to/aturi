@@ -214,9 +214,8 @@ struct CarToolView: View {
         case .idle, .loading:
             SkeletonRows(count: 2)
         case .failed:
-            ErrorPanel(message: "\(model.actor) could not be found. Check the handle or DID, or try again in a moment.") {
-                model.retryLookUp()
-            }
+            // The resolver says only that it found nothing, which a second ask will not change.
+            ErrorPanel(message: ToolMessages.accountNotFound(model.actor))
         case .loaded(let identity):
             accountSection(identity)
         }

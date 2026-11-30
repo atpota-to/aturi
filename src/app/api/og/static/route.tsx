@@ -136,6 +136,17 @@ function configFor(page: string): PageConfig {
         visualText: 'Space Collections Records',
         visualMono: 'my.bulletin.board/self at.secretsky.post at.secretsky.reaction 24 8',
       };
+    case 'tools':
+      return {
+        eyebrow: 'Tools',
+        title: 'Small tools for\n*the Atmosphere.*',
+        tagline:
+          'A handle debugger, a record validator, an XRPC console, a live Jetstream monitor, and more.',
+        visual: <ToolsVisual />,
+        visualText:
+          'Handle debugger is a valid handle ' + TOOLS_CHECKS.map(([name, status]) => `${name} ${status}`).join(' '),
+        visualMono: 'aturi.to/tools/handle',
+      };
     case 'home':
     default:
       return {
@@ -897,6 +908,91 @@ function McpVisual() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '4px' }}>
         <McpToolCall name="resolve_identity" detail="did:plc:6teuh…" />
         <McpToolCall name="get_author_feed" detail="8 posts" />
+      </div>
+    </Sheet>
+  );
+}
+
+/**
+ * The handle debugger's checks for this site's own handle, as the tool draws
+ * them. aturi.to publishes a DNS record and no well-known file, so that row
+ * is a note rather than a pass, which is what the tool says of it.
+ */
+const TOOLS_CHECKS: [name: string, status: 'Pass' | 'Note'][] = [
+  ['DNS record', 'Pass'],
+  ['Well-known file', 'Note'],
+  ['DID document', 'Pass'],
+  ['DID claims the handle', 'Pass'],
+  ['Account on its PDS', 'Pass'],
+];
+
+/** The check mark the tools' verdicts carry, as a path: no glyph for Satori to fetch. */
+function CheckMark({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <path d="M20 6 9 17l-5-5" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ToolsVisual() {
+  // One tool's answer, as its page draws it: the verdict over the check list
+  // it came from. The handle debugger, since every tool is a list like this.
+  return (
+    <Sheet
+      pad={20}
+      header={
+        <MonoLine size={14} color={OG_COLORS.textSecondary}>
+          aturi.to/tools/handle
+        </MonoLine>
+      }
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '13px 16px',
+          background: OG_COLORS.accentSoft,
+          border: `1px solid ${OG_COLORS.accentSoftRing}`,
+          borderRadius: `${OG_RADIUS.control}px`,
+        }}
+      >
+        <CheckMark size={20} color={OG_COLORS.accentSoftFg} />
+        <span style={{ display: 'flex', fontSize: '19px', fontWeight: 700, color: OG_COLORS.accentSoftFg }}>
+          aturi.to is a valid handle
+        </span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {TOOLS_CHECKS.map(([name, status], i) => (
+          <div
+            key={name}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '10px 4px',
+              borderTop: i === 0 ? 'none' : `1px solid ${OG_COLORS.borderSubtle}`,
+            }}
+          >
+            <span style={{ display: 'flex', fontSize: '17px', fontWeight: 600, color: OG_COLORS.textPrimary }}>
+              {name}
+            </span>
+            <span
+              style={{
+                display: 'flex',
+                fontSize: '12px',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: status === 'Pass' ? OG_COLORS.accent : OG_COLORS.textTertiary,
+              }}
+            >
+              {status}
+            </span>
+          </div>
+        ))}
       </div>
     </Sheet>
   );

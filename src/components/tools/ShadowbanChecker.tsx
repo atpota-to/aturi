@@ -425,7 +425,7 @@ export default function ShadowbanChecker({ subject, heading }: { subject?: strin
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
 
       {verdict && live && (
         <>

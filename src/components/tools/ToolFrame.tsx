@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ExternalLink, RotateCw, Search } from 'lucide-react';
 import AppearIn from '@/components/explore/AppearIn';
+import { useKeyboardShortcuts } from '@/components/KeyboardShortcutsProvider';
 import CopyButton from '@/components/explore/CopyButton';
 import LinkifiedJson from '@/components/explore/LinkifiedJson';
 import ShareLinkChip from '@/components/explore/ShareLinkChip';
@@ -222,7 +223,8 @@ export function ToolForm({
 
 /**
  * The same, for input that runs to many lines: a record, a list of handles.
- * Ctrl or Cmd with Enter submits, since Enter alone is a new line.
+ * Ctrl or Cmd with Enter submits, since Enter alone is a new line, and the
+ * hint names the one this platform uses, as the command palette does.
  */
 export function ToolTextForm({
   value,
@@ -252,6 +254,7 @@ export function ToolTextForm({
     setSeen(value);
     setDraft(value);
   }
+  const { platform } = useKeyboardShortcuts();
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -278,7 +281,7 @@ export function ToolTextForm({
         <div className="fn-tool-textform-row">
           {actions}
           <span className="fn-tool-textform-hint">
-            <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Enter</kbd> to run
+            <kbd className="kbd">{platform === 'mac' ? '⌘' : 'Ctrl'}</kbd> <kbd className="kbd">Enter</kbd> to run
           </span>
           <button type="submit" className="fn-searchbox-submit" disabled={busy}>
             {submitLabel}

@@ -56,6 +56,38 @@ export function nameOf(nsid: string): string {
 }
 
 /* -------------------------------------------------------------------------- *
+ * Methods that need a signed-in session
+ * -------------------------------------------------------------------------- */
+
+/**
+ * Namespaces whose services answer only a caller that has signed in:
+ * Bluesky's chat service (reached through the account's own PDS), Ozone's
+ * moderation API, a PDS's admin API, and Bluesky's service-to-service calls.
+ */
+const SESSION_NAMESPACES = ['chat.bsky.', 'tools.ozone.', 'com.atproto.admin.', 'internal.bsky.'];
+
+/**
+ * How a lexicon says a method needs a session. A lexicon has no field for
+ * it, so its description is the only place it is written down, and the
+ * atproto lexicons use a handful of set phrases for it: "Requires auth",
+ * "the requesting account's …", "the session user", "the authenticated
+ * user". "Does not require auth" does not match. Neither does "for the
+ * requesting account" on its own: getSuggestedFeeds says that and answers
+ * anyone, with suggestions that are not personal.
+ */
+const SESSION_PHRASES =
+  /\brequires auth|\bauthenticated (?:user|viewer)\b|\bsession user\b|\bcurrent auth session\b|\bcurrent account\b|\brequesting account(?:'s| \()|\brequesting DID\b|\bby the viewer\b/i;
+
+/**
+ * Whether a method needs a signed-in session, which the console does not
+ * send: from its namespace, or from what its lexicon's description says.
+ */
+export function needsSession(method: Pick<XrpcMethod, 'nsid' | 'description'>): boolean {
+  if (SESSION_NAMESPACES.some((prefix) => method.nsid.startsWith(prefix))) return true;
+  return SESSION_PHRASES.test(method.description);
+}
+
+/* -------------------------------------------------------------------------- *
  * The method list
  * -------------------------------------------------------------------------- */
 

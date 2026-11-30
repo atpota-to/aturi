@@ -841,8 +841,10 @@ export default function StreamMonitor({ about }: { about: ReactNode }) {
     controls: FILTERS_ID,
     onToggle: toggleFilters,
   });
+  // Short: on a phone the field shares the bar with the transport and the
+  // filters button, and a longer word is cut to "Filter eve…".
   useChromeBarField({
-    placeholder: 'Filter events…',
+    placeholder: 'Filter…',
     label: 'Filter events by text',
     value: view.text,
     onChange: (text) => changeView({ text }),

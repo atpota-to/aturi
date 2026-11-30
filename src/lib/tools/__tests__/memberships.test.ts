@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {
   groupMemberships,
   listPurpose,
+  loadedNote,
   membershipSummary,
   mergeMemberships,
   parseAccountInput,
   recordedAt,
   sortVerifications,
   verificationStanding,
+  verificationsMeta,
   type ListInfo,
   type Membership,
   type Verification,
@@ -126,11 +128,34 @@ test('sortVerifications lists the ones that count first, then newest first', () 
 });
 
 test('membershipSummary reads naturally at zero, one and many', () => {
-  assert.equal(membershipSummary(0, 0), 'is on no lists and has no verifications');
-  assert.equal(membershipSummary(1, 1), 'is on 1 list and has 1 verification');
-  assert.equal(membershipSummary(12, 2), 'is on 12 lists and has 2 verifications');
+  const v = (counted: number, records = counted) => ({ counted, records });
+  assert.equal(membershipSummary(0, v(0)), 'is on no lists and has no verifications');
+  assert.equal(membershipSummary(1, v(1)), 'is on 1 list and has 1 verification');
+  assert.equal(membershipSummary(12, v(2)), 'is on 12 lists and has 2 verifications');
   assert.equal(membershipSummary(3, null), 'is on 3 lists');
   // A count that could not be made is left out, not guessed at.
-  assert.equal(membershipSummary(null, 2), 'has 2 verifications');
+  assert.equal(membershipSummary(null, v(2)), 'has 2 verifications');
   assert.equal(membershipSummary(null, null), 'could not be looked up');
+});
+
+test('the headline counts the verifications Bluesky counts, not every record', () => {
+  assert.equal(
+    membershipSummary(49173, { counted: 0, records: 57 }),
+    'is on 49,173 lists and has no verifications that count',
+  );
+  assert.equal(membershipSummary(null, { counted: 2, records: 57 }), 'has 2 verifications');
+  assert.equal(verificationsMeta({ counted: 0, records: 57 }), 'none of 57 counted');
+  assert.equal(verificationsMeta({ counted: 2, records: 57 }), '2 of 57 counted');
+  assert.equal(verificationsMeta({ counted: 0, records: 0 }), null);
+});
+
+test('the loaded line says why there are fewer rows than memberships', () => {
+  assert.equal(loadedNote(25, 49173, 25), '25 of 49,173 memberships loaded, newest first');
+  assert.equal(
+    loadedNote(25, 49173, 17),
+    '25 of 49,173 memberships loaded, newest first. They are on 17 lists, since the account was added to some more than once.',
+  );
+  // Constellation's total can trail what was read; the rows are measured against the number shown.
+  assert.equal(loadedNote(30, 25, 25), '25 of 25 memberships loaded, newest first');
+  assert.equal(loadedNote(3, null, 3), '3 memberships loaded, newest first');
 });

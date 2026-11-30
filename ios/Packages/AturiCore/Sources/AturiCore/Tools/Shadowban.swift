@@ -207,7 +207,7 @@ public enum Shadowban {
 
     private static func targetFrom(_ actor: String, collection: String? = nil, rkey: String? = nil) -> ShadowbanInput {
         guard let account = readAccount(actor) else {
-            return .invalid(reason: "\u{201C}\(actor)\u{201D} isn’t a handle or a DID.")
+            return .invalid(reason: ToolMessages.notAHandleOrDid(actor))
         }
         if collection == nil || collection == "" || collection == profileCollection {
             return .ok(.account(actor: account))

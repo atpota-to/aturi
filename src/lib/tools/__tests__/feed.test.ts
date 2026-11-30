@@ -4,6 +4,7 @@ import {
   buildFeedChecks,
   feedUri,
   feedVerdict,
+  isSignInNotice,
   needsViewer,
   parseFeedInput,
   reasonLabel,
@@ -189,6 +190,31 @@ test('a personalised feed is reported as needing a viewer, not as broken', () =>
   assert.equal(needsViewer(personal.skeleton), true);
   assert.equal(needsViewer({ httpStatus: 400, xrpcError: 'UnknownFeed' }), false);
   assert.equal(needsViewer(undefined), false);
+});
+
+test('a skeleton of one pinned notice is a feed that needs a viewer, not a healthy one', () => {
+  const notice = probe();
+  notice.skeleton = {
+    url: 'u',
+    status: 'answered',
+    httpStatus: 200,
+    items: [{ post: 'at://did:plc:a/app.bsky.feed.post/1', reason: { type: 'app.bsky.feed.defs#skeletonReasonPin' } }],
+  };
+  const e = evidence({ probe: notice });
+  assert.equal(isSignInNotice(notice.skeleton), true);
+  assert.equal(statusOf(e, 'skeleton'), 'info');
+  const verdict = verdictOf(e);
+  assert.equal(verdict.tone, 'info');
+  assert.equal(verdict.title, 'Discover answers only for a signed-in viewer');
+  assert.match(verdict.text, /returns only a pinned notice/);
+
+  // A pinned post with more after it, or with a cursor for more, is a feed.
+  const pinnedFirst = { ...notice.skeleton, items: [...(notice.skeleton.items ?? []), { post: 'at://did:plc:b/app.bsky.feed.post/2' }] };
+  assert.equal(isSignInNotice(pinnedFirst), false);
+  assert.equal(isSignInNotice({ ...notice.skeleton, cursor: 'next' }), false);
+  // One post that is not pinned is a quiet feed.
+  assert.equal(isSignInNotice({ ...notice.skeleton, items: [{ post: 'at://did:plc:a/app.bsky.feed.post/1' }] }), false);
+  assert.equal(isSignInNotice(undefined), false);
 });
 
 test('a generator that fails to return a skeleton fails the feed', () => {

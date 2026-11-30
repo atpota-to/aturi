@@ -300,6 +300,42 @@ public enum OAuthChecker {
         static let display = "Name and links"
     }
 
+    /// The document to grade, when the address served one: a JSON object in
+    /// a 2xx response. A body that came with any other status is the host's
+    /// error page or error JSON, and grading its fields as client metadata
+    /// would list every rule as broken for a document that was never sent.
+    public static func servedDocument(_ probe: ClientMetadataProbe?) -> JSONValue? {
+        guard let probe, probe.status == .answered else { return nil }
+        let status = probe.httpStatus ?? 0
+        guard (200...299).contains(status) else { return nil }
+        guard let document = probe.document, document.objectValue != nil else { return nil }
+        return document
+    }
+
+    /// What a response that is not the document carried, as one line of
+    /// evidence. The object's keys arrive unordered, so they are sorted.
+    private static func bodyLine(_ probe: ClientMetadataProbe) -> String? {
+        if let object = probe.document?.objectValue {
+            let names = object.keys.sorted() + probe.otherFields
+            return names.isEmpty ? "→ an empty JSON object" : "→ a JSON object with \(names.joined(separator: ", "))"
+        }
+        return probe.bodyProblem.map { "→ \($0)" }
+    }
+
+    /// What to do about a status other than 200, where one thing is likely.
+    private static func statusFix(_ status: Int) -> [String] {
+        if status == 404 || status == 410 {
+            return ["Nothing is published at this address. Check the client_id for a typo, or publish the document here."]
+        }
+        if status == 401 || status == 403 {
+            return ["Authorization servers fetch the document without credentials, so it has to be public."]
+        }
+        if status == 429 || status >= 500 {
+            return ["This may pass: check again in a moment. A server that gets the same answer will not let anyone sign in."]
+        }
+        return []
+    }
+
     /// One row for everything that reads the document, when there is none.
     /// Nine rows saying "not checked" would bury the one that says why.
     static let noDocument = ServiceCheck(
@@ -351,12 +387,24 @@ public enum OAuthChecker {
                 fix: ["Serve the document at this exact URL, or use \(ended) as the client_id."]
             )
         }
-        if probe.httpStatus != 200 {
+        let code = probe.httpStatus ?? 0
+        if !(200...299).contains(code) {
+            if let body = bodyLine(probe) { detail.append(body) }
             return ServiceCheck(
                 id: "served",
                 status: .fail,
                 title: Title.served,
-                summary: "The address answered HTTP \(status). The status must be exactly 200.",
+                summary: "The address answered HTTP \(XrpcConsole.statusLine(code)) instead of the document. The status must be exactly 200.",
+                detail: detail,
+                fix: statusFix(code)
+            )
+        }
+        if code != 200 {
+            return ServiceCheck(
+                id: "served",
+                status: .fail,
+                title: Title.served,
+                summary: "The address answered HTTP \(XrpcConsole.statusLine(code)). The status must be exactly 200.",
                 detail: detail
             )
         }
@@ -760,7 +808,7 @@ public enum OAuthChecker {
             ]
         case .done(let probe):
             let served = servedCheck(probe)
-            guard let doc = probe.document, doc.objectValue != nil else { return [served, noDocument] }
+            guard let doc = servedDocument(probe) else { return [served, noDocument] }
             return [
                 served,
                 clientIdCheck(doc, clientId: clientId),
@@ -913,6 +961,10 @@ public enum OAuthChecker {
         }
         let failures = checks.filter { $0.status == .fail }
         let warnings = checks.filter { $0.status == .warn }
+        // Nothing was served to hold to the profile's rules, so none is counted.
+        if let first = failures.first, checks.contains(where: { $0.id == noDocument.id && $0.status == .skip }) {
+            return ServiceVerdict(tone: .fail, title: "No client metadata to check", text: first.summary)
+        }
         if let first = failures.first {
             return ServiceVerdict(
                 tone: .fail,

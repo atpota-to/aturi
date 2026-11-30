@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { isRetryable } from '@/lib/tools/messages';
 import { sharedRuns, type RunWork } from '@/lib/tools/runCache';
 
 /**
@@ -57,9 +58,10 @@ export type ToolRun<T> =
   /** Running. `data` holds whatever the run has published so far. */
   | { status: 'loading'; data: T | undefined; error: undefined }
   | { status: 'done'; data: T; error: undefined }
-  | { status: 'error'; data: T | undefined; error: string };
+  /** `retryable` is false when running the same input again cannot help (FinalError). */
+  | { status: 'error'; data: T | undefined; error: string; retryable: boolean };
 
-type RunState<T> = { id: string; data?: T; error?: string; settled: boolean };
+type RunState<T> = { id: string; data?: T; error?: string; retryable?: boolean; settled: boolean };
 
 function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -106,6 +108,7 @@ export function useToolRun<T>(
           id,
           data: prev?.id === id ? prev.data : undefined,
           error: errorMessage(err),
+          retryable: isRetryable(err),
           settled: true,
         }));
       },
@@ -121,7 +124,7 @@ export function useToolRun<T>(
     return { status: 'loading', data: current?.data, error: undefined, rerun };
   }
   if (current.error !== undefined) {
-    return { status: 'error', data: current.data, error: current.error, rerun };
+    return { status: 'error', data: current.data, error: current.error, retryable: current.retryable !== false, rerun };
   }
   return { status: 'done', data: current.data as T, error: undefined, rerun };
 }
@@ -172,7 +175,14 @@ export function useSharedToolRun<T>(
     return { status: 'loading', data: snapshot?.data, error: undefined, rerun, settledAt: null };
   }
   if (snapshot.status === 'error') {
-    return { status: 'error', data: snapshot.data, error: snapshot.error ?? 'Something went wrong', rerun, settledAt: snapshot.settledAt };
+    return {
+      status: 'error',
+      data: snapshot.data,
+      error: snapshot.error ?? 'Something went wrong',
+      retryable: snapshot.retryable !== false,
+      rerun,
+      settledAt: snapshot.settledAt,
+    };
   }
   return { status: 'done', data: snapshot.data as T, error: undefined, rerun, settledAt: snapshot.settledAt };
 }

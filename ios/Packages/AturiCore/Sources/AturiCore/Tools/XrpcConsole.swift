@@ -304,6 +304,29 @@ public enum XrpcConsole {
         return a > b
     }
 
+    // MARK: Methods that need a signed-in session
+
+    /// Namespaces whose services answer only a caller that has signed in:
+    /// Bluesky's chat service (reached through the account's own PDS),
+    /// Ozone's moderation API, a PDS's admin API, and Bluesky's
+    /// service-to-service calls (`SESSION_NAMESPACES`).
+    static let sessionNamespaces = ["chat.bsky.", "tools.ozone.", "com.atproto.admin.", "internal.bsky."]
+
+    /// How a lexicon says a method needs a session (`SESSION_PHRASES`). A
+    /// lexicon has no field for it, so its description is the only place it
+    /// is written down, in a handful of set phrases. "Does not require auth"
+    /// does not match, and neither does "for the requesting account" on its
+    /// own: getSuggestedFeeds says that and answers anyone.
+    static let sessionPhrases = #/\brequires auth|\bauthenticated (?:user|viewer)\b|\bsession user\b|\bcurrent auth session\b|\bcurrent account\b|\brequesting account(?:'s| \()|\brequesting DID\b|\bby the viewer\b/#.ignoresCase()
+
+    /// Whether a method needs a signed-in session, which the console does
+    /// not send: from its namespace, or from what its lexicon's description
+    /// says (`needsSession`).
+    public static func needsSession(nsid: String, description: String) -> Bool {
+        if sessionNamespaces.contains(where: { nsid.hasPrefix($0) }) { return true }
+        return description.contains(sessionPhrases)
+    }
+
     // MARK: The method list
 
     /// The queries in a list, in NSID order (`queriesFrom`).
@@ -809,9 +832,12 @@ public enum XrpcConsole {
         reasons[status].map { "\(status) \($0)" } ?? String(status)
     }
 
-    /// What a failure most likely means, beyond the host's own message.
-    public static func failureHint(status: Int, error: String?) -> String? {
-        if status == 401 || error == "AuthMissing" || error == "AuthenticationRequired" {
+    /// What a failure most likely means, beyond the host's own message. A
+    /// method known to need a session is told so whatever the host
+    /// answered: Bluesky's AppView answers 501 for one that the account's
+    /// PDS would serve, which otherwise reads as the wrong host.
+    public static func failureHint(status: Int, error: String?, sessionOnly: Bool = false) -> String? {
+        if sessionOnly || status == 401 || error == "AuthMissing" || error == "AuthenticationRequired" {
             return "This method needs a signed-in session. The console sends requests without one."
         }
         if status == 501 || error == "MethodNotImplemented" || error == "XRPCNotSupported" {

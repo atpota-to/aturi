@@ -202,18 +202,51 @@ function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
+/** Verification records that name an account, and how many of them Bluesky counts. */
+export type VerificationCount = { counted: number; records: number };
+
 /**
- * "is on 12 lists and has 2 verifications", for the verdict's title. A count
- * that could not be made (`null`) is left out rather than guessed at; its
- * own section says what went wrong.
+ * "is on 12 lists and has 2 verifications", for the verdict's title. The
+ * verifications are the ones Bluesky counts: anyone can write a
+ * verification record, and a headline that added up every one would credit
+ * an account with vouching nobody acts on. A count that could not be made
+ * (`null`) is left out rather than guessed at; its own section says what
+ * went wrong.
  */
-export function membershipSummary(lists: number | null, verifications: number | null): string {
+export function membershipSummary(lists: number | null, verifications: VerificationCount | null): string {
   const parts: string[] = [];
   if (lists !== null) parts.push(lists === 0 ? 'is on no lists' : `is on ${plural(lists, 'list', 'lists')}`);
   if (verifications !== null) {
+    const { counted, records } = verifications;
     parts.push(
-      verifications === 0 ? 'has no verifications' : `has ${plural(verifications, 'verification', 'verifications')}`,
+      records === 0
+        ? 'has no verifications'
+        : counted === 0
+          ? 'has no verifications that count'
+          : `has ${plural(counted, 'verification', 'verifications')}`,
     );
   }
   return parts.length ? parts.join(' and ') : 'could not be looked up';
+}
+
+/** Beside the Verifications heading: every record, and how many of them count. Null when there are none. */
+export function verificationsMeta({ counted, records }: VerificationCount): string | null {
+  if (records === 0) return null;
+  return `${counted === 0 ? 'none' : counted.toLocaleString()} of ${records.toLocaleString()} counted`;
+}
+
+/**
+ * Under the lists: how many membership records are loaded, of how many.
+ * The rows are one per list (mergeMemberships), so when an account was
+ * added to a list more than once there are fewer rows than records, and
+ * the line says so rather than leave the two numbers to disagree.
+ */
+export function loadedNote(loaded: number, total: number | null, shown: number): string {
+  const count = total !== null ? Math.min(loaded, total) : loaded;
+  const base =
+    total !== null
+      ? `${count.toLocaleString()} of ${total.toLocaleString()} memberships loaded, newest first`
+      : `${count.toLocaleString()} memberships loaded, newest first`;
+  if (shown >= count) return base;
+  return `${base}. They are on ${plural(shown, 'list', 'lists')}, since the account was added to some more than once.`;
 }

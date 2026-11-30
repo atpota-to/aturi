@@ -61,7 +61,7 @@ public enum ToolCatalog {
         ToolEntry(
             slug: "xrpc",
             title: "XRPC console",
-            desc: "Call any atproto query and read the response.",
+            desc: "Call public atproto queries and read the response.",
             lead: nil,
             group: .network,
             keywords: ["xrpc", "api", "console", "playground", "query", "endpoint", "request"]

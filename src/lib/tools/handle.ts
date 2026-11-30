@@ -19,6 +19,8 @@
  * itself.
  */
 
+import { quoted } from './messages';
+
 export type HandleInput = { ok: true; handle: string } | { ok: false; reason: string };
 
 /**
@@ -99,7 +101,59 @@ export type HttpProbe = {
   error?: string;
 };
 
-export type HandleProbe = { handle: string; dns: DnsProbe; http: HttpProbe };
+/**
+ * The service a handle's parent domain belongs to, when that domain is a
+ * PDS that gives out handles: `bsky.social` for `alice.bsky.social`. Read
+ * from the parent's `com.atproto.server.describeServer`, whose
+ * `availableUserDomains` is the protocol's own list of the domains a PDS
+ * hands out handles under.
+ */
+export type ProviderProbe = { host: string; userDomains: string[] };
+
+export type HandleProbe = {
+  handle: string;
+  dns: DnsProbe;
+  http: HttpProbe;
+  /**
+   * Asked only when neither method names a DID. Absent when it was not
+   * asked; null when the parent domain is not a PDS that answered.
+   */
+  provider?: ProviderProbe | null;
+};
+
+/**
+ * The domain a provider would give this handle out under: its parent, for
+ * a handle of three or more labels. Null for a bare domain, which no one
+ * but its owner can be handing out.
+ */
+export function providerHostFor(handle: string): string | null {
+  const labels = handle.split('.');
+  return labels.length >= 3 ? labels.slice(1).join('.') : null;
+}
+
+/** `availableUserDomains` out of a describeServer answer, or null when it has none. */
+export function readUserDomains(body: unknown): string[] | null {
+  const domains = (body as { availableUserDomains?: unknown } | null)?.availableUserDomains;
+  if (!Array.isArray(domains)) return null;
+  const clean = domains.filter((d): d is string => typeof d === 'string' && d.length > 0 && d.length <= 253);
+  return clean.length ? clean.slice(0, 50) : null;
+}
+
+/**
+ * The user domain a handle sits under, when its parent's PDS gives handles
+ * out there (`.bsky.social`). Such a handle is the provider's to resolve:
+ * the person it belongs to cannot publish a DNS record or a file for it, so
+ * the only question left is whether the provider has an account by that name.
+ */
+export function hostedUnder(handle: string, provider: ProviderProbe | null | undefined): string | null {
+  if (!provider) return null;
+  const name = handle.toLowerCase();
+  for (const domain of provider.userDomains) {
+    const suffix = (domain.startsWith('.') ? domain : `.${domain}`).toLowerCase();
+    if (name.endsWith(suffix) && name.length > suffix.length) return suffix;
+  }
+  return null;
+}
 
 /* -------------------------------------------------------------------------- *
  * Reading the two resolution methods
@@ -133,7 +187,7 @@ export function readDnsRecords(records: string[]): MethodReading {
     return { did: null, absent: false, problem: 'The record must read exactly did=<your DID>, with no spaces and in lower case.' };
   }
   if (!isDid(did)) {
-    return { did: null, absent: false, problem: `"${did}" is not a valid did:plc or did:web identifier.` };
+    return { did: null, absent: false, problem: `${quoted(did)} is not a valid did:plc or did:web identifier.` };
   }
   return { did, absent: false, problem: null };
 }
@@ -267,6 +321,42 @@ function dnsFix(handle: string, did: string | null): string[] {
   ];
 }
 
+/**
+ * The checks for a handle under a provider's domain that resolves to nothing.
+ * The usual advice, to publish a DNS record or a file, is advice for the
+ * owner of a domain; here that is the provider, so the checks say instead
+ * that the provider has no account by this name.
+ */
+function hostedChecks(probe: HandleProbe, host: string, domain: string): HandleCheck[] {
+  const why = 'Not checked, because the handle names no DID.';
+  return [
+    {
+      id: 'dns',
+      status: 'info',
+      title: 'DNS record',
+      summary: `No record here, which is usual: ${host} answers for handles under ${domain} with the well-known file.`,
+      detail: [`TXT ${probe.dns.name}`, ...(probe.dns.records.length ? probe.dns.records.map((r) => `→ ${r}`) : ['→ no records'])],
+    },
+    {
+      id: 'http',
+      status: 'fail',
+      title: 'Well-known file',
+      summary: `${host} gives out handles under ${domain}, and none of its accounts has this one.`,
+      detail: [
+        `GET ${probe.http.url}`,
+        probe.http.status === 'answered'
+          ? `→ HTTP ${probe.http.httpStatus}${probe.http.contentType ? `, ${probe.http.contentType}` : ''}`
+          : `→ ${probe.http.error ?? 'no answer'}`,
+      ],
+      fix: [
+        'Check the spelling. An account that changes its handle stops answering to the old one, so a handle from an old link may now belong to no one.',
+      ],
+    },
+    SKIPPED('document', 'DID document', why),
+    SKIPPED('claim', 'DID claims the handle', why),
+  ];
+}
+
 /** Build the check list from whatever has been observed so far. */
 export function buildHandleChecks(evidence: HandleEvidence): HandleCheck[] {
   const { handle, probe } = evidence;
@@ -298,6 +388,11 @@ export function buildHandleChecks(evidence: HandleEvidence): HandleCheck[] {
   const http = readWellKnown(probe.http);
   const did = dns.did ?? http.did;
   const eitherWorks = Boolean(did);
+  // A handle under a provider's domain, which only the provider can resolve.
+  const hosted = did ? null : hostedUnder(handle, probe.provider);
+  if (hosted && probe.provider) {
+    return hostedChecks(probe, probe.provider.host, hosted);
+  }
 
   // ── DNS ──
   const dnsDetail = [
@@ -587,6 +682,16 @@ export function handleVerdict(evidence: HandleEvidence, checks: HandleCheck[]): 
     return { tone: 'pending', title: `Checking ${handle}`, text: 'Looking up the DNS record and the well-known file.', did };
   }
   if (!did) {
+    const probe = evidence.probe;
+    const hosted = probe ? hostedUnder(handle, probe.provider) : null;
+    if (probe?.provider && hosted) {
+      return {
+        tone: 'fail',
+        title: `${handle} is not an account on ${probe.provider.host}`,
+        text: `${probe.provider.host} gives out handles under ${hosted}, and none of its accounts has this one. Check the spelling, or look the account up by its DID.`,
+        did,
+      };
+    }
     return {
       tone: 'fail',
       title: `${handle} does not resolve to a DID`,

@@ -33,7 +33,7 @@ struct FeedToolView: View {
 
     private static let examples = [
         ServicesExample(label: "Discover", value: "https://bsky.app/profile/bsky.app/feed/whats-hot"),
-        ServicesExample(label: "For You", value: "at://did:plc:3guzzweuqraryl3rdkimjamk/app.bsky.feed.generator/for-you"),
+        ServicesExample(label: "Bluesky Team", value: "https://bsky.app/profile/bsky.app/feed/bsky-team"),
         ServicesExample(label: "Science", value: "https://bsky.app/profile/did:plc:jfhpnnst6flqway4eaeqzj2a/feed/for-science"),
     ]
 

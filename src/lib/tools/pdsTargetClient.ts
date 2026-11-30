@@ -11,6 +11,7 @@
 import { describeServer, getServerHealth } from '@/utils/atproto/pdsServer';
 import { resolveMiniDoc, type MiniDoc } from '@/utils/atproto/slingshot';
 import { hostOfEndpoint, type PdsProbe, type RelayInput } from './relay';
+import { FinalError, accountNotFound, quoted } from './messages';
 
 /**
  * The host a tool is about, and how it was arrived at. `pds` is what the
@@ -46,8 +47,9 @@ export async function resolvePdsTarget(
   publish: (target: PdsTarget) => void,
 ): Promise<PdsTarget> {
   const fromAccount = async (mini: MiniDoc | null, identifier: string): Promise<PdsTarget> => {
-    const host = mini ? hostOfEndpoint(mini.pds) : null;
-    if (!mini || !host) throw new Error(`${identifier} could not be resolved to an account with a PDS.`);
+    if (!mini) throw new FinalError(accountNotFound(identifier));
+    const host = hostOfEndpoint(mini.pds);
+    if (!host) throw new FinalError(`The DID document of ${quoted(identifier)} names no PDS.`);
     const target: PdsTarget = { host, account: { did: mini.did, handle: mini.handle } };
     publish(target);
     return { ...target, pds: await probePds(host) };
