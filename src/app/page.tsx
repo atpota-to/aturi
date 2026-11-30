@@ -77,19 +77,20 @@ export default function HomePage() {
               <h3 id="fn-home-submit">Submit your app as a waypoint</h3>
               <p>
                 Building an Atmosphere client or tool? We&apos;d love to consider
-                adding it to our curated list of waypoints.
+                adding it to our curated list of waypoints. Request it on
+                GitHub, or email us if you&apos;d rather.
               </p>
               <div className="fn-home-actions">
-                <a href="mailto:aturi@atpota.to" className="fn-home-button">
-                  <Mail size={14} aria-hidden /> Email aturi@atpota.to
-                </a>
                 <a
-                  href="https://bsky.app/profile/aturi.to"
+                  href="https://github.com/atpota-to/aturi/issues/new?template=add-waypoint.yml"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="fn-home-button"
                 >
-                  <MessageCircle size={14} aria-hidden /> DM on Bluesky
+                  <MessageCircle size={14} aria-hidden /> Request a waypoint
+                </a>
+                <a href="mailto:contact@aturi.to" className="fn-home-button">
+                  <Mail size={14} aria-hidden /> Email contact@aturi.to
                 </a>
               </div>
             </section>

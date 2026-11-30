@@ -33,11 +33,17 @@ export default function Footer() {
           above <Header>: the footer renders on every page, so leaving the
           default on made these links a standing cost per render. */}
       <nav className="fn-footer-nav" aria-label="Site">
+        <Link href="/about" className="footer-link" prefetch={false}>
+          About
+        </Link>
         <Link href="/docs" className="footer-link" prefetch={false}>
           Docs
         </Link>
         <Link href="/feedback" className="footer-link" prefetch={false}>
           Feedback
+        </Link>
+        <Link href="/contact" className="footer-link" prefetch={false}>
+          Contact
         </Link>
         <Link href="/terms" className="footer-link" prefetch={false}>
           Terms &amp; Privacy
@@ -61,6 +67,9 @@ export default function Footer() {
         >
           Tangled
         </a>
+        <Link href="/fork" className="footer-link" prefetch={false}>
+          Fork
+        </Link>
         <a
           href={`${GITHUB_REPO_URL}/blob/main/LICENSE`}
           target="_blank"

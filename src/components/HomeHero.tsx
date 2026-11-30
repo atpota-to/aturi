@@ -23,8 +23,8 @@ export default function HomeHero() {
         <span className="fn-home-title-accent">browse any PDS</span>
       </h1>
       <p className="fn-home-lede">
-        Three small tools for the AT Protocol: a browser extension, links that
-        open in any app, and an explorer for every account&rsquo;s data.
+        A browser extension, links that open in any app, an explorer for every
+        account&rsquo;s data, and a set of small tools for the AT Protocol.
       </p>
 
       {/* Left-aligned text inside a centered hero, so the typeahead and
