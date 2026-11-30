@@ -251,7 +251,11 @@ export default function ExploreChromeBar({ phoneOnly = false }: { phoneOnly?: bo
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const column = document.querySelector<HTMLElement>('.fx-main, .fn-rec-main');
+      // The page's own column where it has one (a repo's, a record's main
+      // column beside its aside), else the column beside the sidebar.
+      const column =
+        document.querySelector<HTMLElement>('.fx-main, .fn-rec-main') ??
+        document.querySelector<HTMLElement>('.fx-frame-main');
       const rect = column?.getBoundingClientRect();
       // Only when the column is narrower than the page, i.e. there's a
       // sidebar beside it; a stacked layout keeps the default centring.

@@ -134,13 +134,16 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   // There's no list to narrow on this page, so the bottom chrome bar keeps
   // offering the section's own action: search for another lexicon. Routes
   // through the group page, which resolves a namespace, a free-text term, or
-  // a full NSID that turns out to have nothing published under it.
+  // a full NSID that turns out to have nothing published under it. Above
+  // phone width the sidebar's find field (LexiconRail) is the page's own
+  // search, so the bar steps aside there as it does on an account's pages.
   const [search, setSearch] = useState('');
   useChromeBarField({
     placeholder: 'Search lexicons…',
     label: 'Search lexicons',
     value: search,
     onChange: setSearch,
+    inPage: true,
     onSubmit: () => {
       const trimmed = search.trim();
       if (trimmed) router.push(groupPathFor(trimmed));
