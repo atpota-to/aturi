@@ -141,7 +141,9 @@ function configFor(page: string): PageConfig {
       return {
         eyebrow: 'Tour the Atmosphere',
         title: 'Jump between\nclients, share\nuniversal links,\n*browse any PDS.*',
-        facts: [{ lead: '30', text: 'Atmosphere clients' }, { text: 'Chrome, Firefox & Safari' }, { text: 'Open source' }],
+        // "30 clients", not "30 Atmosphere clients": with Safari named, the
+        // longer pill pushed "Open source" onto a second row.
+        facts: [{ lead: '30', text: 'clients' }, { text: 'Chrome, Firefox & Safari' }, { text: 'Open source' }],
         visual: <HomeVisual />,
         visualText:
           'aturi Open in Inspect 3 Post by dame Suggested Anisota Default Bluesky Deer Auto-redirect',
