@@ -1189,6 +1189,31 @@ a.fn-tool-row-title:hover {
   color: var(--text-tertiary);
 }
 
+/* The mark on a method that needs a signed-in session: a small pill after
+   its name, on its group's heading when the whole namespace needs one, and
+   once in the note above the list that says what it means. */
+.fn-tool-xrpc-session {
+  gap: 3px;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.fn-tool-xrpc-group-head .fn-tool-xrpc-session {
+  margin: 0 6px 0 0;
+}
+
+.fn-tool-xrpc-session-note {
+  margin: 0 0 12px;
+}
+
+.fn-tool-xrpc-session-note .fn-tool-xrpc-session {
+  margin: 0 1px;
+}
+
 /* ---------- Request and response ----------
    Side by side on a desktop: the form keeps a fixed measure and the
    response takes what is left, since JSON wants the width. */

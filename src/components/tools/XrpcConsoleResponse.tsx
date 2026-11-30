@@ -76,9 +76,14 @@ function sentence(text: string): string {
   return /[.!?]$/.test(text.trim()) ? `${text.trim()} ` : `${text.trim()}. `;
 }
 
-/** What a failure most likely means, beyond the host's own message. */
-function failureHint(status: number, error: string | null): string | null {
-  if (status === 401 || error === 'AuthMissing' || error === 'AuthenticationRequired') {
+/**
+ * What a failure most likely means, beyond the host's own message. A method
+ * known to need a session is told so whatever the host answered: Bluesky's
+ * AppView answers 501 for one that the account's PDS would serve, which
+ * otherwise reads as the wrong host.
+ */
+function failureHint(status: number, error: string | null, sessionOnly: boolean): string | null {
+  if (sessionOnly || status === 401 || error === 'AuthMissing' || error === 'AuthenticationRequired') {
     return 'This method needs a signed-in session. The console sends requests without one.';
   }
   if (status === 501 || error === 'MethodNotImplemented' || error === 'XRPCNotSupported') {
@@ -94,12 +99,15 @@ function failureHint(status: number, error: string | null): string | null {
 export default function XrpcConsoleResponse({
   run,
   summary,
+  sessionOnly,
   canPage,
   onNextPage,
 }: {
   run: ToolRun<ConsoleResult> & { rerun: () => void };
   /** The method's lexicon, for the descriptions of the errors it names. */
   summary: LexiconSummary | null;
+  /** The method needs a signed-in session (needsSession). */
+  sessionOnly: boolean;
   /** The method takes a cursor, so a page that hands one back can be followed. */
   canPage: boolean;
   onNextPage: (cursor: string) => void;
@@ -148,7 +156,7 @@ export default function XrpcConsoleResponse({
 
   const failure = ok ? null : readXrpcFailure(result.json);
   const named = failure ? summary?.errors.find((entry) => entry.name === failure.error) : undefined;
-  const hint = ok ? null : failureHint(result.status, failure?.error ?? null);
+  const hint = ok ? null : failureHint(result.status, failure?.error ?? null, sessionOnly);
   const facts = [
     formatDuration(result.ms),
     formatBytes(result.bytes),

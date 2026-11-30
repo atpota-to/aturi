@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { BookOpen, TriangleAlert } from 'lucide-react';
+import { BookOpen, Lock, TriangleAlert } from 'lucide-react';
 import CopyButton from '@/components/explore/CopyButton';
 import { Nsid, Segmented } from '@/components/explore/lexicons/primitives';
 import { lookupLexiconSchema } from '@/utils/atproto/lexiconSchemaLookup';
@@ -20,6 +20,7 @@ import {
   isTextual,
   looksLikeMethodNsid,
   missingRequired,
+  needsSession,
   normalizeHostUrl,
   paramSetFromLexicon,
   pdsAccountFor,
@@ -292,6 +293,12 @@ export default function XrpcConsole() {
   const summary = lexicon.data?.summary ?? null;
   /** A lexicon that says the method is something other than a query: a procedure typed in by hand. */
   const notAQuery = summary?.type && summary.type !== 'query' ? summary.type : null;
+  const sessionOnly =
+    methodValid &&
+    needsSession({
+      nsid: request.method,
+      description: lexicon.data?.description ?? index.data?.find((m) => m.nsid === request.method)?.description ?? '',
+    });
 
   const runKey =
     !methodValid || notAQuery || unsent.includes(canonical)
@@ -425,6 +432,12 @@ export default function XrpcConsole() {
                     The console only sends queries, not procedures or subscriptions.
                   </ToolVerdict>
                 )}
+                {!notAQuery && sessionOnly && (
+                  <ToolVerdict tone="info" title="This method needs a signed-in session" icon={<Lock size={18} />}>
+                    The console sends requests without one, so the host will refuse it. It is here to read the
+                    method’s parameters and errors.
+                  </ToolVerdict>
+                )}
 
                 <fieldset className="fn-tool-xrpc-block">
                   <legend>Send to</legend>
@@ -529,6 +542,7 @@ export default function XrpcConsole() {
             <XrpcConsoleResponse
               run={run}
               summary={summary}
+              sessionOnly={sessionOnly}
               canPage={specs.some((spec) => spec.name === 'cursor')}
               onNextPage={(cursor) =>
                 send({ ...request, params: { ...cleanValues(request.params), cursor: [cursor] } })
