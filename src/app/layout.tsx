@@ -124,14 +124,16 @@ export default function RootLayout({
       <head>
         {/* Apple TN3156 requires an `application/activity+json` link element
             on social-network post pages for rich previews in Messages. It
-            asks for the type and nothing else. Bluesky's bskyweb base
-            template emits one with an empty href on every page, and we did
-            too, but React 19 drops an empty href on the server and then
-            looks for it on the client: the element never matched, and the
-            whole page was thrown away and rendered again in the browser on
-            every load. With no href the served markup is unchanged
-            (`<link type="application/activity+json"/>`) and it hydrates. */}
-        <link type="application/activity+json" />
+            asks only for a link with that type, "as described in" the
+            ActivityPub spec, whose own example is rel="alternate". Bluesky's
+            bskyweb template emits one with no rel and an empty href, as did
+            this one, but React 19 never matched a rel-less <link> in <head>
+            to the server's copy, with or without the href (checked against
+            the dev server's diff), so it threw the whole page away and
+            rendered it again in the browser on every load (error #418).
+            With a rel it hydrates. No href: React drops an empty one on the
+            server anyway. */}
+        <link rel="alternate" type="application/activity+json" />
         {/* Apply the saved theme before first paint to avoid a dark/light
             flash on cold loads. The script reads from localStorage and sets
             data-theme on <html> synchronously. */}
