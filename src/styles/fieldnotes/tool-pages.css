@@ -57,18 +57,28 @@
   gap: 12px;
 }
 
+/* The breadcrumb and the copy-link chip share one line at every width. A
+   group name too long for a phone wraps inside the breadcrumb, rather than
+   pushing the chip onto a line of its own. */
 .fn-tool-head-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px 12px;
+}
+
+.fn-tool-head-top > :last-child {
+  flex: none;
 }
 
 .fn-tool-crumb {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 2px 7px;
+  min-width: 0;
+  /* Centred on the chip while it is one line. */
+  min-height: 26px;
 }
 
 .fn-tool-crumb a {
