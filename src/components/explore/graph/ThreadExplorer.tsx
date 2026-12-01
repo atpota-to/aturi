@@ -54,6 +54,7 @@ import {
   type ThreadGraph,
 } from '@/utils/atproto/graphData';
 import { loadThreadInsights, type ThreadInsights } from '@/utils/atproto/threadInsightsData';
+import { insetOf, subscribeHash } from './fullScreen';
 import { useTreeMotion, type MotionNode } from './motion';
 import {
   Face,
@@ -96,25 +97,6 @@ let opener: HTMLElement | null = null;
 function still(): boolean {
   const set = document.documentElement.dataset.reduceMotion;
   return set ? set === 'true' : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-/**
- * The box of the button the explorer opens from, as the `clip-path` the
- * explorer grows out of and shrinks back into (graph.css), or null when the
- * button isn't on screen to grow out of.
- */
-function insetOf(el: HTMLElement | null): string | null {
-  const r = el?.getBoundingClientRect();
-  const w = document.documentElement.clientWidth;
-  const h = document.documentElement.clientHeight;
-  if (!r || !r.width || r.bottom <= 0 || r.right <= 0 || r.top >= h || r.left >= w) return null;
-  const px = (n: number) => `${Math.round(Math.max(0, n))}px`;
-  return `inset(${px(r.top)} ${px(w - r.right)} ${px(h - r.bottom)} ${px(r.left)} round 10px)`;
-}
-
-function subscribeHash(onChange: () => void) {
-  window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
 }
 
 export function openExplorer(rkey: string) {

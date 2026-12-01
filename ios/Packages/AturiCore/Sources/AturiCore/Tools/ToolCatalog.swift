@@ -147,6 +147,14 @@ public enum ToolCatalog {
             keywords: ["mutuals", "moots", "blocks", "blocked", "block list", "moderation list", "modlist", "six degrees"]
         ),
         ToolEntry(
+            slug: "relationships",
+            title: "Relationships",
+            desc: "How accounts are connected, and how much they engage.",
+            lead: "For signed-in accounts. Reads public follows, and each account’s likes, reposts and posts from the last 30 days.",
+            group: .accounts,
+            keywords: ["relationships", "compare", "connections", "social graph", "degrees", "distance", "shared follows", "interactions", "engagement", "mutuals"]
+        ),
+        ToolEntry(
             slug: "car",
             title: "Repo archive inspector",
             desc: "Browse a repository export (CAR file).",

@@ -25,7 +25,7 @@ const KIND_LABELS: Record<EngagementKind, string> = {
   mention: 'Mentions',
 };
 
-const dayLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const dayLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /**
  * Engagement as relationships rather than counts of acts: who engaged with
@@ -146,6 +146,24 @@ function Overlap({ totals }: { totals: ExchangeTotals }) {
   );
 }
 
+/** What the day chart calls its rows; the relationship explorer passes its own. */
+export type DaysLabels = {
+  title: string;
+  in: string;
+  out: string;
+  describe: string;
+  /** The halves' names in the gutter, top then bottom, wide and narrow; none, and the gutter has none. */
+  sides?: { wide: [string, string]; narrow: [string, string] };
+};
+
+const ACCOUNT_DAYS: DaysLabels = {
+  title: 'Accounts per day',
+  in: 'inbound',
+  out: 'outbound',
+  describe: 'Accounts engaging each day for 30 days, inbound above the line and outbound below.',
+  sides: { wide: ['Inbound', 'Outbound'], narrow: ['In', 'Out'] },
+};
+
 /**
  * Accounts per day, in above the line and out below it on one scale, so a
  * day's balance reads at a glance. Pointing at a day, or stepping with the
@@ -156,15 +174,31 @@ function Overlap({ totals }: { totals: ExchangeTotals }) {
  * The gutter names the two halves beside the line, and the scale's top at
  * each end: the same number twice, since one scale runs both ways, which
  * read as a mistake while nothing said which half was which.
+ *
+ * The relationship explorer draws one pair's acts with it (`labels`): the
+ * same chart, counting acts between two accounts instead of accounts. It
+ * leaves the halves unnamed in the gutter (`sides`), where "in" and "out"
+ * wouldn't say in to whom; the two figures above it, in the same colours,
+ * name each direction by account.
  */
-function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: number; readFrom: number }) {
+export function Days({
+  days,
+  start,
+  readFrom,
+  labels = ACCOUNT_DAYS,
+}: {
+  days: Neighbourhood['days'];
+  start: number;
+  readFrom: number;
+  labels?: DaysLabels;
+}) {
   const [ref, width] = useWidth<HTMLElement>();
   const [at, setAt] = useState<number | null>(null);
   const n = days.in.length;
   const max = Math.max(1, ...days.in, ...days.out);
   const W = Math.max(240, width || 640);
-  const sides = W >= 520 ? ['Inbound', 'Outbound'] : ['In', 'Out'];
-  const gutter = 10 + Math.max(fmt(max).length * 7, sides[1].length * 6.4);
+  const sides = labels.sides ? (W >= 520 ? labels.sides.wide : labels.sides.narrow) : null;
+  const gutter = 10 + Math.max(fmt(max).length * 7, sides ? Math.max(sides[0].length, sides[1].length) * 6.4 : 0);
   const half = 46;
   const base = 4 + half;
   const H = base + 1 + half + 4;
@@ -192,7 +226,7 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
   return (
     <figure className="fx-graph-days" ref={ref}>
       <figcaption className="fx-graph-days-head">
-        <span>Accounts per day</span>
+        <span>{labels.title}</span>
         <span className="fx-graph-days-read" aria-live="polite">
           {at == null ? (
             peak > 0 && `Busiest: ${dayLabel(dayStart(peakIn))}`
@@ -201,11 +235,11 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
               {dayLabel(dayStart(at))}
               <span>
                 <span className="fx-graph-swatch" data-dir="in" aria-hidden />
-                {fmt(days.in[at])} inbound
+                {fmt(days.in[at])} {labels.in}
               </span>
               <span>
                 <span className="fx-graph-swatch" data-dir="out" aria-hidden />
-                {fmt(days.out[at])} outbound
+                {fmt(days.out[at])} {labels.out}
               </span>
             </>
           )}
@@ -216,7 +250,7 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
         className="fx-graph-days-svg"
         tabIndex={0}
         role="img"
-        aria-label={`Accounts engaging each day for 30 days, inbound above the line and outbound below. Use the arrow keys to read a day.`}
+        aria-label={`${labels.describe} Use the arrow keys to read a day.`}
         data-active={at == null ? undefined : ''}
         onPointerMove={pointAt}
         onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}
@@ -239,12 +273,16 @@ function Days({ days, start, readFrom }: { days: Neighbourhood['days']; start: n
         <text x={gutter - 6} y={12} textAnchor="end" className="fx-graph-t-num fx-graph-days-tick">
           {fmt(max)}
         </text>
-        <text x={gutter - 6} y={base - 5} textAnchor="end" className="fx-graph-days-side">
-          {sides[0]}
-        </text>
-        <text x={gutter - 6} y={base + 15} textAnchor="end" className="fx-graph-days-side">
-          {sides[1]}
-        </text>
+        {sides && (
+          <>
+            <text x={gutter - 6} y={base - 5} textAnchor="end" className="fx-graph-days-side">
+              {sides[0]}
+            </text>
+            <text x={gutter - 6} y={base + 15} textAnchor="end" className="fx-graph-days-side">
+              {sides[1]}
+            </text>
+          </>
+        )}
         <text x={gutter - 6} y={H - 4} textAnchor="end" className="fx-graph-t-num fx-graph-days-tick">
           {fmt(max)}
         </text>
