@@ -28,7 +28,7 @@ export default function TermsPage() {
       <div className="fn-c-wrap" data-width="article">
         <header className="fn-c-head">
           <h1 className="fn-c-title">Terms of Service &amp; Privacy Policy</h1>
-          <p className="fn-c-meta">Last updated: November 30, 2026</p>
+          <p className="fn-c-meta">Last updated: December 1, 2026</p>
         </header>
 
         <article className="fn-c-sheet fn-prose">
