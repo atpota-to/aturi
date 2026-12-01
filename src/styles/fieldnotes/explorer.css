@@ -2384,15 +2384,20 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  container: fx-bl / inline-size;
 }
 .fx-bl-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
-/* Two across on a phone, and between 960 and 1100 where the sidebar leaves
-   the column narrow: the glance grid's breakpoints. */
-@media (max-width: 640px), (min-width: 960px) and (max-width: 1099px) {
+/* Two across when the panel is narrow: on a phone, beside the sidebar
+   between 960 and 1100, and beside a linking record opened from the list
+   (PeekableBacklinks), where four across left each tile 130px, cut every
+   subtitle short and wrapped "Embedded copies" so its count dropped below
+   its neighbours'. Measured by the panel, not the window, since what is
+   open beside it decides its width. */
+@container fx-bl (max-width: 720px) {
   .fx-bl-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2419,11 +2424,6 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
 .fx-bl-tile:focus-visible {
   outline: 2px solid var(--text-accent);
   outline-offset: 2px;
-}
-/* A tile is a link where its host keeps the open relationship in the
-   address, and marks the open one as current rather than pressed. */
-a.fx-bl-tile {
-  text-decoration: none;
 }
 .fx-bl-tile[aria-pressed='true'],
 .fx-bl-tile[aria-current='true'] {
