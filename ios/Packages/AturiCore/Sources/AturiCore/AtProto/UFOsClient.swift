@@ -551,6 +551,36 @@ public struct UFOsClient: Sendable {
         Formatting.isoTimestamp(now.addingTimeInterval(-hours * 60 * 60))
     }
 
+    // MARK: Where the counts end (horizon.ts)
+
+    /// Port of `rollupHorizon`: the last whole hour UFOs has rolled its counts
+    /// up to, from `/meta`'s `rollup_cursor` (microseconds), or nil when the
+    /// answer doesn't say. UFOs reports the hours after it as zero until the
+    /// roll-up gets there, a day and a half behind or more, so a window that
+    /// ends now ends in empty buckets and, set against the full window before
+    /// it, every lexicon reads as falling. Never later than the current hour,
+    /// should a cursor run ahead of the clock.
+    public static func rollupHorizon(_ meta: UFOsMeta?, now: Date) -> Date? {
+        guard let meta else { return nil }
+        let cursor = meta.storage?["rollup_cursor"]?.doubleValue
+            ?? meta.consumer?["jetstream"]?["rollup_cursor"]?.doubleValue
+        guard let cursor, cursor.isFinite, cursor > 0 else { return nil }
+        let seconds = min(cursor / 1_000_000, now.timeIntervalSince1970)
+        return hourFloor(Date(timeIntervalSince1970: seconds))
+    }
+
+    /// The start of the hour `date` falls in.
+    public static func hourFloor(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
+    }
+
+    /// Port of `countsEnd`: where a window should end, asked of `/meta`, or
+    /// the current hour when it doesn't answer, which is where every window
+    /// ended before.
+    public func countsEnd(now: Date = Date()) async -> Date {
+        Self.rollupHorizon(await fetchMeta(), now: now) ?? Self.hourFloor(now)
+    }
+
     /// The API's minimum: two characters matching `[a-z0-9-]`, case
     /// insensitive, anywhere in the query.
     public static func isSearchable(_ query: String) -> Bool {

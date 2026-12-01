@@ -233,7 +233,9 @@ final class LexiconsModelTests: XCTestCase {
         XCTAssertNil(model.rankingErrorMessage)
 
         let poolURL = transport.urls(containing: "limit=100").first ?? ""
-        XCTAssertTrue(poolURL.hasSuffix("/collections?order=dids-estimate&limit=100&since=2025-01-01T00%3A00%3A00.000Z"), poolURL)
+        // The window ends where UFOs' counts do; /meta isn't stubbed, so that
+        // falls back to the current hour, which the test clock sits on.
+        XCTAssertTrue(poolURL.hasSuffix("/collections?order=dids-estimate&limit=100&since=2025-01-01T00%3A00%3A00.000Z&until=2025-01-08T00%3A00%3A00.000Z"), poolURL)
         let stats = transport.urls(containing: "/collections/stats")
         XCTAssertEqual(stats.count, 2, "both windows are scored from stats")
         XCTAssertTrue(stats[0].contains("since=2025-01-01T00%3A00%3A00.000Z&until=2025-01-08T00%3A00%3A00.000Z"), stats[0])
@@ -1135,7 +1137,7 @@ final class LexiconsModelTests: XCTestCase {
         XCTAssertEqual(stats.count, 2)
         XCTAssertTrue(stats.contains { $0.hasSuffix("/collections/stats?collection=social.grain.gallery&since=2025-01-01T00%3A00%3A00.000Z&until=2025-01-08T00%3A00%3A00.000Z") })
         XCTAssertTrue(stats.contains { $0.hasSuffix("/collections/stats?collection=social.grain.gallery&since=2024-12-25T00%3A00%3A00.000Z&until=2025-01-01T00%3A00%3A00.000Z") })
-        XCTAssertTrue(transport.urls(containing: "/timeseries")[0].hasSuffix("/timeseries?collection=social.grain.gallery&step=43200&since=2025-01-01T00%3A00%3A00.000Z"))
+        XCTAssertTrue(transport.urls(containing: "/timeseries")[0].hasSuffix("/timeseries?collection=social.grain.gallery&step=43200&since=2025-01-01T00%3A00%3A00.000Z&until=2025-01-08T00%3A00%3A00.000Z"))
         XCTAssertTrue(transport.urls(containing: "/prefix")[0].hasSuffix("/prefix?prefix=social.grain"), "no order and no limit, as the web sends it")
         XCTAssertTrue(transport.urls(containing: "/records")[0].hasSuffix("/records?collection=social.grain.gallery"))
     }
