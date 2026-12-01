@@ -1,23 +1,32 @@
 ATURI BROWSER EXTENSION - PRIVACY POLICY
-Last updated: July 17, 2026
+Last updated: November 20, 2026
 
 Canonical URL: https://aturi.to/extension/privacy
 
 
 SUMMARY
 
-The Aturi browser extension does not collect, transmit, or sell any personal
-data. It has no analytics, no telemetry, no tracking, no advertising, and no
-remote code. Everything you configure stays in your own browser.
+The Aturi browser extension has no analytics, no telemetry, no tracking, no
+advertising, and no remote code. It does not sell data to anyone, ever.
+
+The extension has no sign-in and no account. It never contacts aturi.to or
+any other Aturi-operated server, and stores nothing about you anywhere but
+your own browser.
 
 The extension does, however, read limited information from pages you visit
-so it can offer waypoints and inspect AT URIs. Page reading happens entirely
-inside your browser; the extension never sends page contents to
-Aturi-operated servers. The extension also makes anonymous lookups to public
-atproto services (Bluesky AppView, PLC directory, Constellation, and your
-chosen Personal Data Server) when you actively use the waypoint picker or
-the Inspect tab. The details of every network request and every part of the
-page that is read are described below.
+so it can offer waypoints and show the AT URIs a page carries. Page reading
+happens entirely inside your browser; the extension never sends page
+contents to Aturi-operated servers. The extension also makes anonymous
+lookups to public atproto services (Bluesky AppView, PLC directory, and the
+Personal Data Servers that hold the records) when you open the popup on a
+page with records, or use the waypoint picker. The details of every network
+request and every part of the page that is read are described below.
+
+There is also a Safari version for Mac, iPhone and iPad, which comes inside
+the Aturi app. It works the same way, with the differences noted where they
+apply: Safari asks you site by site before the extension can read a page or
+redirect links to it, and Safari keeps the extension's storage on your
+device.
 
 
 1. WHAT THE EXTENSION STORES
@@ -33,23 +42,37 @@ limited to:
   - Your waypoint groups, ordering, and visibility choices.
   - A capped local list of recently used waypoints (up to 20 entries) used
     to surface frequently used destinations in the popup. You can disable
-    this in the History tab and clear it at any time.
+    this, and clear it at any time, in the popup section of the settings
+    page.
   - UI preferences such as compact mode and open-in-new-tab.
 
 No part of this data is sent to Aturi, the developer, or any third party.
 If you are signed into your browser and have extension sync enabled, your
-browser vendor (Google, Mozilla, Apple, etc.) may sync this data across
-your devices through their own infrastructure under their own privacy
-policy. Aturi has no access to that synced data.
+browser vendor (Google, Mozilla, etc.) may sync this data across your
+devices through their own infrastructure under their own privacy policy.
+Aturi has no access to that synced data. Safari does not sync extension
+storage: in Safari, all of the above stays on the device where you set it,
+and Apple does not sync it to your other devices.
 
-Identity records, record previews, and backlink counts fetched by the
-Inspect tab live only in popup memory while the popup is open and are
-discarded when you close it. One exception: when history is enabled (the
-default), the extension remembers the repo identifiers (the DID/handle) of
-records it saw, so the "no AT URIs on this page" empty state can suggest
-repos you recently looked at. These identifiers are stored locally alongside
-your other preferences, are gated on the same History toggle as the recents
-list, and are removed when you clear or disable history.
+Identity records and record previews fetched for the popup's record card
+live only in popup memory while the popup is open and are discarded when
+you close it. One exception: when history is enabled (the default), the
+extension keeps a "Seen lately" list of the accounts whose records it saw
+on pages where you opened the popup, so the popup can suggest them when you
+look something up. Each entry holds the account's DID, handle and PDS host,
+how many pages it turned up on, and a one-way hash of the last page counted
+(never the page's address). The list is capped at 50 accounts, stored only
+in this browser's local extension storage (it is not synced), gated on the
+same toggle as the recents list, and removed when you clear or disable
+history.
+
+A second exception: when "Detect active apps" is on (the default), the
+extension caches which collections an account's repository has, so the
+popup can mark the apps that account uses. Each entry holds the account's
+DID, its collection names and when they were fetched. The cache keeps at
+most 50 accounts, refetches an entry after an hour, and is stored only in
+this browser's local extension storage. The history controls do not clear
+it; it goes away when you remove the extension.
 
 
 2. WHAT THE EXTENSION READS FROM PAGES
@@ -57,7 +80,7 @@ list, and are removed when you clear or disable history.
 The extension includes two content scripts that run on ordinary web pages.
 Both run entirely inside your browser. No data they read is ever sent to
 Aturi-operated servers; the extension only uses what they read to render
-the popup and Inspect tab locally.
+the popup locally.
 
   - Passive head detection (detect-head.content.ts). On every page load, a
     tiny script runs once and looks for <link href="at://..."> elements in
@@ -68,7 +91,7 @@ the popup and Inspect tab locally.
     how the extension supports apps like Leaflet, Offprint, and pckt,
     which advertise their AT URI in the head rather than the URL.
 
-  - Inspect scan (inspect-scan.content.ts). This script scans the page for
+  - Page scan (inspect-scan.content.ts). This script scans the page for
     AT URIs (at://...) in the document head, OpenGraph and Twitter meta
     tags, anchor hrefs, JSON-LD blocks, and a capped portion (up to about
     2 MB) of the page's visible text. It runs in two modes:
@@ -81,10 +104,10 @@ the popup and Inspect tab locally.
         turn this off with the passive-scan toggle in the options page,
         after which the script stays idle until you ask for a scan.
 
-      * On demand, when you open the popup's Inspect tab: it runs the same
-        scan and returns the URIs it found, deduplicated, along with a
-        short surrounding text snippet for context, so the popup can render
-        the Inspect cards.
+      * On demand, when you open the popup: it runs the same scan and
+        returns the URIs it found, deduplicated, along with a short
+        surrounding text snippet for context, so the popup can show each
+        record the page carries as a tab on its record card.
 
     In both modes the scan stays inside your browser and never transmits
     page content to Aturi-operated servers.
@@ -95,13 +118,27 @@ cross-origin tracking. You can disable them entirely by uninstalling the
 extension or, on most browsers, by revoking host permissions for specific
 sites in the extension settings page.
 
+In Safari, neither script runs on a site until you allow Aturi there
+(Section 4). On a site you have not allowed, they run only in a tab where
+you open Aturi's popup, which gives the extension access to that tab. So in
+Safari the passive scan, and the toolbar badge it drives, happen only on
+sites you have allowed and in tabs where you have opened the popup. You can
+withdraw a site's access at any time in Safari's extension settings.
+
 
 3. NETWORK REQUESTS
 
 The extension makes a small number of well-defined network requests, each
 tied to a specific user action. None of these requests go to Aturi-operated
-servers; they go directly from your browser to the relevant public atproto
-service, whose own privacy policy applies.
+servers. The atproto lookups below go directly from your browser to the
+relevant public atproto service, and the font request to Google; each
+service's own privacy policy applies.
+
+  - Fonts. The popup and the settings page load the Figtree and IBM Plex
+    Mono typefaces from Google Fonts (fonts.googleapis.com and
+    fonts.gstatic.com) each time they open. Google receives an ordinary
+    font request from your browser, with your IP address and user agent.
+    No page content or account data is sent.
 
   - Handle resolution. When the popup needs to turn a handle (e.g.
     example.bsky.social) into a DID -- for example, because a waypoint you
@@ -109,49 +146,60 @@ service, whose own privacy policy applies.
     https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle.
     The handle is sent as a query parameter; nothing else is sent.
 
-  - Inspect: identity resolution. When you open the Inspect tab and there
-    is an AT URI to look up, the extension resolves the repo identifier
-    through the same Bluesky AppView. For did:plc:... identifiers it may
-    fetch the DID document from the PLC directory (plc.directory), and for
-    did:web:... identifiers it fetches the DID document from the
-    /.well-known/did.json endpoint of the host named in the DID, to
-    discover the user's PDS host.
+  - Record card: identity resolution. When you open the popup on a page
+    with AT URIs, the extension resolves the repo identifier of the page's
+    own record, and of each other record on the page, through the same
+    Bluesky AppView. For did:plc:... identifiers it may fetch the DID
+    document from the PLC directory (plc.directory), and for did:web:...
+    identifiers it fetches the DID document from the /.well-known/did.json
+    endpoint of the host named in the DID, to discover the account's handle
+    (which labels the record's tab) and its PDS host.
 
-  - Inspect: repository description. To show a repo at a glance, the
-    Inspect tab calls com.atproto.repo.describeRepo on the resolved PDS
-    host, which returns the account's collections and handle.
+  - Record card: repository description. For the record whose tab is open,
+    the extension calls com.atproto.repo.describeRepo on the resolved PDS
+    host, which returns the account's handle and collections. If that call
+    fails, it asks the same PDS for the repository's status
+    (com.atproto.sync.getRepoStatus) to tell whether the account is
+    inactive.
 
-  - Inspect: record fetch. Once the PDS host is known, the extension calls
-    com.atproto.repo.getRecord on that PDS to fetch the record itself
-    (when the AT URI points at a specific collection and rkey) so the
-    Inspect card can show a preview. For Bluesky posts it may additionally
-    call app.bsky.feed.getPostThread on the AppView to show reply/thread
-    context.
-
-  - Inspect: backlink count. The Inspect tab queries the third-party
-    Constellation index (constellation.microcosm.blue) with the AT URI to
-    fetch an aggregate count of public backlinks to that record.
+  - Record card: record fetch. Once the PDS host is known, the extension
+    calls com.atproto.repo.getRecord on that PDS to fetch the open record
+    itself, for its CID (one of the identifiers the Copy list offers) and,
+    for a record the page references, a short preview.
 
 Auto-redirects do not make network requests. They are implemented with
 chrome.declarativeNetRequest, which lets the browser rewrite URLs locally
 based on static rules the extension generates from your preferences. The
 extension does not see, read, or log the URLs you visit while redirects
-run.
+run. In Safari, the browser applies a redirect only to a link that points
+to a site you have allowed Aturi to access; links to other sites load as
+they are.
 
-The extension never contacts aturi.to or any other Aturi-operated server
-during normal use.
+The extension does not contact aturi.to or any other Aturi-operated
+server. Browsing, redirecting, the waypoint picker and the popup's record
+card never do.
 
 
 4. PERMISSIONS AND WHY THEY'RE NEEDED
 
   - storage - to persist your preferences, custom waypoints, and recents
     list.
-  - tabs - to read the URL (and, for Inspect, the tab id) of the current
-    tab when you open the popup, so the extension can offer waypoints
-    that match the page you're on and route the Inspect scan request to
-    the right tab.
+  - tabs - to read the URL and the tab id of the current tab when you
+    open the popup, so the extension can offer waypoints that match the
+    page you're on and route the page scan request to the right tab. In
+    Safari, this shows the extension a tab's address only on sites you
+    have allowed, or in the tab where you opened the popup.
   - declarativeNetRequest - to perform local URL redirects without
     exposing your browsing history to the extension.
+  - declarativeNetRequestWithHostAccess (Safari only) - Safari applies a
+    redirect rule only when the extension has this permission and you
+    have allowed the site the link points to. It gives the extension no
+    access to any site beyond what you allow.
+  - activeTab (Safari only) - when you open Aturi's popup, Safari gives
+    the extension temporary access to the tab you are on, so the popup
+    can read its address and the two content scripts in Section 2 can
+    run there, even on a site you have not allowed. It covers that tab
+    only.
   - clipboardWrite - to copy universal Aturi links to your clipboard when
     you use the "copy link" action.
   - host_permissions: <all_urls> - required so the popup can recognize
@@ -160,7 +208,14 @@ during normal use.
     can match those domains, and so the two content scripts described
     above can run on the active tab when needed. The scripts only read
     the limited page surfaces listed in Section 2 and never transmit
-    page contents off-device.
+    page contents off-device. Safari does not grant this at install. It
+    asks you site by site, and you can allow a site once, for one day,
+    always, or allow every website. Until you allow a site, the extension
+    cannot see that page's address, the content scripts do not run there
+    (except in a tab where you open the popup), and links to that site are
+    not redirected. A one-day grant runs out, and redirects of links to
+    that site stop with it. You can change or withdraw any of these in
+    Safari's extension settings.
 
 
 5. WHAT THE EXTENSION DOES NOT DO
@@ -170,7 +225,7 @@ during normal use.
   - It does not run analytics, telemetry, crash reporting, or A/B testing.
   - It does not load or execute remotely hosted code. All executable code
     is bundled in the released extension package and reviewed by the
-    browser store.
+    store that distributes it (for Safari, the App Store).
   - It does not modify the contents of pages you visit, inject
     user-facing UI into pages, intercept form input, or read page content
     beyond the specific surfaces described in Section 2.
@@ -183,18 +238,19 @@ during normal use.
 When you click a waypoint or follow an auto-redirected link, your browser
 navigates to a third-party Atmosphere client (Bluesky, Blacksky, Leaflet,
 Tangled, Margin, Grain, PDSls, atp.tools, etc.) or a custom waypoint you
-defined. When you use the Inspect tab, your browser makes the lookups
-described in Section 3 directly to the Bluesky AppView, the PLC directory,
-Constellation, and the relevant Personal Data Server. Each of these
-services has its own privacy policy and terms of service, and Aturi has no
-control over them.
+defined. When the popup shows a page's records, your browser makes the
+lookups described in Section 3 directly to the Bluesky AppView, the PLC
+directory, and the relevant Personal Data Server, and the popup and
+settings page load their fonts from Google Fonts. Each of these services
+has its own privacy policy and terms of service, and Aturi has no control
+over them.
 
 
 7. CHILDREN'S PRIVACY
 
 The extension is a general-purpose link-routing and inspection utility and
-is not directed at children. Because it does not collect any personal
-information, it does not knowingly collect data from children under 13.
+is not directed at children. It does not knowingly collect data from
+children under 13. It collects no personal information at all.
 
 
 8. DATA RETENTION AND DELETION
@@ -202,11 +258,14 @@ information, it does not knowingly collect data from children under 13.
 Settings persist in your browser's extension storage for as long as the
 extension is installed. You can:
 
-  - Clear the recents list at any time from the History tab in the options
-    page.
-  - Disable history tracking entirely from the History tab.
+  - Clear the Recents and Seen lately lists at any time from the popup
+    section of the settings page.
+  - Disable history tracking entirely from the same section, which also
+    removes the Seen lately list.
   - Remove all extension data by uninstalling the extension. Your browser
-    may also remove any synced copy via its own sync settings.
+    may also remove any synced copy via its own sync settings. In Safari,
+    the extension comes with the Aturi app; to uninstall it, delete the
+    app.
 
 
 9. OPEN SOURCE

@@ -1,69 +1,86 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
+import type { IdentityBundle } from '@/utils/atproto/identity';
 import RepoStatusNotice from './RepoStatusNotice';
-import {
-  DEFAULT_REPO_SECTIONS,
-  sectionHidden,
-  type RepoSectionId,
-} from '@/utils/exploreSections';
+import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
 import { setSectionHidden } from '@/utils/preferences';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight, Server } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { pdsHostname } from '@/utils/atproto/pdsServer';
 import { usePreferences } from '@/components/PreferencesProvider';
 import AppearIn from './AppearIn';
 import Breadcrumb from './Breadcrumb';
 import CopyButton from './CopyButton';
+import { HandleCheckMark } from './HandleCheck';
+import AccountChecks, { CheckNavBadge } from './AccountChecks';
+import dynamic from 'next/dynamic';
+import { ToolSkeleton } from '@/components/tools/ToolFrame';
 import ProfileHeader from './ProfileHeader';
 import RelationshipStrip from './RelationshipStrip';
+import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import RepoSpacesSection from './space/RepoSpacesSection';
+import { useRepoIdentity } from './useRepoIdentity';
 import AccountStats from '@/components/account/AccountStats';
 import CollectionsTab from './tabs/CollectionsTab';
 import IdentityTab from './tabs/IdentityTab';
 import AuditTab from './tabs/AuditTab';
-import BacklinksTab from './tabs/BacklinksTab';
+import PeekableBacklinks from './tabs/PeekableBacklinks';
+import GraphTab from './graph/GraphTab';
+import ExchangeCard from './graph/ExchangeCard';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
+import { useFadeOnChange } from '@/components/useFadeOnChange';
 import { RepoSkeleton } from './skeletons/pages';
 
 const TABS = [
-  { id: 'collections', label: 'Lexicons' },
-  { id: 'identity', label: 'ID' },
+  { id: 'collections', label: 'Collections' },
+  { id: 'glance', label: 'Stats' },
+  { id: 'labels', label: 'Labels' },
+  { id: 'visibility', label: 'Visibility' },
+  { id: 'identity', label: 'Identity' },
   { id: 'audit', label: 'Log' },
   { id: 'backlinks', label: 'Backlinks' },
+  { id: 'graph', label: 'Graph' },
 ] as const;
 
-type TabId = (typeof TABS)[number]['id'];
+/**
+ * Two tools that read the whole account, opened from the sidebar's Tools
+ * list as tabs of this page. They join the strip only while one is open, so
+ * the strip keeps to the repository's own views.
+ */
+const TOOL_TABS = [
+  { id: 'lists', label: 'Lists and verifications' },
+  { id: 'activity', label: 'Activity calendar' },
+] as const;
+
+/** The page's tabs, as the account's sidebar (AccountFrame) lists them. */
+export const REPO_TABS = TABS;
+export const REPO_TOOL_TABS = TOOL_TABS;
+export type RepoTabId = (typeof TABS)[number]['id'] | (typeof TOOL_TABS)[number]['id'];
+type TabId = RepoTabId;
+
+/** The account card's two checks in full, as tabs carrying the checks' badges. */
+const CHECK_TABS: ReadonlySet<TabId> = new Set(['labels', 'visibility']);
+
+// Loaded when their tab opens; the card's rows need only the runs.
+const toolLoading = () => <ToolSkeleton rows={4} />;
+const LabelChecker = dynamic(() => import('@/components/tools/LabelChecker'), { loading: toolLoading });
+const ShadowbanChecker = dynamic(() => import('@/components/tools/ShadowbanChecker'), { loading: toolLoading });
+const Memberships = dynamic(() => import('@/components/tools/Memberships'), { loading: toolLoading });
+const ActivityCalendar = dynamic(() => import('@/components/tools/ActivityCalendar'), { loading: toolLoading });
 
 export default function RepoExplorer({ repo }: { repo: string }) {
-  const [identity, setIdentity] = useState<IdentityBundle | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIdentity(null);
-    setError(null);
-    resolveIdentifier(repo)
-      .then((id) => {
-        if (!cancelled) setIdentity(id);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo]);
+  const { identity, error } = useRepoIdentity(repo);
 
   if (error) {
     return (
       <NotFoundPanel
-        eyebrow="Couldn't resolve"
-        headline="That handle didn't resolve."
-        body={`We tried to resolve "${repo}" and the AT Protocol resolver returned: ${error}. Try a handle, DID, or AT URI below.`}
+        eyebrow="Couldn’t resolve"
+        headline="That handle didn’t resolve."
+        body={`We couldn’t find an account for “${repo}”. Check the spelling, or try a DID or an at:// URI below.`}
+        details={error}
         initialQuery={repo}
       />
     );
@@ -80,148 +97,124 @@ export default function RepoExplorer({ repo }: { repo: string }) {
  * The repo page proper. Split from the resolver above so the skeleton and the
  * loaded page are two states of one <SkeletonSwap> rather than two returns
  * that cut between each other.
+ *
+ * The breadcrumb, the glance stats and the tabbed repository card. The
+ * account itself (its card, how the visitor relates to it, its tools) is in
+ * the sidebar the frame draws beside every page of the repository
+ * (AccountFrame), so it stays put as the visitor moves through it. Stacked,
+ * the sidebar goes under the page, so the card comes here instead, under
+ * the breadcrumb, where the account leads the page as it always has.
  */
 function RepoView({ identity }: { identity: IdentityBundle }) {
   const { prefs, update, loading } = usePreferences();
+  const stacked = useMediaQuery(STACKED_QUERY);
 
-  // The repo page renders the user's chosen sections in their chosen order
-  // (configurable in Settings → Sections). Until prefs settle we use the
-  // defaults so first paint matches SSR and avoids a hydration mismatch.
-  const settled = !loading;
-  const repoSections = settled ? prefs.repoSections : DEFAULT_REPO_SECTIONS;
+  // Until prefs settle we use the defaults so first paint matches SSR and
+  // avoids a hydration mismatch.
+  const repoSections = loading ? DEFAULT_REPO_SECTIONS : prefs.repoSections;
   const profileHidden = sectionHidden(repoSections, 'profile');
 
-  const sectionRenderers: Record<RepoSectionId, () => ReactNode> = {
-    // Self-suppresses for own / signed-out visitors.
-    relationship: () => <RelationshipStrip target={identity} />,
-    // Profile keeps its inline switch even when the card is hidden, so it can
-    // be re-shown right on the page (mirrors the record page's rich preview).
-    profile: () => (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        {!profileHidden && <ProfileHeader identity={identity} />}
-        <ProfileViewSwitch
-          minimal={profileHidden}
-          onToggle={() =>
-            update((p) => setSectionHidden(p, 'repo', 'profile', !profileHidden))
-          }
-        />
-      </div>
-    ),
-    identity: () => <IdentityRow identity={identity} />,
-    repoGlance: () => (
-      <RepoGlanceSection
-        identity={identity}
-        startCollapsed={settled && prefs.repoGlanceCollapsedByDefault}
-      />
-    ),
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Breadcrumb at the repo level shows pds → @handle — fixed at the top,
-          not part of the configurable section list. */}
-      <AppearIn rise>
-        <Breadcrumb
-          handle={identity.handle}
-          did={identity.did}
-          pds={identity.pds}
-          // Universal link for the profile — anyone can paste this anywhere
-          // and the WaypointPicker on aturi.to handles client selection.
-          shareUrl={`/profile/${identity.handle || identity.did}`}
-        />
-      </AppearIn>
-      {/* Above the configurable sections, and only when there's something to
-          say: with the host refusing reads, half the page below comes back
-          empty and the visitor deserves the reason before the blanks. Guarded
-          here rather than inside the component so a healthy repo doesn't pay
-          for an empty wrapper in the column gap. */}
-      {identity.repoStatus && (
-        <AppearIn rise delay={0.02}>
-          <RepoStatusNotice identity={identity} />
+    <div className="fx-explorer" data-page="repo">
+      <div className="fx-head">
+        {/* The collection and record pages carry a visible h1 title bar; here
+            the account card is the title, so the page's h1 is for assistive
+            tech only and the card keeps its h2. */}
+        <h1 className="fn-sr-only">{identity.handle ? `@${identity.handle}` : identity.did}</h1>
+        {/* Breadcrumb at the repo level shows pds → @handle — fixed at the
+            top, not part of the configurable section list. */}
+        <AppearIn rise>
+          <Breadcrumb
+            handle={identity.handle}
+            did={identity.did}
+            pds={identity.pds}
+            flush
+            // No share chip here: the account card's copy button carries the
+            // profile's universal link.
+          />
         </AppearIn>
-      )}
-      {repoSections.map(({ id, hidden }, i) => {
-        // Profile keeps its switch even when collapsed; other sections go.
-        if (id !== 'profile' && hidden) return null;
-        const node = sectionRenderers[id as RepoSectionId]();
-        if (node == null) return null;
-        return (
-          <AppearIn key={id} delay={Math.min(0.04 + i * 0.04, 0.2)}>
-            {node}
+        {/* Above everything else, and only when there's something to say:
+            with the host refusing reads, half the page below comes back empty
+            and the visitor deserves the reason before the blanks. */}
+        {identity.repoStatus && (
+          <AppearIn rise delay={0.02}>
+            <RepoStatusNotice identity={identity} />
           </AppearIn>
-        );
-      })}
-      {/* Tabbed collections / identity / log / backlinks — core content,
-          fixed at the bottom and not configurable. */}
-      <AppearIn delay={0.24}>
-        <TabbedView identity={identity} />
-      </AppearIn>
-      {/* Permissioned data sits below the public repo entirely, and only for
-          the account itself. Self-suppresses otherwise. */}
-      <AppearIn delay={0.28}>
-        <RepoSpacesSection identity={identity} />
-      </AppearIn>
+        )}
+      </div>
+
+      <div className="fx-main">
+        {stacked && (
+          <AppearIn delay={0.04}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {!sectionHidden(repoSections, 'relationship') && <RelationshipStrip target={identity} />}
+              <AccountCard
+                identity={identity}
+                profileHidden={profileHidden}
+                identityHidden={sectionHidden(repoSections, 'identity')}
+              />
+              <ProfileViewSwitch
+                minimal={profileHidden}
+                onToggle={() => update((p) => setSectionHidden(p, 'repo', 'profile', !profileHidden))}
+              />
+            </div>
+          </AppearIn>
+        )}
+        {/* Tabbed collections / stats / identity / log / backlinks / graph —
+            core content. The collections lead the page: the glance stats
+            that used to sit above them are the Stats tab. */}
+        <AppearIn delay={0.16}>
+          <TabbedView identity={identity} />
+        </AppearIn>
+        {/* Permissioned data sits below the public repo entirely, and only
+            for the account itself. Self-suppresses otherwise. */}
+        <AppearIn delay={0.28}>
+          <RepoSpacesSection identity={identity} />
+        </AppearIn>
+      </div>
     </div>
   );
 }
 
 /**
- * "Repo at a glance" stats, collapsible in place. The initial open/closed
- * state comes from the user's `repoGlanceCollapsedByDefault` preference; once
- * the user clicks the header the session override (`collapsed`) wins. Mirrors
- * the per-group collapse pattern in the Collections tab.
+ * The account card: the AppView profile (unless the visitor hid the rich
+ * preview), its relationships once read (ExchangeCard), the repo's identity
+ * rows, then its label and visibility checks. Shared by the repo page and
+ * the account's sidebar (RailAccount).
  */
-function RepoGlanceSection({
+export function AccountCard({
   identity,
-  startCollapsed,
+  profileHidden,
+  identityHidden = false,
 }: {
   identity: IdentityBundle;
-  startCollapsed: boolean;
+  profileHidden: boolean;
+  identityHidden?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState<boolean | null>(null);
-  const isCollapsed = collapsed ?? startCollapsed;
-
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
-      <h2 style={{ margin: 0 }}>
-        <button
-          type="button"
-          onClick={() => setCollapsed(!isCollapsed)}
-          aria-expanded={!isCollapsed}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.375rem',
-            padding: 0,
-            background: 'transparent',
-            border: 0,
-            cursor: 'pointer',
-            fontSize: '1rem',
-            fontWeight: 400,
-            fontFamily: 'inherit',
-            color: 'var(--text-primary)',
-          }}
-        >
-          {isCollapsed ? (
-            <ChevronRight size={14} aria-hidden style={{ color: 'var(--text-tertiary)' }} />
-          ) : (
-            <ChevronDown size={14} aria-hidden style={{ color: 'var(--text-tertiary)' }} />
-          )}
-          Repo at a glance
-        </button>
-      </h2>
-      {!isCollapsed && <AccountStats did={identity.did} handle={identity.handle} />}
-    </section>
+    <ProfileHeader
+      identity={identity}
+      showProfile={!profileHidden}
+      // Universal link for the profile — anyone can paste this anywhere and
+      // the WaypointPicker on aturi.to handles client selection.
+      shareUrl={`/profile/${identity.handle || identity.did}`}
+    >
+      <ExchangeCard identity={identity} />
+      {!identityHidden && <IdentityRow identity={identity} />}
+      <AccountChecks identity={identity} />
+    </ProfileHeader>
   );
 }
 
 /**
- * Subtle inline "Hide / Show rich preview" control beneath the profile card —
- * the repo-page sibling of the record page's rich-preview switch. Hiding the
- * card leaves the always-present identity row. Persists the choice via the
- * preferences store so it carries across pages and devices.
+ * Subtle inline "Hide / Show profile" control beneath the account card, the
+ * repo page's sibling of the record page's rich-preview switch. What it
+ * hides is the Bluesky profile (avatar, name, bio, counts); the card keeps
+ * the handle as its head and the identity rows under it. Persists the
+ * choice via the preferences store (the `profile` repo section) so it
+ * carries across pages and devices.
  */
-function ProfileViewSwitch({
+export function ProfileViewSwitch({
   minimal,
   onToggle,
 }: {
@@ -229,219 +222,183 @@ function ProfileViewSwitch({
   onToggle: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      style={{
-        alignSelf: 'flex-start',
-        padding: 0,
-        background: 'transparent',
-        border: 0,
-        cursor: 'pointer',
-        fontFamily: 'var(--font-serif)',
-        fontSize: '0.75rem',
-        letterSpacing: '0.04em',
-        color: 'var(--text-tertiary)',
-        transition: 'color 0.2s ease',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.color = 'var(--text-accent)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.color = 'var(--text-tertiary)';
-      }}
-    >
-      {minimal ? 'Show rich preview' : 'Hide rich preview'}
+    <button type="button" onClick={onToggle} className="fx-textlink">
+      {minimal ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
+      {minimal ? 'Show profile' : 'Hide profile'}
     </button>
   );
 }
 
 function IdentityRow({ identity }: { identity: IdentityBundle }) {
+  const host = pdsHostname(identity.pds);
   return (
-    <dl
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))',
-        gap: '1rem',
-        padding: '1rem',
-        border: '1px solid var(--border-medium)',
-        background: 'var(--bg-secondary)',
-        margin: 0,
-      }}
-    >
-      <Cell
-        label="handle"
-        value={identity.handle ? `@${identity.handle}` : null}
-        copy={!!identity.handle}
-        copyValue={identity.handle || undefined}
-      />
-      <Cell label="did" value={identity.did} copy />
-      <PdsCell pds={identity.pds} />
+    <dl className="fx-dl">
+      <dt>DID</dt>
+      <dd>
+        <code className="fx-mono fx-trunc" title={identity.did}>
+          {identity.did}
+        </code>
+        <CopyButton value={identity.did} label="Copy did" compact variant="subtle" iconOnly />
+      </dd>
+      <dt>Handle</dt>
+      <dd>
+        {identity.handle ? (
+          <>
+            <code className="fx-mono fx-trunc" title={`@${identity.handle}`}>
+              @{identity.handle}
+            </code>
+            <HandleCheckMark did={identity.did} handle={identity.handle} />
+            <CopyButton
+              value={identity.handle}
+              label="Copy handle"
+              compact
+              variant="subtle"
+              iconOnly
+            />
+          </>
+        ) : (
+          <span className="explore-muted">unknown</span>
+        )}
+      </dd>
+      <dt>PDS</dt>
+      <dd>
+        <span className="fx-mono fx-trunc">
+          <Link
+            href={`/explore/pds/${encodeURIComponent(host)}`}
+            prefetch={false}
+            title={identity.pds}
+          >
+            {host}
+          </Link>
+        </span>
+        <CopyButton value={identity.pds} label="Copy pds" compact variant="subtle" iconOnly />
+      </dd>
     </dl>
   );
 }
 
-function PdsCell({ pds }: { pds: string }) {
-  const host = pdsHostname(pds);
-  return (
-    <div>
-      <dt className="explore-small-caps" style={{ marginBottom: '0.25rem' }}>
-        pds
-      </dt>
-      <dd
-        style={{
-          margin: 0,
-          fontFamily: 'var(--font-mono)',
-          fontSize: '0.85rem',
-          wordBreak: 'break-all',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Link
-          href={`/explore/pds/${encodeURIComponent(host)}`}
-          prefetch={false}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            color: 'var(--text-primary)',
-            textDecoration: 'none',
-            transition: 'color 0.2s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = 'var(--text-accent)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = 'var(--text-primary)';
-          }}
-        >
-          <Server size={12} aria-hidden style={{ opacity: 0.7 }} />
-          <code
-            style={{ background: 'transparent', padding: 0, color: 'inherit' }}
-          >
-            {pds}
-          </code>
-        </Link>
-        <CopyButton value={pds} label="Copy pds" compact variant="subtle" />
-      </dd>
-    </div>
-  );
-}
-
-function Cell({
-  label,
-  value,
-  copy,
-  copyValue,
-}: {
-  label: string;
-  value: string | null;
-  copy?: boolean;
-  copyValue?: string;
-}) {
-  return (
-    <div>
-      <dt className="explore-small-caps" style={{ marginBottom: '0.25rem' }}>
-        {label}
-      </dt>
-      <dd
-        style={{
-          margin: 0,
-          fontFamily: 'var(--font-mono)',
-          fontSize: '0.85rem',
-          wordBreak: 'break-all',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        {value ? (
-          <code style={{ background: 'transparent', padding: 0, color: 'var(--text-primary)' }}>
-            {value}
-          </code>
-        ) : (
-          <span className="explore-muted">unknown</span>
-        )}
-        {copy && value && (
-          <CopyButton
-            value={copyValue ?? value}
-            label={`Copy ${label}`}
-            compact
-            variant="subtle"
-          />
-        )}
-      </dd>
-    </div>
-  );
+/**
+ * The tabs a visitor sees: Stats goes when they hide it in Settings (the
+ * `repoGlance` section, "Stats tab" there).
+ */
+export function useRepoTabs(): readonly { id: RepoTabId; label: string }[] {
+  const { prefs, loading } = usePreferences();
+  const glanceHidden = sectionHidden(loading ? DEFAULT_REPO_SECTIONS : prefs.repoSections, 'repoGlance');
+  return glanceHidden ? TABS.filter((t) => t.id !== 'glance') : TABS;
 }
 
 function TabbedView({ identity }: { identity: IdentityBundle }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const tabs = useRepoTabs();
   const tabParam = (searchParams.get('tab') || 'collections') as TabId;
-  const tab: TabId = TABS.find((t) => t.id === tabParam) ? tabParam : 'collections';
+  const openTool = TOOL_TABS.find((t) => t.id === tabParam);
+  const tab: TabId = tabs.find((t) => t.id === tabParam) || openTool ? tabParam : 'collections';
+  const strip: readonly { id: TabId; label: string }[] = openTool ? [...tabs, openTool] : tabs;
+  // The open folder's sheet fades its new contents in as the tab rises.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFadeOnChange(panelRef, tab);
 
   function selectTab(id: TabId) {
     const next = new URLSearchParams(searchParams.toString());
+    // A linking record open beside the Backlinks list belongs to that tab.
+    next.delete('peek');
     if (id === 'collections') next.delete('tab');
     else next.set('tab', id);
     const qs = next.toString();
     router.replace(qs ? `?${qs}` : '?', { scroll: false });
   }
 
+  // The WAI-ARIA tabs pattern: the strip is one tab stop (the open tab), and
+  // the arrow keys, Home and End move between tabs, opening each as it takes
+  // focus.
+  function onTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const at = strip.findIndex((t) => t.id === tab);
+    const next =
+      e.key === 'ArrowRight'
+        ? (at + 1) % strip.length
+        : e.key === 'ArrowLeft'
+          ? (at - 1 + strip.length) % strip.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? strip.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    selectTab(strip[next].id);
+    document.getElementById(`repo-tab-${strip[next].id}`)?.focus();
+  }
+
   return (
-    <div>
+    <section aria-label="Repository" className="fx-repo">
       <div
         role="tablist"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '0.25rem',
-          borderBottom: '1px solid var(--border-medium)',
-        }}
+        aria-label="Repository views"
+        className="fx-tabs"
+        onKeyDown={onTabKeyDown}
       >
-        {TABS.map((t) => {
+        {strip.map((t) => {
           const active = tab === t.id;
           return (
             <button
               key={t.id}
+              id={`repo-tab-${t.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls="repo-tabpanel"
+              tabIndex={active ? 0 : -1}
               onClick={() => selectTab(t.id)}
-              className="explore-tab"
-              data-active={active}
-              style={{
-                background: 'transparent',
-                border: 0,
-                padding: '0.625rem 0.875rem',
-                fontFamily: 'var(--font-serif)',
-                fontSize: '0.875rem',
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-                color: active ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                cursor: 'pointer',
-                borderBottom: `2px solid ${active ? 'var(--text-accent)' : 'transparent'}`,
-                marginBottom: '-1px',
-                transition: 'color 0.2s ease, border-color 0.2s ease',
-              }}
+              className="fx-tab explore-tab"
             >
-              {t.label}
+              <span className="fx-tab-label" data-label={t.label}>
+                {t.label}
+              </span>
+              {CHECK_TABS.has(t.id) && <CheckNavBadge did={identity.did} check={t.id as 'labels' | 'visibility'} />}
             </button>
           );
         })}
       </div>
 
-      <div style={{ marginTop: '1.5rem' }}>
+      <div
+        ref={panelRef}
+        role="tabpanel"
+        id="repo-tabpanel"
+        aria-labelledby={`repo-tab-${tab}`}
+        className="fx-tabpanel"
+      >
         {tab === 'collections' && <CollectionsTab identity={identity} />}
+        {tab === 'glance' && (
+          <div className="fx-tabpanel-tool">
+            <AccountStats did={identity.did} handle={identity.handle} />
+          </div>
+        )}
+        {tab === 'labels' && (
+          <div className="fx-tabpanel-tool">
+            <LabelChecker subject={identity.did} />
+          </div>
+        )}
+        {tab === 'visibility' && (
+          <div className="fx-tabpanel-tool">
+            <ShadowbanChecker subject={identity.did} />
+          </div>
+        )}
         {tab === 'identity' && <IdentityTab identity={identity} />}
         {tab === 'audit' && <AuditTab identity={identity} />}
-        {tab === 'backlinks' && <BacklinksTab target={identity.did} />}
+        {tab === 'backlinks' && <PeekableBacklinks target={identity.did} own={identity} />}
+        {tab === 'graph' && <GraphTab key={identity.did} identity={identity} />}
+        {tab === 'lists' && (
+          <div className="fx-tabpanel-tool">
+            <Memberships subject={identity.did} />
+          </div>
+        )}
+        {tab === 'activity' && (
+          <div className="fx-tabpanel-tool">
+            <ActivityCalendar subject={identity.did} />
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

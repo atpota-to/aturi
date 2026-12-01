@@ -73,6 +73,13 @@ export type ViewerState = {
   muted?: boolean;
   blockedBy?: boolean;
   blocking?: string;
+  /**
+   * The target's followers whom the viewer also follows. The lexicon puts
+   * this here, inside `viewer` (app.bsky.actor.defs#viewerState), and says
+   * the AppView includes it "only in selected cases, as an optimization",
+   * so its absence is not a count of zero. Read it with `knownFollowersOf`.
+   */
+  knownFollowers?: KnownFollowers;
 };
 
 export type KnownFollowers = {
@@ -82,8 +89,14 @@ export type KnownFollowers = {
 
 export type AppViewProfileWithViewer = AppViewProfile & {
   viewer?: ViewerState;
+  /** Where this was read from before; kept as a fallback (see ViewerState). */
   knownFollowers?: KnownFollowers;
 };
+
+/** The viewer's known followers of a profile, wherever the response put them; undefined when absent. */
+export function knownFollowersOf(p: AppViewProfileWithViewer | null | undefined): KnownFollowers | undefined {
+  return p?.viewer?.knownFollowers ?? p?.knownFollowers;
+}
 
 /**
  * Authenticated profile lookup that includes the AppView's `viewer` and

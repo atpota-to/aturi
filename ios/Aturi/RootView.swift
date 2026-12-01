@@ -1,14 +1,14 @@
 import SwiftUI
 import AturiCore
 
-/// The tab bar: four `NavigationStack`s, each bound to its path on the
+/// The tab bar: one `NavigationStack` per tab, each bound to its path on the
 /// router so deep links and in-app pushes go through the same state.
 struct RootView: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         @Bindable var router = router
-        TabView(selection: $router.selectedTab) {
+        TabView(selection: tabSelection) {
             NavigationStack(path: $router.explorePath) {
                 ExploreLandingView()
                     .withRouteDestinations()
@@ -16,19 +16,12 @@ struct RootView: View {
             .tabItem { Label(Tab.explore.title, systemImage: Tab.explore.systemImage) }
             .tag(Tab.explore)
 
-            NavigationStack(path: $router.linksPath) {
-                LinksView()
+            NavigationStack(path: $router.toolsPath) {
+                ToolsView()
                     .withRouteDestinations()
             }
-            .tabItem { Label(Tab.links.title, systemImage: Tab.links.systemImage) }
-            .tag(Tab.links)
-
-            NavigationStack(path: $router.lexiconsPath) {
-                LexiconsView()
-                    .withRouteDestinations()
-            }
-            .tabItem { Label(Tab.lexicons.title, systemImage: Tab.lexicons.systemImage) }
-            .tag(Tab.lexicons)
+            .tabItem { Label(Tab.tools.title, systemImage: Tab.tools.systemImage) }
+            .tag(Tab.tools)
 
             NavigationStack(path: $router.settingsPath) {
                 SettingsView()
@@ -36,7 +29,30 @@ struct RootView: View {
             }
             .tabItem { Label(Tab.settings.title, systemImage: Tab.settings.systemImage) }
             .tag(Tab.settings)
+
+            NavigationStack(path: $router.accountPath) {
+                AccountSettingsView()
+                    .withRouteDestinations()
+            }
+            .tabItem { Label(Tab.account.title, systemImage: Tab.account.systemImage) }
+            .tag(Tab.account)
         }
+    }
+
+    /* A tap on the selected tab reaches the binding as a set to the value
+       it already holds. Passing that on as a reselect lets the router pop
+       the stack or scroll the root up, as UIKit's tab bar does. */
+    private var tabSelection: Binding<Tab> {
+        Binding(
+            get: { router.selectedTab },
+            set: { new in
+                if new == router.selectedTab {
+                    router.reselect(new)
+                } else {
+                    router.selectedTab = new
+                }
+            }
+        )
     }
 }
 
@@ -46,6 +62,8 @@ struct RootView: View {
 struct RouteDestinationView: View {
     let route: Route
 
+    @Environment(AppRouter.self) private var router
+
     var body: some View {
         page
             .advertisesPage(route)
@@ -54,22 +72,29 @@ struct RouteDestinationView: View {
     @ViewBuilder
     private var page: some View {
         switch route {
-        case .repo(let repo):
-            RepoView(repo: repo)
+        case .repo(let repo, let tab):
+            RepoView(repo: repo, initialTab: tab)
         case .collection(let repo, let collection):
             CollectionView(repo: repo, collection: collection)
         case .record(let repo, let collection, let rkey):
             RecordView(repo: repo, collection: collection, rkey: rkey)
-        case .pds(let host):
-            PDSView(host: host)
+        case .pds(let host, let query):
+            PDSView(host: host, query: query)
         case .lexicon(let nsid):
             LexiconDetailView(nsid: nsid)
         case .lexiconGroup(let prefix):
             LexiconGroupView(prefix: prefix)
+        case .lexicons:
+            /* Keyed on the visit so every link builds a new browser instead
+               of reusing the one SwiftUI kept at this stack position. */
+            LexiconsView()
+                .id(router.lexiconsVisit)
         case .preview(let components):
             PreviewView(components: components)
         case .search(let query):
             SearchResultsView(query: query)
+        case .tool(let slug, let query):
+            ToolPageView(slug: slug, query: query)
         }
     }
 }

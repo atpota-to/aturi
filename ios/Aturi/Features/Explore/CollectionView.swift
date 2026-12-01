@@ -39,7 +39,9 @@ struct CollectionView: View {
                     ExploreNotFoundPanel(
                         eyebrow: RecordModel.identityFailureEyebrow,
                         headline: RecordModel.identityFailureHeadline,
-                        message: model.notFoundMessage ?? message
+                        message: model.notFoundMessage ?? message,
+                        details: message,
+                        query: model.repo
                     ) {
                         model.load()
                     }
@@ -148,29 +150,67 @@ struct CollectionView: View {
     private var controls: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    model.toggleLive()
-                } label: {
-                    Label("Live", systemImage: model.isLive ? "pause.fill" : "play.fill")
-                        .foregroundStyle(model.isLive ? theme.textAccent : theme.textPrimary)
+            /* "Newest first" and "Oldest first" pushed the row past an
+               iPhone's width. The short labels fit on one line there, and
+               the stacked fallback covers large text sizes. */
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    controlButtons
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.aturiSecondary)
-                .accessibilityLabel(model.isLive ? "Pause live stream" : "Stream new records as they arrive")
-                Button {
-                    model.setReverse(!model.reverse)
-                } label: {
-                    Label(model.reverse ? "Oldest first" : "Newest first", systemImage: "arrow.up.arrow.down")
-                }
-                .buttonStyle(.aturiSecondary)
-                .accessibilityHint("Flips the listing order")
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 8) { controlButtons }
             }
             ExploreFilterField("Search records", text: $model.filter, label: "Search records in this collection")
             Text(model.countLabel)
                 .font(AturiFont.monoSmall)
                 .foregroundStyle(theme.textTertiary)
         }
+    }
+
+    /// Live, sort order and Lexicon, laid out by `controls` in a row or a
+    /// column, whichever fits.
+    @ViewBuilder
+    private var controlButtons: some View {
+        Button {
+            model.toggleLive()
+        } label: {
+            Label("Live", systemImage: model.isLive ? "pause.fill" : "play.fill")
+                .lineLimit(1)
+                .foregroundStyle(model.isLive ? theme.textAccent : theme.textPrimary)
+        }
+        .buttonStyle(.aturiSecondary)
+        .accessibilityLabel(model.isLive ? "Pause live stream" : "Stream new records as they arrive")
+        Button {
+            model.setReverse(!model.reverse)
+        } label: {
+            Label {
+                /* Both words are laid out and only one shows, so the
+                   button keeps the wider one's width and the Lexicon
+                   button beside it doesn't shift when the order flips. */
+                ZStack {
+                    Text("Newest")
+                        .opacity(model.reverse ? 0 : 1)
+                        .accessibilityHidden(model.reverse)
+                    Text("Oldest")
+                        .opacity(model.reverse ? 1 : 0)
+                        .accessibilityHidden(!model.reverse)
+                }
+            } icon: {
+                Image(systemName: "arrow.up.arrow.down")
+            }
+            .lineLimit(1)
+        }
+        .buttonStyle(.aturiSecondary)
+        .accessibilityLabel(model.reverse ? "Oldest first" : "Newest first")
+        .accessibilityHint("Flips the listing order")
+        /* The web's Lexicon button: this collection's usage across
+           the network, on the lexicon's own page. */
+        NavigationLink(value: Route.lexicon(nsid: model.collection)) {
+            Label("Lexicon", systemImage: "book")
+                .lineLimit(1)
+        }
+        .buttonStyle(.aturiSecondary)
+        .accessibilityHint("This collection's lexicon and its usage across the network")
     }
 
     /// Port of `CollectionEditBar`: Select / Deselect, the running count,
@@ -192,7 +232,7 @@ struct CollectionView: View {
                 .disabled(model.selectedCount == 0 || model.isDeleting)
                 .accessibilityLabel("Deselect all records")
                 Text("\(model.selectedCount) selected")
-                    .font(.footnote)
+                    .font(AturiFont.footnote)
                     .monospacedDigit()
                     .foregroundStyle(theme.textTertiary)
                 Spacer(minLength: 0)
@@ -225,19 +265,19 @@ struct CollectionView: View {
                 }
                 if let status = model.deleteStatusLabel {
                     Text(status)
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textSecondary)
                 }
             }
             if !session.deleteAccess {
                 Text("This sign-in cannot delete records. Sign out and back in to grant it.")
-                    .font(.footnote)
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let error = model.deleteError {
                 Text(error)
-                    .font(.footnote)
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.danger)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -305,22 +345,32 @@ struct CollectionView: View {
             }
             .cardBackground()
         }
-        if model.canLoadMore {
-            Button {
-                model.loadMore()
-            } label: {
-                HStack(spacing: 6) {
-                    if model.isLoadingPage {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "plus")
+        /* The web's records foot: how much is in, and Load more while the
+           PDS holds more. The label stays put; only a spinner joins it. */
+        if let footer = model.footerLabel {
+            HStack(spacing: 10) {
+                Text(footer)
+                    .font(AturiFont.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textTertiary)
+                Spacer(minLength: 0)
+                if model.canLoadMore {
+                    Button {
+                        model.loadMore()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if model.isLoadingPage {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text("Load more")
+                        }
                     }
-                    Text("Fetch \(CollectionModel.recordsPerPage) more")
+                    .buttonStyle(.aturiSecondary)
+                    .disabled(model.isLoadingPage)
+                    .accessibilityHint("Fetches the next \(CollectionModel.recordsPerPage) records")
                 }
             }
-            .buttonStyle(.aturiSecondary)
-            .disabled(model.isLoadingPage)
         }
     }
 
@@ -330,7 +380,7 @@ struct CollectionView: View {
         HStack(alignment: .top, spacing: 12) {
             if let selected {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.body)
+                    .font(AturiFont.body)
                     .foregroundStyle(selected ? theme.textAccent : theme.textTertiary)
                     .padding(.top, 1)
                     .accessibilityHidden(true)
@@ -344,13 +394,13 @@ struct CollectionView: View {
                     .lineLimit(2)
                 if let date = row.tidDate {
                     RelativeDateText(date: date)
-                        .font(.caption2)
+                        .font(AturiFont.caption2)
                         .foregroundStyle(theme.textTertiary)
                 }
             }
             .frame(minWidth: 100, maxWidth: 160, alignment: .leading)
             Text(row.preview)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .foregroundStyle(theme.textSecondary)
                 .lineLimit(2)
             Spacer(minLength: 0)

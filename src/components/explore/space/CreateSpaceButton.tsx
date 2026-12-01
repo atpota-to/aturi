@@ -7,7 +7,7 @@ import { isValidNsid, isValidRecordKey, parseSpaceAtUri } from '@/utils/atproto/
 import { encodeRepo, spaceExplorePath } from '@/utils/atproto/urls';
 import { createSimpleSpace, type SpaceTransport } from '@/utils/atproto/spaceClient';
 import SpaceConfigFields from './SpaceConfigFields';
-import SpaceDialog, { DialogButton, DialogField, dialogNoteStyle } from './SpaceDialog';
+import SpaceDialog, { DialogButton, DialogField } from './SpaceDialog';
 import {
   appAccessDraftToInput,
   DEFAULT_APP_ACCESS_DRAFT,
@@ -105,21 +105,9 @@ export default function CreateSpaceButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{
-          alignSelf: 'flex-start',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '0.4rem',
-          padding: '0.4rem 0.75rem',
-          background: 'var(--accent-moss)',
-          color: 'var(--text-on-accent)',
-          border: '1px solid var(--accent-moss)',
-          fontFamily: 'var(--font-serif)',
-          fontSize: '0.8125rem',
-          cursor: 'pointer',
-        }}
+        className="fx-btn fx-btn-sm fx-sp-primary"
       >
-        <Plus size={12} /> New space
+        <Plus size={13} /> New space
       </button>
 
       <SpaceDialog
@@ -127,7 +115,7 @@ export default function CreateSpaceButton({
         onClose={close}
         busy={busy}
         title="Create a space"
-        description="A space is anchored on your account, which becomes its authority. Nothing in it is public, and nothing is announced to the network."
+        description="Your account becomes the space’s authority. Nothing in it is public or announced to the network."
         error={error}
         footer={
           <>
@@ -146,18 +134,17 @@ export default function CreateSpaceButton({
           hintId={typeHintId}
           hint={
             trimmedType && !typeValid
-              ? 'That is not an NSID. A space type is a lexicon name in reverse-domain form, like app.example.group.'
-              : 'The NSID describing what kind of space this is. Its lexicon declares the collections apps should expect to find here.'
+              ? 'Not an NSID. Use reverse-domain form, like app.example.group.'
+              : 'The lexicon NSID for this kind of space.'
           }
         >
           <input
             id={typeId}
-            className="explore-input"
+            className="explore-input fx-sp-mono"
             aria-describedby={typeHintId}
             aria-invalid={Boolean(trimmedType) && !typeValid ? true : undefined}
             disabled={busy}
             placeholder="app.example.group"
-            style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}
             value={type}
             onChange={(e) => setType(e.target.value)}
           />
@@ -169,18 +156,17 @@ export default function CreateSpaceButton({
           hintId={skeyHintId}
           hint={
             !skeyValid
-              ? 'That is not a record key. Letters, digits and . _ : ~ - only, up to 512 characters.'
-              : 'Distinguishes spaces of the same type under your account. Left blank, your server generates a TID.'
+              ? 'Not a record key. Letters, digits and . _ : ~ - only, up to 512 characters.'
+              : 'Tells spaces of the same type apart. Leave blank for a generated TID.'
           }
         >
           <input
             id={skeyId}
-            className="explore-input"
+            className="explore-input fx-sp-mono"
             aria-describedby={skeyHintId}
             aria-invalid={!skeyValid ? true : undefined}
             disabled={busy}
             placeholder="Generated TID"
-            style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}
             value={skey}
             onChange={(e) => setSkey(e.target.value)}
           />
@@ -194,8 +180,8 @@ export default function CreateSpaceButton({
           disabled={busy}
         />
 
-        <p style={dialogNoteStyle}>
-          Both rules can be changed afterwards from the space’s own page.
+        <p className="fx-sp-dialog-note">
+          You can change both rules later.
         </p>
       </SpaceDialog>
     </>

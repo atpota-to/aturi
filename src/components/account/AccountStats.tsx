@@ -19,14 +19,16 @@ import {
   getRepoUrl,
 } from '@/utils/atproto/pdsClient';
 import { tidToDate, formatTidRelative } from '@/utils/atproto/tid';
-import { getPlcAuditLog, type PlcAuditEntry } from '@/utils/atproto/plc';
+import { getPlcAuditLog, relativeAge, type PlcAuditEntry } from '@/utils/atproto/plc';
 import { getInactiveRepoRev, resolveIdentifier } from '@/utils/atproto/identity';
 import {
   flattenSources,
   getBacklinkSources,
 } from '@/utils/atproto/constellation';
-import { fetchCachedCredBlueScore, type CredBlueScore } from '@/utils/credBlueScore';
+import { fetchCachedCredBlueScore, type CredBlueLookup } from '@/utils/credBlueScore';
 import { CRED_BLUE_BASE } from '@/utils/atproto/config';
+import { Skeleton } from '@/components/SkeletonLoader';
+import Odometer from '@/components/Odometer';
 
 type Props = {
   did: string;
@@ -83,15 +85,15 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
     { did: string; stats: Stats | null; error: string | null } | null
   >(null);
   const [credBlueEntry, setCredBlueEntry] = useState<
-    { id: string; score: CredBlueScore | null } | null
+    { id: string; lookup: CredBlueLookup } | null
   >(null);
 
   const stats = statsEntry && statsEntry.did === did ? statsEntry.stats : null;
   const error = statsEntry && statsEntry.did === did ? statsEntry.error : null;
   const credBlueId = handle || did;
-  const credBlue: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null } =
+  const credBlue: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup } =
     credBlueEntry && credBlueEntry.id === credBlueId
-      ? { status: 'ready', score: credBlueEntry.score }
+      ? { status: 'ready', lookup: credBlueEntry.lookup }
       : { status: 'loading' };
 
   useEffect(() => {
@@ -186,8 +188,8 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
   useEffect(() => {
     let cancelled = false;
     const identifier = handle || did;
-    fetchCachedCredBlueScore(identifier).then((score) => {
-      if (!cancelled) setCredBlueEntry({ id: identifier, score });
+    fetchCachedCredBlueScore(identifier).then((lookup) => {
+      if (!cancelled) setCredBlueEntry({ id: identifier, lookup });
     });
     return () => {
       cancelled = true;
@@ -273,8 +275,8 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
       />
       <StatTile
         icon={<History size={16} />}
-        label="Audit changes"
-        hint="PLC operations recorded against this DID"
+        label="Log entries"
+        hint="PLC operations recorded against this DID: the Log tab's entries"
         value={stats?.auditOps ?? undefined}
         unavailable={stats !== null && stats.auditOps === null}
         interactive={interactive}
@@ -330,7 +332,7 @@ function CredBlueTile({
   handle,
   interactive,
 }: {
-  state: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null };
+  state: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup };
   handle: string;
   interactive: boolean;
 }) {
@@ -345,7 +347,20 @@ function CredBlueTile({
   if (state.status === 'loading') {
     return <StatTile icon={icon} label={label} href={href} interactive={interactive} />;
   }
-  if (!state.score) {
+  if (state.lookup.status === 'unavailable') {
+    return (
+      <StatTile
+        icon={icon}
+        label={label}
+        hint="cred.blue didn't answer, so there is no score to show. Click to open it."
+        href={href}
+        valueLabel="—"
+        sublabel="cred.blue didn't answer"
+        interactive={interactive}
+      />
+    );
+  }
+  if (state.lookup.status === 'unscored') {
     return (
       <StatTile
         icon={icon}
@@ -358,7 +373,7 @@ function CredBlueTile({
       />
     );
   }
-  const { combined, bluesky, atproto } = state.score.scores;
+  const { combined, bluesky, atproto } = state.lookup.score.scores;
   return (
     <StatTile
       icon={icon}
@@ -370,28 +385,6 @@ function CredBlueTile({
       interactive={interactive}
     />
   );
-}
-
-/**
- * Convert a Date in the past into a single coarse phrase ("3 years old",
- * "2 months old", "12 days old"). Returns the largest unit that fits;
- * keeps it terse so it can sit beneath the absolute date inside a tile.
- */
-function relativeAge(then: Date): string {
-  const ms = Date.now() - then.getTime();
-  if (ms < 0) return 'in the future';
-  const days = Math.floor(ms / 86_400_000);
-  if (days < 1) return 'today';
-  if (days === 1) return '1 day old';
-  if (days < 30) return `${days} days old`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months} month${months === 1 ? '' : 's'} old`;
-  const years = Math.floor(days / 365);
-  const remMonths = Math.floor((days - years * 365) / 30);
-  if (remMonths > 0) {
-    return `${years} yr ${remMonths} mo old`;
-  }
-  return `${years} year${years === 1 ? '' : 's'} old`;
 }
 
 function StatTile({
@@ -436,20 +429,19 @@ function StatTile({
   } else if (valueLabel != null) {
     display = valueLabel;
   } else if (value == null) {
+    // Inline-block, so the value's line box (and the tile) keeps the
+    // height the number will need when it lands.
     display = (
-      <span
-        style={{
-          display: 'inline-block',
-          width: '3rem',
-          height: '0.875rem',
-          background: 'var(--bg-tertiary)',
-          opacity: 0.6,
-        }}
-        aria-hidden
+      <Skeleton
+        width="3rem"
+        height="0.875rem"
+        style={{ display: 'inline-block', verticalAlign: 'middle' }}
       />
     );
   } else {
-    display = value.toLocaleString();
+    // Each figure replaces its own placeholder as its fetch lands, its
+    // digits rolling up from 0.
+    display = <Odometer value={value} format={(n) => n.toLocaleString()} rollIn />;
   }
   const body = (
     <>
@@ -503,14 +495,15 @@ const TILE_BASE_STYLE: React.CSSProperties = {
   gap: '0.4rem',
 };
 
-/** The big serif value line (numbers, dates, sizes). */
+/** The value line (numbers, dates, sizes). */
 const TILE_VALUE_STYLE: React.CSSProperties = {
-  fontFamily: 'var(--font-serif)',
+  fontFamily: 'var(--font-sans)',
   fontSize: '1.25rem',
-  fontWeight: 400,
+  fontWeight: 700,
+  letterSpacing: '-0.02em',
   color: 'var(--text-primary)',
   fontVariantNumeric: 'tabular-nums',
-  lineHeight: 1.1,
+  lineHeight: 1.15,
   // Keep short values (esp. the "Aug 2023" date) on one line instead of
   // breaking at the space in the narrow mobile tiles.
   whiteSpace: 'nowrap',
@@ -524,16 +517,18 @@ const TILE_SUBLABEL_STYLE: React.CSSProperties = {
   marginTop: '-0.15rem',
 };
 
-/** The icon + small-caps label row shared by every tile. */
+/** The icon + sentence-case label row shared by every tile. */
 function TileLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
     <div
-      className="explore-small-caps"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         gap: '0.4rem',
-        color: 'var(--text-tertiary)',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '0.75rem',
+        fontWeight: 600,
+        color: 'var(--text-secondary)',
       }}
     >
       {/* inline-flex so the wrapper hugs the 16px glyph instead of inheriting
@@ -742,44 +737,22 @@ function MeasureButton({
       {label}
     </>
   );
+  // The explorer's shared small button (.fx-btn.fx-btn-sm).
   const style: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
     alignSelf: 'flex-start',
-    padding: '0.3rem 0.55rem',
-    background: 'transparent',
-    border: '1px solid var(--border-medium)',
-    color: 'var(--text-secondary)',
-    fontFamily: 'var(--font-serif)',
-    fontSize: '0.8rem',
-    lineHeight: 1.1,
     cursor: interactive ? 'pointer' : 'default',
-    transition: 'border-color 0.2s ease, color 0.2s ease',
   };
 
   if (!interactive) {
     return (
-      <span style={style} aria-hidden>
+      <span className="fx-btn fx-btn-sm" style={style} aria-hidden>
         {inner}
       </span>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={style}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = 'var(--text-accent)';
-        e.currentTarget.style.color = 'var(--text-primary)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.borderColor = 'var(--border-medium)';
-        e.currentTarget.style.color = 'var(--text-secondary)';
-      }}
-    >
+    <button type="button" className="fx-btn fx-btn-sm" onClick={onClick} style={style}>
       {inner}
     </button>
   );

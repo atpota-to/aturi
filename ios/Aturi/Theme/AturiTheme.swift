@@ -18,9 +18,11 @@ enum Appearance: String, CaseIterable, Identifiable {
     static let storageKey = "aturi.appearance"
 
     /// The suite `@AppStorage(Appearance.storageKey, store:)` should read.
-    static var defaults: UserDefaults {
-        PreferencesStore.appGroupDefaults()
-    }
+    /// One instance for the whole app: `@AppStorage` only hears writes made
+    /// through the `UserDefaults` object it holds, so the settings picker
+    /// and `ThemedRoot` must share it, or the root keeps the old appearance
+    /// until the next launch.
+    static let defaults = PreferencesStore.appGroupDefaults()
 
     var id: String { rawValue }
 
@@ -58,7 +60,10 @@ struct AturiTheme: Equatable {
     let isDark: Bool
     let palette: Palette
 
-    init(scheme: AturiColorScheme = .default, isDark: Bool = true) {
+    /// Light by default, as the web and the extension now are; the root
+    /// always passes the resolved appearance, so this only shows in
+    /// previews and outside `themedRoot()`.
+    init(scheme: AturiColorScheme = .default, isDark: Bool = false) {
         self.scheme = scheme
         self.isDark = isDark
         self.palette = scheme.palette(dark: isDark)
@@ -76,10 +81,56 @@ struct AturiTheme: Equatable {
     var textSecondary: Color { Color(hex: palette.textSecondary) }
     var textTertiary: Color { Color(hex: palette.textTertiary) }
     var textAccent: Color { Color(hex: palette.textAccent) }
-    /// Drawn with alpha over whatever is beneath it, like the CSS token.
+    /// `--text-faint`: the quietest text, below tertiary.
+    var textFaint: Color { Color(hex: palette.textFaint) }
+    /// The border tokens. Drawn with alpha over whatever is beneath them
+    /// where the scheme spells them as rgba, opaque for moss.
+    /// `borderSubtle` divides rows inside a card.
     var borderSubtle: Color { Color(rgba: palette.borderSubtle) }
+    /// `--border-medium`: the 1px hairline around cards and controls.
+    var borderMedium: Color { Color(rgba: palette.borderMedium) }
+    /// `--border-strong`: pressed outlines.
+    var borderStrong: Color { Color(rgba: palette.borderStrong) }
     var danger: Color { Color(hex: palette.danger) }
     var textOnAccent: Color { Color(hex: palette.textOnAccent) }
+    /// `--surface-subtle`: inset metadata strips and table heads.
+    var surfaceSubtle: Color { Color(hex: palette.surfaceSubtle) }
+    /// `--accent-soft`: the pale pill behind a selected row, pill or chip.
+    var accentSoft: Color { Color(hex: palette.accentSoft) }
+    /// `--accent-soft-fg`: text and icons on `accentSoft`.
+    var accentSoftFg: Color { Color(hex: palette.accentSoftFg) }
+    /// `--accent-soft-border`: the outline of an `accentSoft` pill.
+    var accentSoftBorder: Color { Color(hex: palette.accentSoftBorder) }
+    /// `--status-live`: the "live" dot.
+    var statusLive: Color { Color(hex: palette.statusLive) }
+
+    /* Tokens globals.css derives with color-mix rather than spelling out
+       per scheme, derived here the same way from the palette so every
+       scheme follows. */
+
+    /// `--surface-filed`: tabs filed behind the open one. Dark takes the
+    /// page 62% toward black; light uses the tertiary background.
+    var surfaceFiled: Color {
+        Color(hex: isDark ? (Palette.mix(palette.bgPrimary, 0.62, over: "#000000") ?? palette.bgTertiary) : palette.bgTertiary)
+    }
+    /// `--accent-soft-ring`: the outline every soft pill wears (eyebrows,
+    /// kind chips, tags), firmer than `accentSoftBorder`, which outlines
+    /// selected rows and stays quiet.
+    var accentSoftRing: Color {
+        Color(hex: Palette.mix(palette.textAccent, 0.26, over: palette.accentSoft) ?? palette.accentSoftBorder)
+    }
+    /// `--skeleton-fill`: the strong hairline tone made part-transparent,
+    /// so a loading bar reads on a card, the page or a tinted strip alike.
+    var skeletonFill: Color { borderStrong.opacity(0.72) }
+    /// `--fx-stripe`: the band behind every other row of a record list.
+    var stripe: Color {
+        Color(hex: Palette.mix(palette.bgTertiary, 0.7, over: palette.bgSecondary) ?? palette.bgTertiary)
+    }
+
+    /// Field Notes radii: cards 12pt, controls (buttons, fields, rows)
+    /// 8pt; pills are capsules.
+    static let cardRadius: CGFloat = 12
+    static let controlRadius: CGFloat = 8
 
     var colorScheme: SwiftUI.ColorScheme { isDark ? .dark : .light }
 
@@ -183,7 +234,13 @@ struct ThemedRoot: ViewModifier {
         let theme = theme
         return content
             .environment(\.aturiTheme, theme)
-            .tint(theme.accent)
+            .font(AturiFont.body)
+            /* Tint colours text (toolbar buttons, bare text buttons), so it
+               is the web's link colour, `--text-accent`; `--accent-moss` is
+               a fill colour, too faint to read as text in the dark themes.
+               Switches keep the moss track the web gives them. */
+            .tint(theme.textAccent)
+            .toggleStyle(AturiSwitchToggleStyle())
             .preferredColorScheme(appearance.preferredColorScheme)
             .background(theme.bgPrimary.ignoresSafeArea())
     }
@@ -193,5 +250,47 @@ extension View {
     /// Apply once, on the root view, inside the `PreferencesStore` environment.
     func themedRoot() -> some View {
         modifier(ThemedRoot())
+    }
+}
+
+/// The web's switch: a moss track. Set once on the root so every `Toggle`
+/// keeps it while the app tint is the text accent; a toggle that asks for
+/// another style still gets it.
+struct AturiSwitchToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        AturiSwitch(configuration: configuration)
+    }
+}
+
+private struct AturiSwitch: View {
+    let configuration: ToggleStyleConfiguration
+
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(theme.accent)
+    }
+}
+
+/// The web's motion tokens (`--dur-*` and `--ease-soft` in globals.css,
+/// `src/lib/motion.ts`): a press, a quick state change, a panel, an
+/// arrival. `animation(_:reduceMotion:)` gives nil under Reduce Motion,
+/// which is where the web's reduced-motion flag, seeded from the same OS
+/// setting, stops every animation.
+enum AturiMotion {
+    static let press: Double = 0.12
+    static let quick: Double = 0.18
+    static let panel: Double = 0.24
+    static let arrive: Double = 0.36
+
+    /// `cubic-bezier(0.22, 1, 0.36, 1)`.
+    static func soft(_ duration: Double) -> Animation {
+        .timingCurve(0.22, 1, 0.36, 1, duration: duration)
+    }
+
+    static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
     }
 }

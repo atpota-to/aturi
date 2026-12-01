@@ -7,6 +7,7 @@ import Toggle from '../Toggle';
 import Kbd, { KbdList } from '@/components/Kbd';
 import {
   COMMAND_GROUPS,
+  WHEN_LABELS,
   bindingConflicts,
   eventToStep,
   normalizeBinding,
@@ -44,16 +45,14 @@ export default function KeyboardTab() {
         <div className="settings-card-head">
           <h2 className="settings-card-title">Keyboard shortcuts</h2>
           <p className="settings-card-sub">
-            Fast keyboard access for desktop. Press{' '}
-            <kbd className="kbd">?</kbd> anywhere for the cheat sheet, or open the
-            command palette with <Kbd binding="mod+k" platform={platform} />.
-            These bindings are saved in this browser, not synced to your PDS —
-            keyboards and layouts differ per device.
+            Press <kbd className="kbd">?</kbd> for the cheat sheet and{' '}
+            <Kbd binding="mod+k" platform={platform} /> for the command palette.
+            Saved in this browser.
           </p>
         </div>
 
         <div className="kb-launchers">
-          <button type="button" className="kb-launch-button" onClick={openPalette}>
+          <button type="button" className="kb-launch-button" onClick={() => openPalette()}>
             <CommandIcon size={15} aria-hidden />
             <span>Open command palette</span>
           </button>
@@ -66,14 +65,13 @@ export default function KeyboardTab() {
         <Toggle
           id="keyboard-enabled"
           label="Enable keyboard shortcuts"
-          description="Master switch. When off, no global shortcut fires (the settings below are kept for when you turn it back on)."
           checked={state.enabled}
           onChange={setEnabled}
         />
         <Toggle
           id="keyboard-chords"
           label="Navigation chords"
-          description="Two-key sequences like “g then e” to jump around. Turn off if you'd rather only use single-key and modifier shortcuts."
+          description="Two-key sequences like “g then e”."
           checked={state.chords}
           onChange={setChords}
           disabled={!state.enabled}
@@ -87,10 +85,8 @@ export default function KeyboardTab() {
         <div className="settings-card-head">
           <h2 className="settings-card-title">Bindings</h2>
           <p className="settings-card-sub">
-            Click <em>Edit</em> and press the keys you want. Chords are supported
-            — press one key, then another. <kbd className="kbd">Enter</kbd> saves,{' '}
-            <kbd className="kbd">Esc</kbd> cancels, <kbd className="kbd">⌫</kbd>{' '}
-            removes the last key.
+            Click <em>Edit</em> and press the keys, one after another for a chord.{' '}
+            <kbd className="kbd">⌫</kbd> removes the last key.
           </p>
         </div>
 
@@ -110,6 +106,7 @@ export default function KeyboardTab() {
                     description={cmd.meta.description}
                     bindings={cmd.bindings}
                     requiresAuth={Boolean(cmd.meta.requiresAuth)}
+                    whenLabel={cmd.meta.when ? WHEN_LABELS[cmd.meta.when] : undefined}
                     available={cmd.available}
                     platform={platform}
                     chords={state.chords}
@@ -166,6 +163,7 @@ function BindingRow({
   description,
   bindings,
   requiresAuth,
+  whenLabel,
   available,
   platform,
   chords,
@@ -179,6 +177,8 @@ function BindingRow({
   description: string;
   bindings: string[];
   requiresAuth: boolean;
+  /** Where a page-scoped command runs; it does nothing elsewhere. */
+  whenLabel?: string;
   available: boolean;
   platform: Platform;
   chords: boolean;
@@ -208,6 +208,7 @@ function BindingRow({
           {requiresAuth && !available && (
             <span className="kb-row-note"> · requires sign-in</span>
           )}
+          {whenLabel && <span className="kb-row-note"> · {whenLabel}</span>}
         </span>
         <span className="kb-row-desc">{description}</span>
         {conflictLabels.length > 0 && (
@@ -261,7 +262,7 @@ function BindingRow({
                 Reset
               </button>
             )}
-            {bindings.length > 0 && (
+            {bindings.length > 0 ? (
               <button
                 type="button"
                 className="kb-text-button"
@@ -271,6 +272,12 @@ function BindingRow({
               >
                 Clear
               </button>
+            ) : (
+              // Holds Clear's slot so Edit stays in the same column as the
+              // bound rows above and below.
+              <span className="kb-text-button kb-slot-placeholder" aria-hidden="true">
+                Clear
+              </span>
             )}
           </>
         )}
