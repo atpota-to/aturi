@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
@@ -30,9 +30,9 @@ import { ProfileViewSwitch, REPO_TABS, REPO_TOOL_TABS, useRepoTabs, type RepoTab
 import { SkeletonAccountCard, SkeletonBar, SkeletonTreePane } from './skeletons/primitives';
 import CollectionsTab from './tabs/CollectionsTab';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
+import { useRailFlow } from './useRailFlow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
-import RailAccount from './workbench/RailAccount';
-import { useExplorerView } from './workbench/useExplorerView';
+import RailAccount from './RailAccount';
 
 const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
   collections: FolderTree,
@@ -61,17 +61,8 @@ type Level = 'repo' | 'collection' | 'record';
  * pages: the sidebar stays where it was, with its tree folded and scrolled
  * as it was left, and only the page beside it changes. PageTransition holds
  * its key across those moves for the same reason.
- *
- * Only the classic layout has the frame. The Workbench and Files views draw
- * a full-window shell of their own, rail included (ExplorerShell).
  */
 export default function AccountFrame({ repo, children }: { repo: string; children: ReactNode }) {
-  const view = useExplorerView();
-  if (view !== 'classic') return <>{children}</>;
-  return <ClassicFrame repo={repo}>{children}</ClassicFrame>;
-}
-
-function ClassicFrame({ repo, children }: { repo: string; children: ReactNode }) {
   const [account, setAccount] = useState<FrameAccount | null>(null);
 
   useEffect(() => {
@@ -114,6 +105,8 @@ function ClassicFrame({ repo, children }: { repo: string; children: ReactNode })
   // (RepoView): the sidebar under the page leaves it out.
   const stacked = useMediaQuery(STACKED_QUERY);
   const railAccount = !(stacked && level === 'repo');
+  const frameRef = useRef<HTMLDivElement>(null);
+  useRailFlow(frameRef, !value.error);
 
   // An account that didn't resolve has nothing for a sidebar; the page says
   // why on its own.
@@ -121,7 +114,7 @@ function ClassicFrame({ repo, children }: { repo: string; children: ReactNode })
 
   return (
     <FrameContext.Provider value={value}>
-      <div className="fx-frame" data-level={level} data-crumbs={scrolledPast || undefined}>
+      <div ref={frameRef} className="fx-frame" data-level={level} data-crumbs={scrolledPast || undefined}>
         <aside className="fx-rail fx-side" aria-label="Account" data-tree={tree || undefined}>
           {value.identity ? (
             <AccountRail
@@ -182,9 +175,7 @@ function AccountRail({
         <RailAccount
           identity={identity}
           base={base}
-          card
           browsing={level !== 'repo'}
-          onDone={() => {}}
           footer={
             <ProfileViewSwitch
               minimal={profileHidden}

@@ -115,13 +115,24 @@ const PLAIN_RECORD: RecordSkeletonShape = {
 /**
  * The body of a record page, on the loaded page's own frame (record.css,
  * `.fn-rec-body`): the rich card when one is coming and the Record card in
- * the wide column; the Copy card, then the lexicon usage and backlinks cards
- * in the aside. The `order` values are the slots
+ * the wide column; the author (on the page), the Copy card, then the lexicon
+ * usage and backlinks cards in the aside. The `order` values are the slots
  * RecordExplorer gives the same pieces, which interleave them in one column
  * under 920px. Used on its own once the title bar is real and only the
  * record is still in flight.
  */
-export function RecordBodySkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSkeletonShape }) {
+export function RecordBodySkeleton({
+  shape = PLAIN_RECORD,
+  author = false,
+}: {
+  shape?: RecordSkeletonShape;
+  /**
+   * The author's card at the head of the aside, which the record page has
+   * and a pane beside a list doesn't (RecordExplorer, AuthorChecks).
+   * Without it the page's own card faded in where this one's Copy card was.
+   */
+  author?: boolean;
+}) {
   return (
     <div className="fn-rec-body">
       <div className="fn-rec-main">
@@ -150,6 +161,11 @@ export function RecordBodySkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSke
         </div>
       </div>
       <div className="fn-rec-aside">
+        {author && (
+          <div className="fn-rec-slot" style={{ order: 0 }}>
+            <AuthorCardSkeleton />
+          </div>
+        )}
         <div className="fn-rec-slot" style={{ order: 2 }}>
           <CopyCardSkeleton />
         </div>
@@ -182,8 +198,31 @@ export function RecordSkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSkeleto
           <SkeletonBar width="8.75rem" height="36px" shape="control" />
         </div>
       </div>
-      <RecordBodySkeleton shape={shape} />
+      <RecordBodySkeleton shape={shape} author />
     </div>
+  );
+}
+
+/** The author's card (AccountChecks, AuthorChecks): who, then the two checks. */
+function AuthorCardSkeleton() {
+  return (
+    <section className="fx-card fx-author">
+      <h2 className="fx-author-h">Author</h2>
+      <span className="fx-author-who">
+        <SkeletonBar width="30px" height="30px" shape="circle" style={{ flex: 'none' }} />
+        <SkeletonBar width="7rem" height="0.75rem" />
+      </span>
+      <dl className="fx-dl fx-checks">
+        <dt>Labels</dt>
+        <dd>
+          <SkeletonBar width="8rem" height="0.6rem" />
+        </dd>
+        <dt>Visibility</dt>
+        <dd>
+          <SkeletonBar width="9rem" height="0.6rem" />
+        </dd>
+      </dl>
+    </section>
   );
 }
 

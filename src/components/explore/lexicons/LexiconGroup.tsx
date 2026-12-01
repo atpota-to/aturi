@@ -101,16 +101,62 @@ function Frame({
   );
 }
 
+type ListFilter = {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+  /** What the card holds, or how much of it the filter leaves. */
+  meta: string | null;
+};
+
 /**
  * Card wrapping a listing of rows, headed by a column row that names the
  * figures: a bare number column read as a ranking before.
+ *
+ * Its filter is the page's own above phone width, as a collection's search
+ * is (CollectionExplorer). The bottom chrome bar carries the same state
+ * (`inPage`), stays out of the way while the page shows this copy, and
+ * takes the filter over on a phone, where this one steps aside
+ * (explorer.css, `.fx-records-tools > .fx-field`).
  */
-function ListCard({ nameLabel, children }: { nameLabel: string; children: React.ReactNode }) {
+function ListCard({
+  nameLabel,
+  filter,
+  children,
+}: {
+  nameLabel: string;
+  filter: ListFilter;
+  children: React.ReactNode;
+}) {
   return (
     // Both views that render this one publish a filter to the bottom chrome
     // bar, so this card is what typing down there scrolls to.
     <AppearIn delay={0.08} id={CHROME_RESULTS_ID}>
       <div className="fn-list-card">
+        <div className="fx-records-tools">
+          <label className="fx-field">
+            <Search size={14} aria-hidden />
+            <span className="fx-sr">{filter.label}</span>
+            <input
+              type="text"
+              placeholder={filter.placeholder}
+              value={filter.value}
+              onChange={(e) => filter.onChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && filter.value) {
+                  e.preventDefault();
+                  filter.onChange('');
+                }
+              }}
+            />
+          </label>
+          {filter.meta && (
+            <span className="fx-records-tools-meta" aria-live="polite">
+              {filter.meta}
+            </span>
+          )}
+        </div>
         <div className="fn-col-head fn-browse-grid">
           <span>{nameLabel}</span>
           <span style={{ textAlign: 'right' }}>Creates</span>
@@ -166,17 +212,25 @@ function PrefixView({ prefix }: { prefix: string }) {
   }, [children, query]);
 
   useChromeBarField({
-    placeholder: 'Filter this namespace…',
+    placeholder: 'Filter…',
     label: `Filter entries under ${prefix}`,
     value: filter,
     onChange: setFilter,
     resultsId: CHROME_RESULTS_ID,
+    inPage: true,
     status: !children
       ? null
       : query
         ? `${visible?.length ?? 0}/${children.length}`
         : `${children.length}`,
   });
+  const listFilter: ListFilter = {
+    value: filter,
+    onChange: setFilter,
+    label: `Filter entries under ${prefix}`,
+    placeholder: 'Filter this namespace',
+    meta: !children ? null : query ? `${visible?.length ?? 0} of ${children.length}` : null,
+  };
 
   return (
     <Frame
@@ -194,7 +248,7 @@ function PrefixView({ prefix }: { prefix: string }) {
         </>
       }
     >
-      <ListCard nameLabel="Entry">
+      <ListCard nameLabel="Entry" filter={listFilter}>
         {children === null || visible === null ? (
           <ListSkeleton />
         ) : children.length === 0 ? (
@@ -308,21 +362,29 @@ function SearchView({ term }: { term: string }) {
   }, [results, query]);
 
   useChromeBarField({
-    placeholder: 'Filter these results…',
+    placeholder: 'Filter…',
     label: `Filter lexicons matching ${term}`,
     value: filter,
     onChange: setFilter,
     resultsId: CHROME_RESULTS_ID,
+    inPage: true,
     status: !results
       ? null
       : query
         ? `${visible?.length ?? 0}/${results.length}`
         : `${results.length}`,
   });
+  const listFilter: ListFilter = {
+    value: filter,
+    onChange: setFilter,
+    label: `Filter lexicons matching ${term}`,
+    placeholder: 'Filter these results',
+    meta: !results ? null : query ? `${visible?.length ?? 0} of ${results.length}` : null,
+  };
 
   return (
     <Frame prefix={term} eyebrow="Search results" icon={<Search size={13} aria-hidden />}>
-      <ListCard nameLabel="Lexicon">
+      <ListCard nameLabel="Lexicon" filter={listFilter}>
         {results === null || visible === null ? (
           <ListSkeleton />
         ) : results.length === 0 ? (

@@ -1,17 +1,18 @@
 'use client';
 
-import { useMemo, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import Link from 'next/link';
+import { ChevronRight, Server } from 'lucide-react';
 import type { IdentityBundle } from '@/utils/atproto/identity';
+import { pdsHostname } from '@/utils/atproto/pdsServer';
 import {
   COLLECTIONS_DISPLAYS,
   setCollectionsDisplay,
   type CollectionsDisplay,
 } from '@/lib/explorerView';
 import { Nsid, Segmented } from '../lexicons/primitives';
-import { FolderGlyph, fileKindOf } from '../workbench/FileIcons';
-import { PathBar, namespaceOf } from '../workbench/FilesBrowser';
-import { useCollectionsDisplay } from '../workbench/useExplorerView';
+import { FolderGlyph, fileKindOf } from '../FileIcons';
+import { useCollectionsDisplay } from '../useCollectionsDisplay';
 
 const DISPLAY_LABELS: Record<CollectionsDisplay, string> = { list: 'List', files: 'Files' };
 const DISPLAY_OPTIONS = COLLECTIONS_DISPLAYS.map((value) => ({ value, label: DISPLAY_LABELS[value] }));
@@ -58,6 +59,56 @@ function openFolderInPlace(event: MouseEvent<HTMLElement>) {
   }
 }
 
+/** `app.bsky.feed.post` -> `app.bsky`. A one-segment name is its own namespace. */
+function namespaceOf(nsid: string): string {
+  const segs = nsid.split('.');
+  return segs.length >= 2 ? `${segs[0]}.${segs[1]}` : nsid;
+}
+
+/**
+ * Where you are inside a namespace folder, as a file browser's path bar:
+ * the PDS, the account and the folder, each one a way back to it. The
+ * breadcrumb above names the account; this adds the folder, which the
+ * address itself doesn't have.
+ */
+function PathBar({ identity, base, ns }: { identity: IdentityBundle; base: string; ns: string }) {
+  const pdsHost = pdsHostname(identity.pds);
+  const sep = <ChevronRight size={12} aria-hidden className="fx-fd-path-sep" />;
+
+  // The bar is one line and scrolls sideways when the path outgrows it;
+  // where you are is its last item, so keep that end in view.
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (bar) bar.scrollLeft = bar.scrollWidth;
+  }, [ns]);
+
+  return (
+    <nav ref={barRef} aria-label="Path" className="fx-fd-path">
+      <Link href={`/explore/pds/${encodeURIComponent(pdsHost)}`} prefetch={false} className="fx-fd-crumb">
+        <Server size={12} aria-hidden />
+        {pdsHost}
+      </Link>
+      {sep}
+      <Link href={base} prefetch={false} className="fx-fd-crumb">
+        <FolderGlyph />
+        {identity.handle ? `@${identity.handle}` : identity.did}
+      </Link>
+      {sep}
+      <Link
+        href={`${base}?ns=${encodeURIComponent(ns)}`}
+        prefetch={false}
+        rel="nofollow"
+        className="fx-fd-crumb"
+        aria-current="page"
+      >
+        <FolderGlyph prefix={ns} />
+        {ns}
+      </Link>
+    </nav>
+  );
+}
+
 type Folder = {
   key: string;
   name: string;
@@ -69,11 +120,12 @@ type Folder = {
 };
 
 /**
- * The Collections tab as a file browser, the Files view's folders on the
- * classic page: the repository's namespaces (`app.bsky`) as folders, a
- * namespace's collections as folders inside it, and a collection opening on
- * its own page with its records as files. A repository has no folders of
- * its own; these read the collections' names as paths (FilesBrowser.tsx).
+ * The Collections tab as a file browser: the repository's namespaces
+ * (`app.bsky`) as folders, a namespace's collections as folders inside it,
+ * and a collection opening on its own page with its records as files. A
+ * repository has no folders of its own; these read the collections' names
+ * as paths, the first two segments (the namespace) one folder and each
+ * collection under it another.
  *
  * The tab's filter narrows what's shown. At the top, a filter looks through
  * every collection rather than the namespace names, so typing `post` finds
@@ -135,7 +187,7 @@ export default function CollectionFolders({
 
   return (
     <div className="fx-folders" onClickCapture={openFolderInPlace}>
-      {ns && <PathBar identity={identity} base={base} ns={ns} collection={null} rkey={null} />}
+      {ns && <PathBar identity={identity} base={base} ns={ns} />}
       {ns && !open ? (
         <p className="fx-empty">
           This repo has nothing under <code>{ns}</code>.

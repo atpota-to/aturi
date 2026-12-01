@@ -723,11 +723,6 @@ g[data-moving] .fx-graph-mark,
     top: 88px;
   }
 
-  /* The workbench scrolls its own pane, which starts below the site header,
-     where the classic page scrolls the window under it. */
-  .fx-wb-page .fx-graph-split > .fx-graph-detail {
-    top: 12px;
-  }
 }
 
 @keyframes fx-graph-pane-in {

@@ -26,7 +26,7 @@ import GroupHeader from './GroupHeader';
 import { animate, MOTION, unfoldIn } from '@/lib/motion';
 import LeafRow from './LeafRow';
 import CollectionFolders, { CollectionsDisplaySwitch } from './CollectionFolders';
-import { useCollectionsDisplay } from '../workbench/useExplorerView';
+import { useCollectionsDisplay } from '../useCollectionsDisplay';
 
 export default function CollectionsTab({
   identity,
@@ -44,8 +44,8 @@ export default function CollectionsTab({
   /** The collection being viewed, highlighted in the tree. */
   current?: string;
   /**
-   * Keep the pin buttons in the sidebar tree. For the workbench, whose rail
-   * is the only collections tree there is, so pinning has to live in it.
+   * Keep the pin buttons in the sidebar tree, for the account's sidebar
+   * (AccountFrame), which is the only collections tree beside a collection.
    */
   pinnable?: boolean;
 }) {
@@ -244,17 +244,10 @@ export default function CollectionsTab({
     setOpenOverrides((prev) => ({ ...prev, [key]: !isOpen(key, prefix) }));
   }
 
-  // The sidebar's tree is its own scroller on wide screens; bring the row
-  // for the current collection into it. The scroller alone moves, never the
-  // window (scrollIntoView would also scroll the page on a phone).
+  // The sidebar's tree runs on inside the sidebar's one scroll
+  // (explorer.css, .fx-rail), so it doesn't scroll itself to the current
+  // collection: that cut the collection's group off above it.
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    const row = scroller?.querySelector<HTMLElement>('.fx-row[data-current]');
-    if (!sidebar || !scroller || !row || scroller.scrollHeight <= scroller.clientHeight) return;
-    scroller.scrollTop =
-      row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
-  }, [sidebar, current, collections]);
 
   // Row by row: when the collections first replace the skeleton, the tree's
   // first rows land top to bottom, 70ms apart, each rising 4px.
@@ -328,7 +321,7 @@ export default function CollectionsTab({
     pinnedCount + groups.reduce((acc, g) => acc + g.totalCount, 0);
   const narrowed = filter.trim() !== '' || commonFilter !== 'all';
   const chromeField: ChromeBarField = {
-    placeholder: 'Filter collections…',
+    placeholder: 'Filter…',
     label: 'Filter lexicons on this repo',
     value: filter,
     onChange: setFilter,

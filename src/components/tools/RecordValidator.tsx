@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { Nsid } from '@/components/explore/lexicons/primitives';
-import { useDidLabel } from '@/components/explore/lexicons/workbench/useDidLabel';
+import { useDidLabel } from '@/components/explore/lexicons/useDidLabel';
 import { toolHref } from '@/lib/tools/catalog';
 import { parseValidatorInput, type ValidatorInput } from '@/lib/tools/validateInput';
 import { checkRecord, recordVerdict, type RecordCheck } from '@/lib/tools/validateRun';

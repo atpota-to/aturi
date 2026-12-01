@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -32,8 +31,6 @@ import { explorePathFromAtUri, shortDid } from '@/utils/atproto/urls';
 import { peekValue } from '@/lib/explorerView';
 import { WAYPOINT_ICONS } from '@/utils/waypointIcons';
 import { BacklinkRowsSkeleton } from '../skeletons/pages';
-import { FileGlyph, fileKindOf } from '../workbench/FileIcons';
-import { RecordFileSkeleton } from '../workbench/RecordFile';
 
 type Merge = ReturnType<typeof createBacklinkMerge>;
 
@@ -163,10 +160,10 @@ function LinkerAvatar({ profile }: { profile: LinkerProfile | null | undefined }
 
 /**
  * Set by a host that opens a linking record beside the list rather than
- * leaving for it (the workbench and the Files view). A row then carries the
- * record as `data-peek`, which the host's click handler reads, and the one
- * that is open is marked. The link itself still goes to the record's own
- * page, so it opens in a new tab as any other.
+ * leaving for it (the repo page's Backlinks tab, PeekableBacklinks). A row
+ * then carries the record as `data-peek`, which the host's click handler
+ * reads, and the one that is open is marked. The link itself still goes to
+ * the record's own page, so it opens in a new tab as any other.
  */
 export type BacklinkPeek = {
   /** The AT URI of the linking record that is open, if one is. */
@@ -187,24 +184,6 @@ function useRowLink(item: MergedBacklink) {
     'data-current': current || undefined,
     'aria-current': current ? ('true' as const) : undefined,
   };
-}
-
-/**
- * A handle that wraps after its dots rather than mid-label: a tile is a few
- * characters narrower than most handles are long.
- */
-function dotBreaks(text: string) {
-  const parts = text.split('.');
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {part}
-      {i < parts.length - 1 && (
-        <>
-          .<wbr />
-        </>
-      )}
-    </Fragment>
-  ));
 }
 
 /**
@@ -298,67 +277,9 @@ export function BacklinkRow({
 }
 
 /**
- * The same linking record as a file, for the Files view's icon layout: its
- * kind on the icon with its author's face on the corner, the author as the
- * name, then what it says and when. The icon-layout twin of <BacklinkRow>,
- * on <RecordFile>'s tile.
- */
-export function BacklinkFile({
-  item,
-  target,
-  selfDid,
-  selfLabel,
-}: {
-  item: MergedBacklink;
-  target: string;
-  selfDid: string;
-  selfLabel: string;
-}) {
-  const context = cachedContext(item.uri);
-  const member = memberOf(context, target);
-  const profile = cachedProfile(member ?? item.did);
-  const date = tidToDate(item.rkey);
-  const link = useRowLink(item);
-  const name = profile?.handle
-    ? `@${profile.handle}`
-    : profile?.displayName?.trim() || shortDid(member ?? item.did);
-  const caption = member ? '' : context?.text;
-  const own = !member && item.did === selfDid;
-  return (
-    <li className="fx-fd-item">
-      <Link
-        {...link}
-        className="fx-fd-tile"
-        prefetch={false}
-        rel="nofollow"
-        title={`${item.collection} by ${name}`}
-      >
-        <span className="fx-bl-file">
-          <FileGlyph kind={fileKindOf(item.collection)} />
-          <LinkerAvatar profile={profile} />
-        </span>
-        <span className="fx-fd-name" data-pending={profile === undefined || undefined}>
-          {dotBreaks(name)}
-        </span>
-        <span className="fx-fd-cap">
-          {own ? `${selfLabel}${caption ? ' · ' : ''}` : ''}
-          {caption}
-        </span>
-        {date && (
-          <time className="fx-fd-meta" dateTime={date.toISOString()} title={date.toISOString()}>
-            {formatTidRelative(date)}
-          </time>
-        )}
-      </Link>
-    </li>
-  );
-}
-
-/**
  * A merged list's rows plus its foot: Show more while sources have more,
  * how many of the total are showing, and what failed. The relationships
- * view and the record page's open sources both use it. `display` draws the
- * records as file tiles instead of rows.
+ * view and the record page's open sources both use it.
  */
 export function BacklinkRowList({
   merged,
@@ -367,7 +288,6 @@ export function BacklinkRowList({
   selfDid,
   selfLabel,
   showApp,
-  display = 'rows',
 }: {
   merged: MergedBacklinks;
   /** What the records link to: a DID or an AT URI. */
@@ -377,7 +297,6 @@ export function BacklinkRowList({
   selfDid: string;
   selfLabel: string;
   showApp?: boolean;
-  display?: 'rows' | 'icons';
 }) {
   useBacklinkDetails(merged.items);
   const { items, loading, done, failed, loadMore } = merged;
@@ -386,9 +305,7 @@ export function BacklinkRowList({
     onItems?.(items);
   }, [onItems, items]);
 
-  if (!items.length && loading) {
-    return display === 'icons' ? <RecordFileSkeleton tiles={12} /> : <BacklinkRowsSkeleton />;
-  }
+  if (!items.length && loading) return <BacklinkRowsSkeleton />;
   if (!items.length) {
     return (
       <p className="fx-empty">
@@ -398,26 +315,18 @@ export function BacklinkRowList({
   }
   return (
     <>
-      {display === 'icons' ? (
-        <ul className="fx-fd-grid fx-bl-files">
-          {items.map((item) => (
-            <BacklinkFile key={item.uri} item={item} target={target} selfDid={selfDid} selfLabel={selfLabel} />
-          ))}
-        </ul>
-      ) : (
-        <ul className="fx-bl-list">
-          {items.map((item) => (
-            <BacklinkRow
-              key={item.uri}
-              item={item}
-              target={target}
-              selfDid={selfDid}
-              selfLabel={selfLabel}
-              showApp={showApp}
-            />
-          ))}
-        </ul>
-      )}
+      <ul className="fx-bl-list">
+        {items.map((item) => (
+          <BacklinkRow
+            key={item.uri}
+            item={item}
+            target={target}
+            selfDid={selfDid}
+            selfLabel={selfLabel}
+            showApp={showApp}
+          />
+        ))}
+      </ul>
       <div className="fx-bl-more">
         {!done && (
           <button type="button" className="fx-btn fx-btn-sm" onClick={loadMore} disabled={loading} data-wait={loading || undefined}>

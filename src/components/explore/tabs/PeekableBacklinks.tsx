@@ -15,7 +15,7 @@ import type { MergedBacklink } from '@/utils/atproto/backlinkMerge';
 import { parsePeek, peekValue } from '@/lib/explorerView';
 import type { RecordPaneTab } from '../RecordExplorer';
 import { INSPECT_QUERY, useMediaQuery } from '../useIsNarrow';
-import { PeekPane } from '../workbench/LinksView';
+import { PeekPane } from './PeekPane';
 import BacklinksTab from './BacklinksTab';
 import { BacklinkPeekContext, type BacklinkPeek } from './BacklinkRows';
 
@@ -34,9 +34,9 @@ function goPeek(peekTo: string | null, replace: boolean) {
 
 /**
  * The repo page's Backlinks tab, where a linking record opens beside the
- * list rather than on its own page: the workbench's peek, in Classic. The
- * linking record usually lives in someone else's repository, and leaving
- * for it would lose the list and its place in it.
+ * list rather than on its own page. The linking record usually lives in
+ * someone else's repository, and leaving for it would lose the list and its
+ * place in it.
  *
  * The open record is `?peek={did}/{collection}/{rkey}` on the address,
  * written with the History API like the collection page's open record

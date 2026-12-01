@@ -2,67 +2,44 @@
 
 import { useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Clock, LayoutDashboard, RadioTower, Server, Users, type LucideIcon } from 'lucide-react';
+import { Clock, Server, Users } from 'lucide-react';
 import {
   COMMIT_WINDOW_LABELS,
   COMMIT_WINDOWS,
   compareStatus,
   countFacets,
-  PDS_TAB_LABELS,
-  PDS_TABS,
   statusLabel,
   statusMeaning,
   statusTone,
   type CommitWindow,
   type PdsLocation,
-  type PdsTab,
 } from '@/lib/pdsExplorer';
 import CopyButton from '../CopyButton';
 import { SkeletonBar } from '../skeletons/primitives';
-import { FolderGlyph } from '../workbench/FileIcons';
-import type { AddressPatch } from './AccountsPane';
 import { useAccountRows, usePdsRepos, usePdsServer } from './usePdsData';
 
-const TAB_ICONS: Record<PdsTab, LucideIcon> = {
-  overview: LayoutDashboard,
-  accounts: Users,
-  relays: RadioTower,
-};
+/** A change to the PDS page's address: what the sidebar's links write. */
+export type AddressPatch = Partial<PdsLocation>;
 
 /**
- * The PDS explorer's rail, as an account's is (ExplorerShell): the host and
- * its address to copy, its three views, then the way around its accounts.
- * Where an account's rail has its collections, a host's has its accounts by
- * how they stand and by when they last committed, each with how many the
- * listing holds. The counts are faceted (pdsExplorer.ts, countFacets): with
- * "Active" picked, the commit windows count active accounts.
- *
- * In the Files view each group is a folder; in the workbench a status wears
- * its mark.
+ * The PDS page's sidebar, as an account's is (AccountFrame): the host and
+ * its address to copy, then the way around its accounts. Where an account's
+ * sidebar has its collections, a host's has its accounts by how they stand
+ * and by when they last committed, each with how many the listing holds and
+ * a status wearing its mark. The counts are faceted (pdsExplorer.ts,
+ * countFacets): with "Active" picked, the commit windows count active
+ * accounts.
  */
 export default function PdsRail({
   base,
   host,
   loc,
-  tab,
   addressFor,
-  files,
-  onDone,
-  views = true,
 }: {
   base: string;
   host: string;
   loc: PdsLocation;
-  /** The view showing, the layout's default filled in. */
-  tab: PdsTab;
   addressFor: (patch: AddressPatch) => string;
-  files: boolean;
-  onDone: () => void;
-  /**
-   * Overview, Accounts and Relays. Classic's sidebar leaves them out: its
-   * page shows all three, one under another (PdsRoute).
-   */
-  views?: boolean;
 }) {
   const server = usePdsServer(base);
   const listing = usePdsRepos(base);
@@ -77,7 +54,6 @@ export default function PdsRail({
   );
   const active = facets.byStatus.get('active') ?? 0;
   const inactiveTotal = facets.statusAll - active;
-  const onAccounts = tab === 'accounts';
   const failed = Boolean(listing.error) && rows.length === 0;
   const waiting = rows.length === 0 && !listing.done && !listing.error;
   // Bluesky's own PDSs report a commit hash as their version: its first
@@ -101,38 +77,7 @@ export default function PdsRail({
           <span className="fx-lx-railsub">{version ? `PDS · ${version}` : 'Personal Data Server'}</span>
         </div>
         <CopyButton value={base} label="Copy the PDS’s URL" compact variant="subtle" iconOnly />
-        <button type="button" className="fx-btn fx-btn-sm fx-wb-done" onClick={onDone}>
-          Done
-        </button>
       </div>
-
-      {views && (
-        <nav aria-label="PDS" className="fx-wb-views">
-          {PDS_TABS.map((t) => {
-            const Icon = TAB_ICONS[t];
-            return (
-              <Link
-                key={t}
-                // A view's own address carries no filters; picking Accounts
-                // here shows them all.
-                href={addressFor({ tab: t, status: 'all', commit: null, account: null })}
-                prefetch={false}
-                className="fx-wb-view"
-                aria-current={tab === t ? 'page' : undefined}
-              >
-                <Icon size={14} aria-hidden />
-                {PDS_TAB_LABELS[t]}
-                {t === 'accounts' && rows.length > 0 && (
-                  <span className="fx-pd-view-count">
-                    {rows.length.toLocaleString()}
-                    {listing.done ? '' : '+'}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
 
       <div className="fx-pd-groups">
         {failed ? (
@@ -150,25 +95,25 @@ export default function PdsRail({
                   href={status('all')}
                   label="All accounts"
                   count={facets.statusAll}
-                  current={onAccounts && loc.status === 'all'}
-                  glyph={files ? <FolderGlyph /> : <Users size={13} aria-hidden className="fx-pd-group-icon" />}
+                  current={loc.status === 'all'}
+                  glyph={<Users size={13} aria-hidden className="fx-pd-group-icon" />}
                 />
                 <Group
                   href={status('active')}
                   label="Active"
                   count={active}
-                  current={onAccounts && loc.status === 'active'}
+                  current={loc.status === 'active'}
                   title={statusMeaning('active')}
-                  glyph={files ? <FolderGlyph /> : <Dot tone="good" />}
+                  glyph={<Dot tone="good" />}
                 />
                 {inactive.length > 0 && (
                   <Group
                     href={status('inactive')}
                     label="Inactive"
                     count={inactiveTotal}
-                    current={onAccounts && loc.status === 'inactive'}
+                    current={loc.status === 'inactive'}
                     title="Listed, but not served"
-                    glyph={files ? <FolderGlyph /> : <Dot tone="quiet" />}
+                    glyph={<Dot tone="quiet" />}
                   />
                 )}
                 {inactive.map(([s, n]) => (
@@ -177,10 +122,10 @@ export default function PdsRail({
                     href={status(s)}
                     label={statusLabel(s)}
                     count={n}
-                    current={onAccounts && loc.status === s}
+                    current={loc.status === s}
                     title={statusMeaning(s)}
                     depth={1}
-                    glyph={files ? <FolderGlyph /> : <Dot tone={statusTone(s)} />}
+                    glyph={<Dot tone={statusTone(s)} />}
                   />
                 ))}
               </ul>
@@ -193,8 +138,8 @@ export default function PdsRail({
                   href={commit(null)}
                   label="Any time"
                   count={facets.commitAll}
-                  current={onAccounts && loc.commit === null}
-                  glyph={files ? <FolderGlyph /> : <Clock size={13} aria-hidden className="fx-pd-group-icon" />}
+                  current={loc.commit === null}
+                  glyph={<Clock size={13} aria-hidden className="fx-pd-group-icon" />}
                 />
                 {COMMIT_WINDOWS.map((w) => (
                   <Group
@@ -202,8 +147,8 @@ export default function PdsRail({
                     href={commit(w)}
                     label={COMMIT_WINDOW_LABELS[w]}
                     count={facets.byCommit[w]}
-                    current={onAccounts && loc.commit === w}
-                    glyph={files ? <FolderGlyph /> : <Clock size={13} aria-hidden className="fx-pd-group-icon" data-quiet />}
+                    current={loc.commit === w}
+                    glyph={<Clock size={13} aria-hidden className="fx-pd-group-icon" data-quiet />}
                   />
                 ))}
               </ul>

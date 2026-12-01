@@ -8,35 +8,28 @@ import { getProfile, type AppViewProfile } from '@/utils/atproto/appview';
 import { shortDid } from '@/utils/atproto/urls';
 import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
 import { usePreferences } from '@/components/PreferencesProvider';
-import CopyButton from '../CopyButton';
-import RelationshipStrip from '../RelationshipStrip';
-import { AccountCard } from '../RepoExplorer';
+import CopyButton from './CopyButton';
+import RelationshipStrip from './RelationshipStrip';
+import { AccountCard } from './RepoExplorer';
 
 /**
- * The account, at the head of the rail. Where the rail is a column on screen
- * (`card`), this is the account card itself, the one the classic page keeps
- * in its sidebar: the profile, the identity rows, where to open the profile,
+ * The account, at the head of the sidebar (AccountFrame): the account card
+ * itself, with the profile, the identity rows, where to open the profile,
  * and how the visitor relates to the account. It folds to one line while a
- * collection or a folder is open (`browsing`), so the tree under it has the
- * room, and the visitor can fold or unfold it either way, a choice that
- * holds until they change it. As a drawer the rail keeps the line, and the
- * overview shows the card instead (AccountView).
+ * collection is open (`browsing`), so the tree under it has the room, and
+ * the visitor can fold or unfold it either way, a choice that holds until
+ * they change it.
  */
 export default function RailAccount({
   identity,
   base,
-  card,
   browsing,
-  onDone,
   footer,
 }: {
   identity: IdentityBundle;
   base: string;
-  card: boolean;
   browsing: boolean;
-  /** Closes the rail when it is a drawer; the button is hidden when it isn't. */
-  onDone: () => void;
-  /** Drawn under the unfolded card: Classic's switch for the rich preview. */
+  /** Drawn under the unfolded card: the switch for the profile. */
   footer?: ReactNode;
 }) {
   const [profile, setProfile] = useState<AppViewProfile | null>(null);
@@ -61,7 +54,7 @@ export default function RailAccount({
   const hasProfile = Boolean(
     profile && (profile.displayName?.trim() || profile.description?.trim() || profile.avatar),
   );
-  const foldable = card && !(identityHidden && (profileHidden || !hasProfile));
+  const foldable = !(identityHidden && (profileHidden || !hasProfile));
   const [foldChoice, setFoldChoice] = useState<boolean | null>(null);
   const folded = !foldable || (foldChoice ?? browsing);
 
@@ -139,9 +132,6 @@ export default function RailAccount({
           <ChevronDown size={16} aria-hidden />
         </button>
       )}
-      <button type="button" className="fx-btn fx-btn-sm fx-wb-done" onClick={onDone}>
-        Done
-      </button>
     </div>
   );
 }

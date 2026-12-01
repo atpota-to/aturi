@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { ArrowUpRight, Boxes, Users } from 'lucide-react';
 import { Sparkline } from './primitives';
 import { fetchCollectionStatsResult, fetchTimeseries } from '@/utils/ufos/client';
-import { isoAgo, type JustCount } from '@/utils/ufos/config';
+import type { JustCount } from '@/utils/ufos/config';
 import { formatCount } from '@/utils/ufos/format';
+import { countsEnd, windowRange } from '@/utils/ufos/horizon';
 import { lexiconPathFor } from '@/utils/ufos/nsid';
 
 const WINDOW_HOURS = 24 * 7;
@@ -30,14 +31,16 @@ export default function LexiconUsageCard({ collection }: { collection: string })
     setSeries([]);
     setFailed(false);
 
-    const sinceIso = isoAgo(WINDOW_HOURS);
     (async () => {
+      // The week ends where UFOs' counts do, not now, or the line drops to
+      // nothing over the hours it has yet to count (utils/ufos/horizon.ts).
+      const { since, until } = windowRange(WINDOW_HOURS, await countsEnd());
       const [statsRes, tsRes] = await Promise.allSettled([
         // The failure-aware call: the plain one answers an outage with an
         // empty map, which read here as "0 creates · 0 repos" for even the
         // busiest lexicon in the network.
-        fetchCollectionStatsResult({ collections: [collection], since: sinceIso }),
-        fetchTimeseries({ collection, since: sinceIso, step: SERIES_STEP }),
+        fetchCollectionStatsResult({ collections: [collection], since, until }),
+        fetchTimeseries({ collection, since, until, step: SERIES_STEP }),
       ]);
       if (cancelled) return;
       if (statsRes.status === 'rejected' || statsRes.value.failed) {

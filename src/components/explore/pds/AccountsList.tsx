@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 import {
   compareAccounts,
   matchesCommit,
@@ -12,13 +13,11 @@ import {
 } from '@/lib/pdsExplorer';
 import { shortDid } from '@/utils/atproto/urls';
 import { SkeletonBar } from '../skeletons/primitives';
-import { FolderGlyph } from '../workbench/FileIcons';
 import { AccountAvatar, CommitTime, SortHead, StatusMark } from './parts';
-import { nameOf, useHostHandle, useLoadProfiles, type AccountRow } from './usePdsData';
+import { nameOf, REPO_PAGE, useHostHandle, useLoadProfiles, type AccountRow } from './usePdsData';
 
 /**
- * The accounts a host lists, as rows or as folders, for the workbench's and
- * the Files view's main pane and the classic page alike.
+ * The accounts a host lists, as rows, on the PDS page (PdsExplorer).
  *
  * Rows are drawn a few hundred at a time and more as the list scrolls: a
  * host's first page is a thousand accounts, and a busy one lists far more.
@@ -85,26 +84,18 @@ export type AccountsListProps = {
   base: string;
   /** The accounts to draw, filtered and in order. */
   rows: readonly AccountRow[];
-  display: 'rows' | 'icons';
-  /** The Files view: each account a folder. */
-  files: boolean;
   hrefFor: (row: AccountRow) => string;
-  /** The DID of the account open beside the list. */
-  current: string | null;
   sort: AccountSort;
   desc: boolean;
   onSort: (by: AccountSort) => void;
 };
 
 export default function AccountsList(props: AccountsListProps) {
-  const { rows, display, current } = props;
+  const { rows } = props;
   const [limit, setLimit] = useState(FIRST_DRAW);
   const sentinel = useRef<HTMLLIElement>(null);
 
-  // The open account is always drawn, however far down J and K have taken it.
-  const at = current ? rows.findIndex((r) => r.did === current) : -1;
-  const drawn = Math.max(limit, at + 1 + 20);
-  const shown = rows.length > drawn ? rows.slice(0, drawn) : rows;
+  const shown = rows.length > limit ? rows.slice(0, limit) : rows;
   const more = rows.length > shown.length;
 
   useEffect(() => {
@@ -120,19 +111,8 @@ export default function AccountsList(props: AccountsListProps) {
     return () => observer.disconnect();
   }, [more, shown.length]);
 
-  if (display === 'icons') {
-    return (
-      <ul className="fx-fd-grid fx-pd-grid">
-        {shown.map((row) => (
-          <AccountTile key={row.did} row={row} {...props} isCurrent={row.did === current} />
-        ))}
-        {more && <li ref={sentinel} className="fx-pd-sentinel" aria-hidden />}
-      </ul>
-    );
-  }
-
   return (
-    <ul className="fx-lx-list fx-pd-list" data-cols="accounts" data-files={props.files || undefined}>
+    <ul className="fx-lx-list fx-pd-list" data-cols="accounts">
       <li className="fx-lx-head">
         <SortHead label="#" by="listed" {...sortProps(props)} />
         <SortHead label="Account" by="handle" {...sortProps(props)} />
@@ -141,7 +121,7 @@ export default function AccountsList(props: AccountsListProps) {
         <SortHead label="Last commit" by="commit" {...sortProps(props)} className="fx-pd-col-time" />
       </li>
       {shown.map((row) => (
-        <AccountRowItem key={row.did} row={row} {...props} isCurrent={row.did === current} />
+        <AccountRowItem key={row.did} row={row} {...props} />
       ))}
       {more && <li ref={sentinel} className="fx-pd-sentinel" aria-hidden />}
     </ul>
@@ -152,7 +132,7 @@ function sortProps({ sort, desc, onSort }: AccountsListProps) {
   return { sort, desc, onSort };
 }
 
-type ItemProps = AccountsListProps & { row: AccountRow; isCurrent: boolean };
+type ItemProps = AccountsListProps & { row: AccountRow };
 
 /** What a row says of its account, asking the host for a handle the AppView doesn't have. */
 function useRowName(base: string, did: string) {
@@ -167,7 +147,7 @@ function useRowName(base: string, did: string) {
   };
 }
 
-function AccountRowItem({ base, row, files, hrefFor, isCurrent }: ItemProps) {
+function AccountRowItem({ base, row, hrefFor }: ItemProps) {
   const name = useRowName(base, row.did);
   return (
     <li className="fx-lx-item">
@@ -178,15 +158,13 @@ function AccountRowItem({ base, row, files, hrefFor, isCurrent }: ItemProps) {
         prefetch={false}
         rel="nofollow"
         className="fx-lx-row fx-pd-row"
-        data-current={isCurrent || undefined}
-        aria-current={isCurrent ? 'true' : undefined}
         data-standing={row.standing}
       >
         <span className="fx-lx-rank fx-pd-rank" title={`#${row.index + 1} in the host’s listing`}>
           {row.index + 1}
         </span>
         <span className="fx-pd-who">
-          {files ? <FolderGlyph /> : <AccountAvatar avatar={name.avatar} label={name.label} />}
+          <AccountAvatar avatar={name.avatar} label={name.label} />
           <span className="fx-pd-names">
             <span className="fx-pd-handle" data-pending={!name.handle || undefined}>
               {name.label}
@@ -206,57 +184,9 @@ function AccountRowItem({ base, row, files, hrefFor, isCurrent }: ItemProps) {
   );
 }
 
-function AccountTile({ base, row, hrefFor, isCurrent }: ItemProps) {
-  const name = useRowName(base, row.did);
-  const inactive = row.standing !== 'active';
-  return (
-    <li className="fx-fd-item">
-      <Link
-        href={hrefFor(row)}
-        prefetch={false}
-        rel="nofollow"
-        className="fx-fd-tile fx-pd-tile"
-        data-current={isCurrent || undefined}
-        aria-current={isCurrent ? 'true' : undefined}
-        data-inactive={inactive || undefined}
-        title={row.did}
-      >
-        <span className="fx-pd-folder">
-          <FolderGlyph />
-          {name.avatar && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="fx-pd-folder-face" src={name.avatar} alt="" loading="lazy" />
-          )}
-        </span>
-        <code className="fx-fd-name" data-pending={!name.handle || undefined}>
-          {name.label}
-        </code>
-        <span className="fx-fd-cap">{name.displayName ?? ''}</span>
-        <span className="fx-fd-meta">
-          {inactive ? <StatusMark standing={row.standing} /> : <CommitTime date={row.date} rev={row.rev} />}
-        </span>
-      </Link>
-    </li>
-  );
-}
-
 /** The list's rows before the host has answered, in the rows' own shape. */
-export function AccountsSkeleton({ display, rows = 12 }: { display: 'rows' | 'icons'; rows?: number }) {
+export function AccountsSkeleton({ rows = 12 }: { rows?: number }) {
   const widths = ['62%', '48%', '74%', '56%', '42%', '68%', '52%', '60%', '46%', '70%', '58%', '50%'];
-  if (display === 'icons') {
-    return (
-      <ul className="fx-fd-grid fx-pd-grid" aria-hidden>
-        {Array.from({ length: 18 }, (_, i) => (
-          <li key={i} className="fx-fd-item">
-            <span className="fx-fd-tile" data-skeleton>
-              <SkeletonBar width="64px" height="52px" shape="block" />
-              <SkeletonBar width="5.5rem" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    );
-  }
   return (
     <ul className="fx-lx-list fx-pd-list" data-cols="accounts" aria-hidden>
       {Array.from({ length: rows }, (_, i) => (
@@ -282,5 +212,22 @@ export function AccountsSkeleton({ display, rows = 12 }: { display: 'rows' | 'ic
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The next page of the host's listing, under the list. */
+export function LoadMore({ onClick, loading }: { onClick: () => void; loading: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading}
+      data-wait={loading || undefined}
+      className="fx-btn fx-btn-sm"
+      style={{ fontWeight: 600 }}
+    >
+      {loading && <Loader2 size={13} className="explore-spin" aria-hidden />}
+      Load {REPO_PAGE.toLocaleString()} more
+    </button>
   );
 }
