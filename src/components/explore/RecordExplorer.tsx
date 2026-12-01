@@ -605,6 +605,7 @@ function RecordView({
       skeleton={
         <RecordBodySkeleton
           shape={recordSkeletonShape(collection, decodedRkey, cardHidden)}
+          author={!pane}
         />
       }
     >

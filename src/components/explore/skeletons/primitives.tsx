@@ -76,11 +76,16 @@ export function SkeletonBreadcrumb({
 }: {
   widths: string[];
   share?: boolean;
-  /** Mirrors <Breadcrumb titled>: no bottom margin, trailing separator. */
+  /**
+   * Mirrors <Breadcrumb titled>: no bottom margin, trailing separator, and
+   * no more height than its one line of text, as the real one has. Held to
+   * 1.5rem it stood 5px taller, so the page under it, swapped in for this
+   * skeleton, drew its own placeholders 5px off this one's mid-fade.
+   */
   titled?: boolean;
 }) {
   return (
-    <div className="fx-crumbs" style={{ marginBottom: titled ? 0 : '1.5rem', minHeight: '1.5rem' }}>
+    <div className="fx-crumbs" style={{ marginBottom: titled ? 0 : '1.5rem', minHeight: titled ? undefined : '1.5rem' }}>
       {widths.map((width, i) => (
         <span key={i} className="fx-crumb">
           {i > 0 && (
