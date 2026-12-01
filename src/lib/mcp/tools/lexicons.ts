@@ -33,7 +33,8 @@ import {
 import { collectJetstream } from '@/lib/mcp/tools/jetstream';
 import { summarizeLexicon } from '@/lib/lexiconSchema';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
-import { isoAgo, type CollectionOrder, type JustCount } from '@/utils/ufos/config';
+import { countsEnd, windowRange } from '@/utils/ufos/horizon';
+import type { CollectionOrder, JustCount } from '@/utils/ufos/config';
 import { lexiconPathFor, publisherForNsid, schemaPathFor } from '@/utils/ufos/nsid';
 import { lexiconAuthorityDomain, resolveLexiconDid } from '@/utils/atproto/spaceLexicon';
 import { resolveHandle } from '@/utils/atproto/identity';
@@ -168,10 +169,15 @@ export function registerLexiconTools(server: McpServer): void {
     },
     toolHandler(async ({ window, sort, limit, compare }) => {
       const win: Window = window ?? '1d';
-      const since = isoAgo(WINDOWS[win].hours);
+      // Windows end where UFOs' counts do (src/utils/ufos/horizon.ts): the
+      // hours after that read as zero until it rolls them up, which made a
+      // window ending now look like a fall against the one before it.
+      const range = windowRange(WINDOWS[win].hours, await countsEnd());
+      const { since, until } = range;
       const { collections, failed } = await fetchCollections({
         order: (sort ?? 'records-created') as CollectionOrder,
         since,
+        until,
         limit: limit ?? 20,
       });
       if (failed) {
@@ -190,11 +196,10 @@ export function registerLexiconTools(server: McpServer): void {
       // and the ranked listing only chooses which lexicons appear. Comparing
       // its numbers with stats for the window before would also have
       // invented changes.
-      const previousSince = isoAgo(WINDOWS[win].hours * 2);
       const nsids = collections.map((c) => c.nsid);
       const [current, previous] = await Promise.all([
-        statsInBatches(nsids, since),
-        compare ? statsInBatches(nsids, previousSince, since) : null,
+        statsInBatches(nsids, since, until),
+        compare ? statsInBatches(nsids, range.priorSince, range.priorUntil) : null,
       ]);
       if (compare && (!current || !previous)) {
         throw new McpToolError(
@@ -212,6 +217,7 @@ export function registerLexiconTools(server: McpServer): void {
       if (!compare) {
         return {
           window: win,
+          countsUntil: until,
           sort: sort ?? 'records-created',
           // Without stats the ranked listing is still a ranking, so this
           // answers with its numbers rather than failing a call that worked
@@ -225,8 +231,9 @@ export function registerLexiconTools(server: McpServer): void {
       }
       return {
         window: win,
+        countsUntil: until,
         sort: sort ?? 'records-created',
-        comparedWith: { since: previousSince, until: since },
+        comparedWith: { since: range.priorSince, until: range.priorUntil },
         lexicons: rows.map(({ nsid, now, before }) => ({
           nsid,
           ...counts(now),
@@ -338,6 +345,7 @@ export function registerLexiconTools(server: McpServer): void {
         direction: dir,
         minAccounts: threshold,
         since: found.since,
+        countsUntil: found.until,
         comparedWith: { since: found.previousSince, until: found.since },
         activeInWindow: found.activeInWindow,
         activeInPreviousWindow: found.activeInPreviousWindow,
@@ -377,11 +385,13 @@ export function registerLexiconTools(server: McpServer): void {
     toolHandler(async ({ nsid, window }) => {
       assertNsid(nsid);
       const win: Window = window ?? '7d';
-      const since = isoAgo(WINDOWS[win].hours);
+      // Ends where UFOs' counts do, as the trending tools do, so the series
+      // doesn't fall to zero over the hours not yet rolled up.
+      const { since, until } = windowRange(WINDOWS[win].hours, await countsEnd());
 
       const [statsResult, timeseries] = await Promise.all([
-        fetchCollectionStatsResult({ collections: [nsid], since }),
-        fetchTimeseries({ collection: nsid, since, step: WINDOWS[win].step }),
+        fetchCollectionStatsResult({ collections: [nsid], since, until }),
+        fetchTimeseries({ collection: nsid, since, until, step: WINDOWS[win].step }),
       ]);
       if (statsResult.failed) {
         throw new McpToolError(
@@ -400,6 +410,7 @@ export function registerLexiconTools(server: McpServer): void {
       return {
         nsid,
         window: win,
+        countsUntil: until,
         stats: entry ? counts(entry) : null,
         series,
         links: {
