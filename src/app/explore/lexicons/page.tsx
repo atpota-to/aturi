@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import LexiconRoute, { LexiconRouteSkeleton } from '@/components/explore/lexicons/workbench/LexiconRoute';
+import LexiconRoute from '@/components/explore/lexicons/LexiconRoute';
 
 export const metadata: Metadata = {
   title: 'Lexicons · Atmosphere Explorer · aturi.to',
@@ -29,12 +29,12 @@ export const metadata: Metadata = {
 };
 
 /**
- * The workbench reads its list from the query string, so it renders in the
+ * The page reads a search from the query string, so it renders in the
  * browser under a Suspense boundary; the static HTML carries its frame.
  */
 export default function LexiconsPage() {
   return (
-    <Suspense fallback={<LexiconRouteSkeleton />}>
+    <Suspense>
       <LexiconRoute />
     </Suspense>
   );

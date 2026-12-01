@@ -362,9 +362,12 @@
   outline-offset: 2px;
 }
 
+/* --fx-graph-scroll-h is also what a ZoomBox's sheet fits at 1× (shared.tsx),
+   so a drawing fitted to the box is never taller than the box. */
 .fx-graph-scroll {
+  --fx-graph-scroll-h: min(72vh, 680px);
   overflow: auto;
-  max-height: min(72vh, 680px);
+  max-height: var(--fx-graph-scroll-h);
   overscroll-behavior: contain;
 }
 
@@ -720,11 +723,6 @@ g[data-moving] .fx-graph-mark,
     top: 88px;
   }
 
-  /* The workbench scrolls its own pane, which starts below the site header,
-     where the classic page scrolls the window under it. */
-  .fx-wb-page .fx-graph-split > .fx-graph-detail {
-    top: 12px;
-  }
 }
 
 @keyframes fx-graph-pane-in {
@@ -1228,6 +1226,13 @@ g[data-moving] .fx-graph-mark,
   font-weight: 500;
 }
 
+/* Which half is which, beside the line: inbound above, outbound below. */
+.fx-graph-days-side {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .fx-graph-day rect {
   transition: opacity var(--motion-press) ease;
 }
@@ -1621,6 +1626,11 @@ g[data-moving] .fx-graph-mark,
   cursor: grab;
 }
 
+/* Nothing to pan while it says it's reading, or that it couldn't. */
+.fx-tx-canvas:has(> .fx-tx-msg) {
+  cursor: auto;
+}
+
 .fx-tx-canvas[data-dragging] {
   cursor: grabbing;
   user-select: none;
@@ -1632,6 +1642,56 @@ g[data-moving] .fx-graph-mark,
 
 .fx-tx-msg {
   margin: 48px;
+}
+
+/* A thread that couldn't be read: the record page's error card (record.css,
+   .fn-rec-error), in the middle of the empty canvas. */
+.fx-tx-error {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 48px auto;
+  padding: 20px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+}
+
+.fx-tx-error-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.fx-tx-error-kicker svg {
+  color: var(--text-accent);
+}
+
+.fx-tx-error h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.fx-tx-error p:not(.fx-tx-error-kicker) {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .fx-tx-error {
+    margin: 24px 16px;
+  }
 }
 
 .fx-tx-side {
@@ -1868,12 +1928,37 @@ g[data-moving] .fx-graph-mark,
   border-color: var(--accent-soft-border);
 }
 
+/* The figures keep a fixed room at the row's end, wide enough for a big
+   thread's counts, so neither they nor the controls before them move while
+   the thread is read and the counts fill in. */
 .fx-tx-summary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px 12px;
+  min-width: 18rem;
   margin-left: auto;
+}
+
+/* What's still being read hangs under the toolbar at its right end, over
+   the corner of the canvas the tree leaves empty (it grows from the top
+   left), so its changing words take no room from the controls. */
+.fx-tx-progress {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: max(16px, env(safe-area-inset-right, 0px));
+  padding: 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Clear of the details column, and its close button, when it's open. */
+.fx-tx:has(.fx-tx-body[data-open]) .fx-tx-progress {
+  right: calc(300px + 16px);
 }
 
 .fx-tx-stat {
@@ -2470,7 +2555,23 @@ button.fx-tx-stat:disabled {
 
   .fx-tx-summary {
     width: 100%;
+    min-width: 0;
     margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  /* Its own row now, so the progress goes back in line, after the figures,
+     cut short rather than wrapping: a second line that came and went
+     would move the sheet's controls up and down. */
+  .fx-tx-progress {
+    position: static;
+    min-width: 0;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

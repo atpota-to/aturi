@@ -257,9 +257,20 @@ test('list_new_lexicons splits the history check into bounded requests', async (
 });
 
 /**
+ * Whether a UFOs request is for the window before. Both windows carry an
+ * `until`, since they end where UFOs' counts do (src/utils/ufos/horizon.ts);
+ * these fakes don't answer /meta, so that is the current hour, and the
+ * window before ends a whole window (a day at least) earlier.
+ */
+function isPreviousWindow(url: URL): boolean {
+  const until = url.searchParams.get('until');
+  return until !== null && Date.now() - Date.parse(until) > 2 * 3600 * 1000;
+}
+
+/**
  * Run list_trending_lexicons against a fake UFOs: `ranked` is the ordered
  * /collections answer, `current` and `previous` what /collections/stats
- * reports for the window and the one before it (told apart by `until`).
+ * reports for the window and the one before it (see isPreviousWindow).
  */
 async function runTrending(
   args: Record<string, unknown>,
@@ -282,7 +293,7 @@ async function runTrending(
     }
     if (url.pathname === '/collections/stats') {
       if (ufos.statsStatus) return json({}, ufos.statsStatus);
-      const source = url.searchParams.has('until') ? ufos.previous : ufos.current;
+      const source = isPreviousWindow(url) ? ufos.previous : ufos.current;
       const answer: Record<string, typeof ZERO> = {};
       for (const nsid of url.searchParams.getAll('collection')) {
         if (nsid in source) answer[nsid] = source[nsid];
@@ -346,7 +357,7 @@ test('list_trending_lexicons compares each lexicon with the window before', asyn
 
   const window = body.comparedWith as { since: string; until: string };
   const stats = calls.filter((u) => u.pathname === '/collections/stats');
-  const before = stats.filter((u) => u.searchParams.has('until'));
+  const before = stats.filter(isPreviousWindow);
   assert.ok(before.length > 0 && before.length < stats.length, 'expected requests for both windows');
   for (const u of before) {
     assert.equal(u.searchParams.get('since'), window.since);
@@ -370,7 +381,7 @@ test('list_trending_lexicons without compare still shows stats counts, not the r
   );
   const stats = calls.filter((u) => u.pathname === '/collections/stats');
   assert.ok(stats.length > 0);
-  assert.ok(stats.every((u) => !u.searchParams.has('until')), 'no previous-window request without compare');
+  assert.ok(stats.every((u) => !isPreviousWindow(u)), 'no previous-window request without compare');
   assert.equal(body.comparedWith, undefined);
   assert.equal(body.note, undefined);
   const rows = body.lexicons as Array<Record<string, unknown>>;
@@ -457,7 +468,7 @@ async function runMovers(args: Record<string, unknown>, ufos: { current: Row[]; 
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     if (url.pathname === '/collections') {
-      const rows = url.searchParams.has('until') ? ufos.previous : ufos.current;
+      const rows = isPreviousWindow(url) ? ufos.previous : ufos.current;
       return json({ collections: rows.map((r) => ({ ...ZERO, creates: r.dids_estimate, ...r })), cursor: null });
     }
     return json({}, 404);
@@ -518,7 +529,7 @@ test('list_lexicon_movers ranks risers so a tiny base does not win on ratio alon
   const listings = calls.filter((u) => u.pathname === '/collections');
   assert.equal(listings.length, 2);
   assert.ok(listings.every((u) => u.searchParams.get('order') === null));
-  const previous = listings.find((u) => u.searchParams.has('until'))!;
+  const previous = listings.find(isPreviousWindow)!;
   assert.equal(previous.searchParams.get('since'), window.since);
   assert.equal(previous.searchParams.get('until'), window.until);
 });

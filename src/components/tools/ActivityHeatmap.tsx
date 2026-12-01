@@ -89,12 +89,40 @@ export default function ActivityHeatmap({
   const [cursor, setCursor] = useState<string | null>(null);
   const tabStop = cursor && names.has(cursor) ? cursor : selected && names.has(selected) ? selected : window.todayKey;
 
+  // Which way the grid runs on past the scroller's edges, for the fades
+  // that say so and the line under the grid that says how to see more.
+  //
+  // A month's name holds at the left edge while its month scrolls away
+  // (tool-pages.css), and is hidden once too little of the month is left in
+  // view to hold it, rather than cut to "un" or run into the next name, as
+  // is one running off the right edge. That
+  // is set on the element directly: it changes with every scrolled pixel,
+  // and nothing else in the render depends on it.
+  const [edges, setEdges] = useState({ before: false, after: false });
+  const readEdges = useCallback((el: HTMLDivElement) => {
+    const before = el.scrollLeft > 1;
+    const after = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((prev) => (prev.before === before && prev.after === after ? prev : { before, after }));
+    const box = el.getBoundingClientRect();
+    const edge = el.querySelector('.fn-tool-activity-weekdays')?.getBoundingClientRect().right ?? box.left;
+    for (const month of el.querySelectorAll<HTMLElement>('.fn-tool-activity-month')) {
+      const name = month.firstElementChild?.getBoundingClientRect();
+      const cut = !name || month.getBoundingClientRect().right - edge < name.width || name.right > box.right;
+      month.toggleAttribute('data-cut', cut);
+    }
+  }, []);
+
   // A phone shows a few months at a time; open on the most recent ones.
   // Stable, so it runs when the scroller mounts and not on every render,
   // which would pull a reader who had scrolled back to the right again.
-  const openAtEnd = useCallback((el: HTMLDivElement | null) => {
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, []);
+  const openAtEnd = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      el.scrollLeft = el.scrollWidth;
+      readEdges(el);
+    },
+    [readEdges],
+  );
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-day]');
@@ -126,74 +154,88 @@ export default function ActivityHeatmap({
 
   return (
     <div className="fn-tool-activity-map" data-compact={compact || undefined}>
-      <div className="fn-tool-activity-scroll" ref={openAtEnd}>
-        <div
-          className="fn-tool-activity-grid"
-          style={gridStyle}
-          role={interactive ? 'group' : 'img'}
-          aria-label={interactive ? label : `${label}: ${countPhrase(total, unit)} in the last 12 months`}
-          onKeyDown={interactive ? onKeyDown : undefined}
-        >
-          {window.months.map((month) => (
-            <span
-              key={`${month.label}-${month.column}`}
-              aria-hidden
-              className="fn-tool-activity-month"
-              style={{ gridColumn: month.column + firstColumn }}
-            >
-              {month.label}
-            </span>
-          ))}
-          {!compact && (
-            <span aria-hidden className="fn-tool-activity-weekdays">
-              {WEEKDAY_LABELS.map(([row, text]) => (
-                <span key={text} style={{ gridRow: row + 1 }}>
-                  {text}
-                </span>
-              ))}
-            </span>
-          )}
-          {window.weeks.map((week, column) =>
-            week.map((key, row) => {
-              if (!key) return null;
-              const count = days[key] ?? 0;
-              const name = `${names.get(key)}: ${countPhrase(count, unit)}`;
-              const place = { gridColumn: column + firstColumn, gridRow: row + 2 };
-              const level = intensityLevel(count, thresholds);
-              return interactive ? (
-                <button
-                  key={key}
-                  type="button"
-                  className="fn-tool-activity-day"
-                  data-day={key}
-                  data-level={level}
-                  style={place}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={selected === key}
-                  tabIndex={key === tabStop ? 0 : -1}
-                  onClick={() => {
-                    setCursor(key);
-                    onSelect?.(selected === key ? null : key);
-                  }}
-                />
-              ) : (
-                <span
-                  key={key}
-                  aria-hidden
-                  className="fn-tool-activity-day"
-                  data-level={level}
-                  style={place}
-                  title={name}
-                />
-              );
-            }),
-          )}
+      <div
+        className="fn-tool-activity-frame"
+        data-before={edges.before || undefined}
+        data-after={edges.after || undefined}
+      >
+        <div className="fn-tool-activity-scroll" ref={openAtEnd} onScroll={(event) => readEdges(event.currentTarget)}>
+          <div
+            className="fn-tool-activity-grid"
+            style={gridStyle}
+            role={interactive ? 'group' : 'img'}
+            aria-label={interactive ? label : `${label}: ${countPhrase(total, unit)} in the last 12 months`}
+            onKeyDown={interactive ? onKeyDown : undefined}
+          >
+            {/* Each label spans its month's weeks and its text is sticky
+                inside that span, so the month at the scroller's edge keeps
+                its whole name in view rather than being cut mid-word. */}
+            {window.months.map((month, index) => (
+              <span
+                key={`${month.label}-${month.column}`}
+                aria-hidden
+                className="fn-tool-activity-month"
+                style={{
+                  gridColumn: `${month.column + firstColumn} / span ${
+                    (window.months[index + 1]?.column ?? window.weeks.length) - month.column
+                  }`,
+                }}
+              >
+                <span>{month.label}</span>
+              </span>
+            ))}
+            {!compact && (
+              <span aria-hidden className="fn-tool-activity-weekdays">
+                {WEEKDAY_LABELS.map(([row, text]) => (
+                  <span key={text} style={{ gridRow: row + 1 }}>
+                    {text}
+                  </span>
+                ))}
+              </span>
+            )}
+            {window.weeks.map((week, column) =>
+              week.map((key, row) => {
+                if (!key) return null;
+                const count = days[key] ?? 0;
+                const name = `${names.get(key)}: ${countPhrase(count, unit)}`;
+                const place = { gridColumn: column + firstColumn, gridRow: row + 2 };
+                const level = intensityLevel(count, thresholds);
+                return interactive ? (
+                  <button
+                    key={key}
+                    type="button"
+                    className="fn-tool-activity-day"
+                    data-day={key}
+                    data-level={level}
+                    style={place}
+                    title={name}
+                    aria-label={name}
+                    aria-pressed={selected === key}
+                    tabIndex={key === tabStop ? 0 : -1}
+                    onClick={() => {
+                      setCursor(key);
+                      onSelect?.(selected === key ? null : key);
+                    }}
+                  />
+                ) : (
+                  <span
+                    key={key}
+                    aria-hidden
+                    className="fn-tool-activity-day"
+                    data-level={level}
+                    style={place}
+                    title={name}
+                  />
+                );
+              }),
+            )}
+          </div>
         </div>
       </div>
       {!compact && (
         <div className="fn-tool-activity-legend">
           {interactive && <span className="fn-tool-activity-hint">Pick a day to see its records.</span>}
+          {edges.before && <span className="fn-tool-activity-more">Scroll back for earlier months.</span>}
           <span aria-hidden className="fn-tool-activity-scale">
             Less
             {LEVELS.map((level) => (

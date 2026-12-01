@@ -209,7 +209,7 @@ public enum LexiconPublishing {
             )
         }
         if !isDid(did) {
-            return TxtReading(did: nil, absent: false, problem: "\"\(did)\" is not a valid did:plc or did:web identifier.")
+            return TxtReading(did: nil, absent: false, problem: "\(ToolMessages.quoted(did)) is not a valid did:plc or did:web identifier.")
         }
         return TxtReading(did: did, absent: false, problem: nil)
     }

@@ -314,21 +314,59 @@ public enum Memberships {
         "\(Labels.formatCount(n)) \(n == 1 ? one : many)"
     }
 
-    /// "is on 12 lists and has 2 verifications", for the verdict's title. A
-    /// count that could not be made (nil) is left out rather than guessed
-    /// at; its own section says what went wrong.
-    public static func membershipSummary(lists: Int?, verifications: Int?) -> String {
+    /// Verification records that name an account, and how many of them
+    /// Bluesky counts (`VerificationCount`).
+    public struct VerificationCount: Hashable, Sendable {
+        public var counted: Int
+        public var records: Int
+
+        public init(counted: Int, records: Int) {
+            self.counted = counted
+            self.records = records
+        }
+    }
+
+    /// "is on 12 lists and has 2 verifications", for the verdict's title.
+    /// The verifications are the ones Bluesky counts: anyone can write a
+    /// verification record, and a headline that added up every one would
+    /// credit an account with vouching nobody acts on. A count that could
+    /// not be made (nil) is left out rather than guessed at; its own section
+    /// says what went wrong.
+    public static func membershipSummary(lists: Int?, verifications: VerificationCount?) -> String {
         var parts: [String] = []
         if let lists {
             parts.append(lists == 0 ? "is on no lists" : "is on \(plural(lists, "list", "lists"))")
         }
         if let verifications {
-            parts.append(
-                verifications == 0
-                    ? "has no verifications"
-                    : "has \(plural(verifications, "verification", "verifications"))"
-            )
+            if verifications.records == 0 {
+                parts.append("has no verifications")
+            } else if verifications.counted == 0 {
+                parts.append("has no verifications that count")
+            } else {
+                parts.append("has \(plural(verifications.counted, "verification", "verifications"))")
+            }
         }
         return parts.isEmpty ? "could not be looked up" : parts.joined(separator: " and ")
+    }
+
+    /// Beside the Verifications heading: every record, and how many of them
+    /// count (`verificationsMeta`). Nil when there are none.
+    public static func verificationsMeta(_ count: VerificationCount) -> String? {
+        guard count.records > 0 else { return nil }
+        let counted = count.counted == 0 ? "none" : Labels.formatCount(count.counted)
+        return "\(counted) of \(Labels.formatCount(count.records)) counted"
+    }
+
+    /// Under the lists: how many membership records are loaded, of how many
+    /// (`loadedNote`). The rows are one per list (`mergeMemberships`), so
+    /// when an account was added to a list more than once there are fewer
+    /// rows than records, and the line says so rather than leave the two
+    /// numbers to disagree.
+    public static func loadedNote(loaded: Int, total: Int?, shown: Int) -> String {
+        let count = total.map { min(loaded, $0) } ?? loaded
+        let base = total.map { "\(Labels.formatCount(count)) of \(Labels.formatCount($0)) memberships loaded, newest first" }
+            ?? "\(Labels.formatCount(count)) memberships loaded, newest first"
+        guard shown < count else { return base }
+        return "\(base). They are on \(plural(shown, "list", "lists")), since the account was added to some more than once."
     }
 }

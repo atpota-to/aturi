@@ -4,7 +4,10 @@ import {
   buildHandleChecks,
   handleSyntaxProblem,
   handleVerdict,
+  hostedUnder,
   normalizeHandleInput,
+  providerHostFor,
+  readUserDomains,
   readDnsRecords,
   readWellKnown,
   type HandleEvidence,
@@ -173,4 +176,48 @@ test('handle.invalid on the AppView is a lag when everything else agrees', () =>
   };
   assert.equal(statusOf(evidence, 'appview'), 'warn');
   assert.equal(handleVerdict(evidence, buildHandleChecks(evidence)).tone, 'warn');
+});
+
+test('a handle under a provider that has no such account is not told to publish a DNS record', () => {
+  const handle = 'nobody-xyz-123.bsky.social';
+  const hostedProbe: HandleProbe = {
+    handle,
+    dns: { name: `_atproto.${handle}`, status: 'none', records: [] },
+    http: { url: `https://${handle}/.well-known/atproto-did`, status: 'answered', httpStatus: 404, body: 'User not found' },
+    provider: { host: 'bsky.social', userDomains: ['.bsky.social'] },
+  };
+  const evidence: HandleEvidence = { handle, probe: hostedProbe };
+  const checks = buildHandleChecks(evidence);
+  assert.deepEqual(
+    checks.map((c) => [c.id, c.status]),
+    [
+      ['dns', 'info'],
+      ['http', 'fail'],
+      ['document', 'skip'],
+      ['claim', 'skip'],
+    ],
+  );
+  assert.ok(checks.every((c) => !(c.fix ?? []).some((line) => /TXT record|Serve a plain text file/.test(line))));
+  const verdict = handleVerdict(evidence, checks);
+  assert.equal(verdict.title, 'nobody-xyz-123.bsky.social is not an account on bsky.social');
+  assert.match(verdict.text, /gives out handles under \.bsky\.social, and none of its accounts has this one/);
+
+  // A parent domain that is not a PDS leaves the usual advice in place.
+  const own = buildHandleChecks({ handle, probe: { ...hostedProbe, provider: null } });
+  assert.match(own.find((c) => c.id === 'dns')?.fix?.[0] ?? '', /Add a TXT record at _atproto\.nobody-xyz-123\.bsky\.social/);
+});
+
+test('which provider a handle could be hosted by', () => {
+  assert.equal(providerHostFor('alice.bsky.social'), 'bsky.social');
+  assert.equal(providerHostFor('alice.example.com'), 'example.com');
+  assert.equal(providerHostFor('example.com'), null);
+  const blacksky = { host: 'blacksky.app', userDomains: ['.myatproto.social', '.blacksky.app'] };
+  assert.equal(hostedUnder('alice.blacksky.app', blacksky), '.blacksky.app');
+  assert.equal(hostedUnder('Alice.Blacksky.App', blacksky), '.blacksky.app');
+  assert.equal(hostedUnder('alice.example.com', blacksky), null);
+  assert.equal(hostedUnder('alice.bsky.social', null), null);
+  assert.deepEqual(readUserDomains({ availableUserDomains: ['.bsky.social', 3, ''] }), ['.bsky.social']);
+  assert.equal(readUserDomains({ availableUserDomains: [] }), null);
+  assert.equal(readUserDomains({ error: 'MethodNotImplemented' }), null);
+  assert.equal(readUserDomains(null), null);
 });

@@ -287,6 +287,8 @@ export function LedgerThread({
         label="Icicle chart of the thread"
         maxWidth={W}
         aspect={(rows * RH + 8) / W}
+        // Its rows keep their size (see W) and a deep thread's run on down.
+        scrolls
         tools={
           top.length > 0 && (
             <button type="button" className="fx-graph-tool" onClick={() => setTop(top.slice(0, -1))}>

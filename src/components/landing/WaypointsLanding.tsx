@@ -250,8 +250,12 @@ export default function WaypointsLanding() {
               straight to one. Each kind of record gets a recommended client,
               with the rest as alternatives. Building a client that belongs
               here?{' '}
+              <a href="https://github.com/atpota-to/aturi/issues/new?template=add-waypoint.yml" target="_blank" rel="noopener noreferrer">
+                Request it with an issue
+              </a>
+              , or{' '}
               <a href={CATALOG_PR_URL} target="_blank" rel="noopener noreferrer">
-                Add it with a pull request
+                add it with a pull request
               </a>
               .
             </p>

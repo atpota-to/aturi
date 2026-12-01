@@ -334,17 +334,24 @@ test('versionStanding counts the releases between, and dates the first of them',
   // 0.5.63 was published before 0.5.62: the host fell behind when it came out.
   assert.equal(behind.since, at('2026-11-19T12:00:00.000Z'));
   assert.equal(behind.recent, false);
+  // 0.5.65 is under two days old, so it is listed but not counted.
+  assert.deepEqual(
+    behind.counted.map((r) => r.version),
+    ['0.5.62', '0.5.63', '0.5.64'],
+  );
 });
 
 test('a release that has only just been passed is not yet out of date', () => {
   const oneBehind = versionStanding('0.5.64', LIST, NOW);
   assert.ok(oneBehind?.state === 'behind');
   assert.equal(oneBehind.missed.length, 1);
+  assert.equal(oneBehind.counted.length, 0);
   assert.equal(oneBehind.recent, true);
 
   const later = versionStanding('0.5.64', LIST, at('2026-11-23T23:02:53.019Z') + RECENT_RELEASE_MS);
   assert.ok(later?.state === 'behind');
   assert.equal(later.recent, false);
+  assert.equal(later.counted.length, 1);
 });
 
 test('behind a git tag there are no dates, so no "since" and no grace', () => {
@@ -358,6 +365,7 @@ test('behind a git tag there are no dates, so no "since" and no grace', () => {
   );
   assert.equal(behind.since, null);
   assert.equal(behind.recent, false);
+  assert.equal(behind.counted.length, 2);
 });
 
 test('a version newer than the tagged latest is ahead', () => {
@@ -380,8 +388,10 @@ test('the verdict says up to date, how far behind, or that it cannot tell', () =
 
   const behind = verdictFor('0.5.61');
   assert.equal(behind.tone, 'warn');
-  assert.equal(behind.title, `${HOST} is 4 releases behind`);
+  // Four releases are missing, and the newest is under two days old.
+  assert.equal(behind.title, `${HOST} is 3 releases behind`);
   assert.match(behind.text, /Behind since Nov 19, 2026, when 0\.5\.63 came out \(5 days ago\)/);
+  assert.match(behind.text, /One newer release came out in the last two days and isn’t counted\.$/);
 
   const recent = verdictFor('0.5.64');
   assert.equal(recent.tone, 'info');
@@ -436,7 +446,7 @@ test('the badge marks every version: where it stands, or that this cannot say', 
   assert.equal(badge('0.4.5065')?.tone, 'good');
   assert.equal(badge('0.4.5065')?.label, 'Up to date');
   assert.equal(badge('0.5.61')?.tone, 'warn');
-  assert.equal(badge('0.5.61')?.label, '4 releases behind');
+  assert.equal(badge('0.5.61')?.label, '3 releases behind');
   assert.equal(badge('0.5.64')?.tone, 'quiet');
   assert.equal(badge('0.5.64')?.label, '0.5.65 is out');
 

@@ -223,7 +223,7 @@ public struct MutualsClient: Sendable {
     public func loadAccount(_ actor: String) async throws -> (account: MutualsPerson, followsCount: Int, followersCount: Int) {
         guard let did = await resolveActor(actor) else {
             if Task.isCancelled { throw CancellationError() }
-            throw MutualsError("\(actor) does not resolve to an account. Check the spelling, or use its DID.")
+            throw MutualsError(ToolMessages.accountNotFound(actor))
         }
         let answer = try await get(makeURL(appView, path: "/xrpc/app.bsky.actor.getProfile", query: [("actor", did)]), refuseRedirects: false)
         guard answer.ok, let view = answer.body else {

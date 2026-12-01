@@ -307,6 +307,12 @@ private struct XrpcRequestSection: View {
                         title: "This is a \(type), not a query",
                         detail: "The console only sends queries, not procedures or subscriptions."
                     )
+                } else if model.sessionOnly {
+                    ToolCheckRow(
+                        status: .info,
+                        title: "This method needs a signed-in session",
+                        detail: "The console sends requests without one, so the host will refuse it. It is here to read the method\u{2019}s parameters and errors."
+                    )
                 }
                 hostBlock
                 paramsBlock
@@ -791,7 +797,7 @@ private struct XrpcResponseSection: View {
     }
 
     private func textResult(_ result: XrpcConsoleResult) -> some View {
-        let explanation = result.explanation(summary: model.lexicon.value?.summary)
+        let explanation = result.explanation(summary: model.lexicon.value?.summary, sessionOnly: model.sessionOnly)
         let detail = explanation.isEmpty ? result.facts : explanation + "\n" + result.facts
         let cursor = result.isOK && model.canPage ? XrpcConsole.nextCursor(result.json) : nil
         return VStack(alignment: .leading, spacing: 10) {

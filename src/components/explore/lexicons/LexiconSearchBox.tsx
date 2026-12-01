@@ -95,11 +95,14 @@ export default function LexiconSearchBox() {
   }
 
   // The lexicons explorer's find action, mirrored into the bottom chrome bar:
-  // same query state and same routing, so the search stays in reach once this
-  // box has scrolled off the top of a long page.
+  // same query state and same routing, so the search stays in reach on a
+  // phone once this box has scrolled off the top of a long page. Wider, the
+  // page has this box and the sidebar its find field, so the bar steps
+  // aside (`inPage`).
   useChromeBarField({
     placeholder: 'Search lexicons…',
     label: 'Search lexicons',
+    inPage: true,
     value,
     onChange: (next) => {
       setValue(next);

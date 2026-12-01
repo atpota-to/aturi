@@ -1,15 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { standingOf } from '@/lib/pdsExplorer';
-import { getProfile, type AppViewProfile } from '@/utils/atproto/appview';
 import {
   backlinkDetailsVersion,
   cachedProfile,
   loadProfiles,
   subscribeBacklinkDetails,
 } from '@/utils/atproto/backlinkDetails';
-import { describeRepo, type DescribeRepoResponse } from '@/utils/atproto/pdsClient';
+import { describeRepo } from '@/utils/atproto/pdsClient';
 import {
   describeServer,
   getProtectedResourceMetadata,
@@ -22,10 +21,9 @@ import {
 import { tidToDate } from '@/utils/atproto/tid';
 
 /**
- * What the PDS explorer reads from a host, kept for the visit and shared by
- * every pane that shows it: the rail's counts, the overview, the accounts
- * list and the classic page all read one listing, so switching views or
- * coming back from an account never lists the host again.
+ * What the PDS page reads from a host, kept for the visit and shared by
+ * everything that shows it: the sidebar's counts and the page's overview
+ * and accounts list all read one listing, so the host is listed once.
  *
  *   server     describeServer, _health and the OAuth protected-resource
  *              metadata, each optional but the first
@@ -325,57 +323,4 @@ export function useHostHandle(base: string, did: string, wanted: boolean): void 
         handleListeners.forEach((listener) => listener());
       });
   }, [base, did, wanted]);
-}
-
-// ─── One account ─────────────────────────────────────────────────────────────
-
-type Settled<T> = { ok: true; value: T } | { ok: false; error: string };
-type Entry<T> = { promise: Promise<T>; settled?: Settled<T> };
-const reads = new Map<string, Entry<unknown>>();
-
-/** A read made once per key for the visit, its answer shared by whoever asks. */
-function useCachedRead<T>(key: string | null, load: () => Promise<T>): { data: T | undefined; error: string | null } {
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const loadRef = useRef(load);
-  useEffect(() => {
-    loadRef.current = load;
-  });
-  useEffect(() => {
-    if (!key) return undefined;
-    let entry = reads.get(key) as Entry<T> | undefined;
-    if (!entry) {
-      const created: Entry<T> = { promise: loadRef.current() };
-      created.promise.then(
-        (value) => {
-          created.settled = { ok: true, value };
-        },
-        (err) => {
-          created.settled = { ok: false, error: message(err) };
-        },
-      );
-      reads.set(key, created);
-      entry = created;
-    }
-    if (entry.settled) return undefined;
-    let cancelled = false;
-    entry.promise.then(
-      () => !cancelled && rerender(),
-      () => !cancelled && rerender(),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  const settled = key ? (reads.get(key) as Entry<T> | undefined)?.settled : undefined;
-  return { data: settled?.ok ? settled.value : undefined, error: settled && !settled.ok ? settled.error : null };
-}
-
-/** The host's description of one repo: its handle, whether that checks out, and its collections. */
-export function useDescribedRepo(base: string, did: string) {
-  return useCachedRead<DescribeRepoResponse>(`describe|${base}|${did}`, () => describeRepo(base, did));
-}
-
-/** One account's whole AppView profile: its bio and counts. Null when the AppView doesn't know it. */
-export function useFullProfile(did: string) {
-  return useCachedRead<AppViewProfile | null>(`profile|${did}`, () => getProfile(did));
 }

@@ -6,13 +6,13 @@ import TrendingLexicons from '../TrendingLexicons';
 import LexiconSearchBox from './LexiconSearchBox';
 import BrowseAllLexicons from './BrowseAllLexicons';
 import NewLexicons from './NewLexicons';
-import { fetchMeta } from '@/utils/ufos/client';
+import { countsEnd, formatWhen, hoursBehind } from '@/utils/ufos/horizon';
 
 /**
  * The dedicated lexicons explorer (`/explore/lexicons`). Composes the
  * lexicon search box, the existing trending strip, the new-lexicons list,
- * and the full-catalog browser, with a freshness footnote from the UFOs
- * `/meta` endpoint.
+ * and the full-catalog browser, with a footnote on how current UFOs'
+ * counts are (Freshness).
  */
 export default function LexiconsExplorer() {
   return (
@@ -43,27 +43,25 @@ export default function LexiconsExplorer() {
   );
 }
 
-/** Subtle "Updated … ago" line from /meta's jetstream cursor. */
+/**
+ * Subtle line under the lists saying how current their counts are. UFOs
+ * takes in the firehose live but rolls its counts up later, and the lists'
+ * windows end where its counts do (utils/ufos/horizon.ts), so this names
+ * that point rather than when the stream was last seen.
+ */
 function Freshness() {
   const [label, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetchMeta().then((meta) => {
-      if (cancelled || !meta) return;
-      const consumer = meta.consumer as
-        | { jetstream?: { latest_cursor?: number } }
-        | undefined;
-      const cursorUs = consumer?.jetstream?.latest_cursor;
-      if (typeof cursorUs !== 'number') return;
-      const agoSec = Math.max(0, Math.round((Date.now() - cursorUs / 1000) / 1000));
-      const rel =
-        agoSec < 90
-          ? `${agoSec}s`
-          : agoSec < 5400
-            ? `${Math.round(agoSec / 60)}m`
-            : `${Math.round(agoSec / 3600)}h`;
-      setLabel(`Updated ${rel} ago`);
+    countsEnd().then((end) => {
+      if (cancelled) return;
+      const behind = hoursBehind(end, new Date());
+      setLabel(
+        behind
+          ? `Counts through ${formatWhen(end)}, about ${behind} hours behind the firehose`
+          : 'Counts up to the last hour',
+      );
     });
     return () => {
       cancelled = true;

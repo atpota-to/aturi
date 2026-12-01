@@ -9,6 +9,7 @@ import {
   readLoopbackClient,
   redirectUriProblem,
   reverseDomain,
+  servedDocument,
   type ClientMetadataProbe,
   narrowClientMetadata,
 } from '@/lib/tools/oauth';
@@ -111,6 +112,40 @@ test('the response itself has rules: 200, no redirect, JSON, application/json', 
   const unreachable = buildClientChecks({ clientId: CLIENT_ID, status: 'error', error: 'the hostname does not resolve' }, CLIENT_ID);
   assert.equal(unreachable[0].status, 'fail');
   assert.equal(clientVerdict(unreachable, 'hosted').tone, 'fail');
+});
+
+test('an error response is not graded as client metadata', () => {
+  // A rate limiter's JSON: the route narrows it to no known fields and names the rest.
+  const limited = probe({}, { httpStatus: 429, otherFields: ['error', 'message'] });
+  const checks = buildClientChecks(limited, CLIENT_ID);
+  assert.deepEqual(
+    checks.map((c) => [c.id, c.status]),
+    [
+      ['served', 'fail'],
+      ['document', 'skip'],
+    ],
+  );
+  assert.equal(checks[0].summary, 'The address answered HTTP 429 Too Many Requests instead of the document. The status must be exactly 200.');
+  assert.ok(checks[0].detail?.includes('→ a JSON object with error, message'));
+  assert.ok(checks[0].fix?.[0].startsWith('This may pass'));
+  assert.equal(servedDocument(limited), null);
+  const verdict = clientVerdict(checks, 'hosted');
+  assert.equal(verdict.title, 'No client metadata to check');
+  assert.equal(verdict.text, checks[0].summary);
+
+  // Even a body that happens to look like the document is not one under a 404.
+  const missing = buildClientChecks(probe(PUBLIC_WEB, { httpStatus: 404 }), CLIENT_ID);
+  assert.equal(missing.length, 2);
+  assert.ok(missing[0].detail?.some((line) => line.startsWith('→ a JSON object with client_id, ')));
+  assert.match(missing[0].fix?.[0] ?? '', /Nothing is published at this address/);
+
+  // A web page in place of the document says so.
+  const page = buildClientChecks(probe(undefined, { httpStatus: 403, bodyProblem: 'The address returns a web page rather than JSON.' }), CLIENT_ID);
+  assert.ok(page[0].detail?.includes('→ The address returns a web page rather than JSON.'));
+
+  // Another 2xx still carries a document, which is still read.
+  assert.equal(buildClientChecks(probe(PUBLIC_WEB, { httpStatus: 203 }), CLIENT_ID).length, 10);
+  assert.deepEqual(servedDocument(probe(PUBLIC_WEB)), PUBLIC_WEB);
 });
 
 test('client_id must repeat the URL exactly', () => {

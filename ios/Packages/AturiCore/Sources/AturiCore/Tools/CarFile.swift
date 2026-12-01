@@ -90,7 +90,7 @@ public final class CarReader {
     public private(set) var offset: Int
 
     public init(bytes: [UInt8]) throws {
-        if bytes.isEmpty { throw CarError("The file is empty") }
+        if bytes.isEmpty { throw CarError("The file is empty.") }
 
         let header: CarCBORValue
         let start: Int
@@ -104,13 +104,13 @@ public final class CarReader {
             start = end
         } catch let error as CarError {
             // A file that is not a CAR at all fails here, on its first bytes.
-            throw CarError("This does not look like a CAR file: its header could not be read (\(error.message))")
+            throw CarError("This does not look like a CAR file: its header could not be read (\(error.message)).")
         } catch let error as CarCBORError {
-            throw CarError("This does not look like a CAR file: its header could not be read (\(error.message))")
+            throw CarError("This does not look like a CAR file: its header could not be read (\(error.message)).")
         }
 
         guard case .map(let members) = header else {
-            throw CarError("This does not look like a CAR file: its header is not a map")
+            throw CarError("This does not look like a CAR file: its header is not a map.")
         }
         let version: Int64?
         if case .int(let number)? = members["version"] {
@@ -122,7 +122,7 @@ public final class CarReader {
             if version == 2 {
                 throw CarError("This is a CARv2 file. Repository exports are CARv1.")
             }
-            throw CarError("This does not look like a CAR file: its header names no version")
+            throw CarError("This does not look like a CAR file: its header names no version.")
         }
         var roots: [String] = []
         if case .array(let items)? = members["roots"] {
@@ -145,7 +145,7 @@ public final class CarReader {
         while read < budget, offset < bytes.count {
             let length = try CarReader.readVarint(bytes, offset)
             if length.value == 0 {
-                throw CarError("The file holds an empty block where a CID should be")
+                throw CarError("The file holds an empty block where a CID should be.")
             }
             if length.value > bytes.count - length.next {
                 throw CarError("The file ends in the middle of a block. The download may have been cut short.")

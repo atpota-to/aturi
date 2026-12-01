@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, Search, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import PageToolbar from '@/components/PageToolbar';
 import {
   defaultFolds,
@@ -63,6 +63,7 @@ import {
   fmt,
   markProps,
   nameOf,
+  openOn,
   relationColor,
   truncate,
   usePickedDetails,
@@ -233,6 +234,9 @@ const PAD = 48;
  * be brought in from the screen's edge rather than pinned to it.
  */
 const PAD_X = 160;
+/** How far the canvas zooms out and in. */
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2;
 /** The search and filters, which a phone shows as a sheet (aria-controls). */
 const SHEET_ID = 'fx-tx-tools';
 
@@ -365,6 +369,11 @@ function Explorer({
     focusRef.current = focus;
   }, [focus]);
   const [zoom, setZoom] = useState(1);
+  // The zoom buttons turn off at the limits zoomTo clamps to, rather than
+  // staying lit and doing nothing. The slack covers a clamp landing a hair
+  // inside a limit.
+  const atMinZoom = zoom <= MIN_ZOOM + 0.001;
+  const atMaxZoom = zoom >= MAX_ZOOM - 0.001;
   const [reveal, setReveal] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -474,7 +483,8 @@ function Explorer({
   const opName = thread?.root.handle ? `@${thread.root.handle}` : 'the first poster';
 
   // What a big thread starts with folded: past the second level, except on
-  // the way to the post the explorer was opened from.
+  // the way to the post the explorer was opened from, and that post itself,
+  // whose replies are what someone opening it from there came to read.
   const ancestors = useMemo(() => {
     if (!thread) return new Set<string>();
     const byUri = new Map(flattenThread(thread.root).map((p) => [p.uri, p]));
@@ -487,6 +497,7 @@ function Explorer({
     if (!thread) return new Set<string>();
     const f = defaultFolds(thread.root);
     for (const a of ancestors) f.delete(a);
+    f.delete(thread.focus);
     return f;
   }, [folded, thread, ancestors]);
   const expandedNow = useMemo(() => new Set([...expanded, ...ancestors]), [expanded, ancestors]);
@@ -948,24 +959,44 @@ function Explorer({
 
   const placeOf = motion.place;
 
-  // Open on the post the explorer was opened from, in the middle.
+  // Open on the post the explorer was opened from, all of it on screen, with
+  // as much of its way back up to the first post as fits beside and above
+  // it (openOn). On a phone that's the post alone, in the middle.
   const started = useRef(false);
   const autoScroll = useRef<{ left: number; top: number } | null>(null);
   const focusKey = useMemo(
     () => (thread ? ([...byKey.values()].find((n) => n.kind === 'post' && n.post.uri === thread.focus)?.key ?? thread.root.uri) : null),
     [thread, byKey],
   );
+  const openingView = useCallback(
+    (box: HTMLElement, key: string, z: number): { left: number; top: number } | null => {
+      const p = placeOf(key);
+      if (!p) return null;
+      const up: { x: number; y: number }[] = [];
+      for (let k = p.parent; k; ) {
+        const a = placeOf(k);
+        if (!a) break;
+        up.push(a);
+        k = a.parent;
+      }
+      return {
+        left: openOn(box.clientWidth, (p.x + PAD_X) * z, (p.x + PAD_X + p.w) * z, up.map((a) => (a.x + PAD_X) * z), 40),
+        top: openOn(box.clientHeight, (p.y + PAD) * z, (p.y + PAD + p.h) * z, up.map((a) => (a.y + PAD) * z), 24),
+      };
+    },
+    [placeOf],
+  );
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !layout || !focusKey || started.current) return;
     started.current = true;
-    const p = placeOf(focusKey);
-    if (p) {
-      box.scrollLeft = Math.max(0, (p.x + PAD_X) * zoom - box.clientWidth / 3);
-      box.scrollTop = Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2);
+    const at = openingView(box, focusKey, zoom);
+    if (at) {
+      box.scrollLeft = at.left;
+      box.scrollTop = at.top;
       autoScroll.current = { left: box.scrollLeft, top: box.scrollTop };
     }
-  }, [layout, focusKey, placeOf, zoom]);
+  }, [layout, focusKey, openingView, zoom]);
 
   // Left-out replies land a moment after the thread and push the cards
   // around them aside. If the reader hasn't moved the view yet, it follows
@@ -978,14 +1009,10 @@ function Explorer({
     if (followed.current || !cutsKnown || !box || !at || !focusKey) return;
     followed.current = true;
     if (Math.abs(box.scrollLeft - at.left) > 2 || Math.abs(box.scrollTop - at.top) > 2) return;
-    const p = placeOf(focusKey);
-    if (!p) return;
-    box.scrollTo({
-      left: Math.max(0, (p.x + PAD_X) * zoom - box.clientWidth / 3),
-      top: Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2),
-      behavior: still() ? 'auto' : 'smooth',
-    });
-  }, [cutsKnown, focusKey, placeOf, zoom]);
+    const next = openingView(box, focusKey, zoom);
+    if (!next) return;
+    box.scrollTo({ ...next, behavior: still() ? 'auto' : 'smooth' });
+  }, [cutsKnown, focusKey, openingView, zoom]);
 
   const zoomRef = useRef(zoom);
   useEffect(() => {
@@ -1066,7 +1093,7 @@ function Explorer({
     const box = boxRef.current;
     if (!box) return;
     setZoom((z) => {
-      const k = Math.max(0.35, Math.min(2, next)) / z;
+      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)) / z;
       const px = at?.x ?? box.clientWidth / 2;
       const py = at?.y ?? box.clientHeight / 2;
       const cx = box.scrollLeft + px;
@@ -1120,11 +1147,16 @@ function Explorer({
   const width = layout ? Math.max(layout.width, motion.bounds.right) + PAD_X * 2 : 0;
   const height = layout ? Math.max(layout.height, motion.bounds.bottom) + PAD * 2 : 0;
 
+  // Fit shows the whole tree when the smallest zoom can. A big thread's
+  // can't (the one with 527 posts is 34,000px tall at full size), so then
+  // it fits the tree's width, or as much as the smallest zoom allows, and
+  // goes to the first post, which the layout keeps top left. Either way it
+  // ends on the first post.
   const fit = () => {
     const box = boxRef.current;
     if (!box || !layout) return;
-    const z = Math.min(1, box.clientWidth / width, box.clientHeight / height);
-    setZoom(Math.max(0.35, z));
+    const whole = Math.min(1, box.clientWidth / width, box.clientHeight / height);
+    setZoom(whole >= MIN_ZOOM ? whole : Math.max(MIN_ZOOM, Math.min(1, box.clientWidth / width)));
     requestAnimationFrame(() => box.scrollTo({ left: 0, top: 0 }));
   };
 
@@ -1543,43 +1575,44 @@ function Explorer({
 
   const links = useMemo(() => blockLinks(blockIndex), [blockIndex]);
   const foldedCount = insights?.folded.size ?? 0;
+  // The figures are there from the start, counting up from nothing, so the
+  // controls before them never move while the thread is read. The progress
+  // comes after them, and where the toolbar is wide stands out of its row
+  // altogether (graph.css); it used to sit in front of them and push them,
+  // and the search field with them, about as its words changed.
   const summary = !thread ? null : (
     <>
+      <span
+        className="fx-tx-stat"
+        data-tone="block"
+        title={
+          insights?.stage === 'done'
+            ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
+            : undefined
+        }
+      >
+        <Ban size={13} aria-hidden />
+        {plural(links.length, 'block', 'blocks')}
+      </span>
+      <button
+        type="button"
+        className="fx-tx-stat"
+        data-tone="cut"
+        onClick={nextCut}
+        disabled={!cuts.length}
+        title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
+      >
+        {fmt(cuts.length)} left out
+      </button>
+      <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
+        {fmt(foldedCount)} folded
+      </span>
       {(!insights || insights.stage !== 'done') && (
-        <span className="fx-graph-status" role="status">
+        <span className="fx-graph-status fx-tx-progress" role="status">
           {!insights || insights.stage === 'reading'
             ? 'Looking for left-out replies…'
             : `Reading blocks… ${Math.round(insights.blocksDone * 100)}%`}
         </span>
-      )}
-      {insights && (
-        <>
-          <span
-            className="fx-tx-stat"
-            data-tone="block"
-            title={
-              insights.stage === 'done'
-                ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
-                : undefined
-            }
-          >
-            <Ban size={13} aria-hidden />
-            {plural(links.length, 'block', 'blocks')}
-          </span>
-          <button
-            type="button"
-            className="fx-tx-stat"
-            data-tone="cut"
-            onClick={nextCut}
-            disabled={!cuts.length}
-            title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
-          >
-            {fmt(cuts.length)} left out
-          </button>
-          <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
-            {fmt(foldedCount)} folded
-          </span>
-        </>
       )}
     </>
   );
@@ -1648,10 +1681,10 @@ function Explorer({
           </div>
         )}
         <div className="fx-tx-tools">
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} aria-label="Zoom out">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} disabled={!layout || atMinZoom} aria-label="Zoom out">
             <Minus size={14} aria-hidden />
           </button>
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} aria-label="Zoom in">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} disabled={!layout || atMaxZoom} aria-label="Zoom in">
             <Plus size={14} aria-hidden />
           </button>
           {motion.moved && (
@@ -1660,7 +1693,7 @@ function Explorer({
               Tidy
             </button>
           )}
-          <button type="button" className="fx-graph-tool" onClick={fit}>
+          <button type="button" className="fx-graph-tool" onClick={fit} disabled={!layout}>
             <Scan size={14} aria-hidden />
             Fit
           </button>
@@ -1706,7 +1739,17 @@ function Explorer({
           {...drawingProps}
         >
           {failed ? (
-            <p className="explore-error fx-tx-msg">Couldn’t read this thread from the Bluesky AppView.</p>
+            <div className="fx-tx-msg fx-tx-error" role="alert">
+              <p className="fx-tx-error-kicker">
+                <TriangleAlert size={14} aria-hidden />
+                Couldn’t read
+              </p>
+              <h3>This thread couldn’t be read</h3>
+              <p>
+                Bluesky’s AppView didn’t return this post’s thread. The post may have been deleted, or the AppView may be
+                having trouble; try again in a moment.
+              </p>
+            </div>
           ) : !layout ? (
             <p className="explore-placeholder fx-tx-msg" role="status">
               Reading the thread…
@@ -1841,9 +1884,9 @@ function Explorer({
           ...(motion.moved
             ? [{ id: 'tidy', label: 'Put the cards you moved back in place', icon: <RotateCcw size={17} aria-hidden />, onClick: motion.tidy }]
             : []),
-          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25) },
-          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25) },
-          { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit },
+          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25), disabled: !layout || atMinZoom },
+          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25), disabled: !layout || atMaxZoom },
+          { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit, disabled: !layout },
           { id: 'close', label: 'Close', icon: <X size={19} aria-hidden />, onClick: onClose },
         ]}
       />

@@ -17,6 +17,7 @@ import {
   isTextual,
   looksLikeMethodNsid,
   missingRequired,
+  needsSession,
   nextCursor,
   normalizeHostUrl,
   paramSetFromLexicon,
@@ -86,6 +87,29 @@ test('the list is the manifest’s queries and nothing else', () => {
   assert.ok(QUERIES.some((method) => method.nsid === 'app.bsky.actor.getProfile'));
   assert.ok(!QUERIES.some((method) => method.nsid === 'com.atproto.repo.createRecord'));
   assert.ok(QUERIES.every((method) => looksLikeMethodNsid(method.nsid)), 'every listed NSID is well formed');
+});
+
+test('a method that needs a signed-in session is known by its namespace or its lexicon’s words', () => {
+  const byNsid = new Map(queriesFrom(API_METHODS).map((method) => [method.nsid, method]));
+  const of = (nsid: string) => needsSession(byNsid.get(nsid) ?? { nsid, description: '' });
+  // Whole namespaces whose services answer only a signed-in caller.
+  assert.equal(of('chat.bsky.convo.listConvos'), true);
+  assert.equal(of('tools.ozone.moderation.queryEvents'), true);
+  assert.equal(of('com.atproto.admin.getAccountInfo'), true);
+  // The lexicons' own phrases.
+  assert.equal(of('app.bsky.actor.getPreferences'), true);
+  assert.equal(of('app.bsky.feed.getTimeline'), true);
+  assert.equal(of('app.bsky.graph.getMutes'), true);
+  assert.equal(of('app.bsky.notification.listNotifications'), true);
+  assert.equal(of('com.atproto.server.getSession'), true);
+  // "Does not require auth", and a suggestion list that answers anyone.
+  assert.equal(of('app.bsky.actor.getProfile'), false);
+  assert.equal(of('app.bsky.feed.getAuthorFeed'), false);
+  assert.equal(of('app.bsky.feed.getSuggestedFeeds'), false);
+  assert.equal(of('com.atproto.repo.listRecords'), false);
+  assert.equal(of('com.atproto.sync.listHosts'), false);
+  // A method typed in by hand, with nothing known about it.
+  assert.equal(needsSession({ nsid: 'com.example.getThing', description: '' }), false);
 });
 
 test('methods group by namespace, and families name the filter', () => {

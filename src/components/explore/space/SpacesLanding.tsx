@@ -106,8 +106,10 @@ export default function SpacesLanding() {
         <AlphaAccount />
       </AppearIn>
 
+      {/* Spaces is reached from the Tools hub, so its card is the one left
+          out here; the other four fill one row. */}
       <AppearIn delay={0.05}>
-        <CrossLinkCards />
+        <CrossLinkCards current="tools" />
       </AppearIn>
     </div>
   );
@@ -285,10 +287,10 @@ function FeaturedApps() {
         </span>
         <h2 className="fl-h2">Apps to try</h2>
         <p className="fl-body">
-          The explorer reads spaces, but it doesn&rsquo;t create them. An
-          account will have nothing to browse until you use an app that writes
-          something to a space. Here are some test apps from the community to
-          experiment with:
+          Signed in with permission to manage spaces, you can create one from
+          your own spaces page. An account has nothing here to browse until
+          something writes to a space, though, so these test apps from the
+          community are the quickest way to fill one:
         </p>
       </div>
       <div className="fn-sp-apps">

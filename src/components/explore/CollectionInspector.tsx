@@ -26,11 +26,11 @@ function keysBelongElsewhere(e: KeyboardEvent): boolean {
 }
 
 /**
- * A record opened beside the collection's list on the collection page: the
- * workbench's inspector, in Classic. The open record is `?record=` on the
- * collection's address, written with the History API rather than navigated
- * to, so the list stays as it was (loaded as far, scrolled as far) and no
- * server render is spent on each record looked at. A record's own page is
+ * A record opened beside the collection's list on the collection page. The
+ * open record is `?record=` on the collection's address, written with the
+ * History API rather than navigated to, so the list stays as it was (loaded
+ * as far, scrolled as far) and no server render is spent on each record
+ * looked at. A record's own page is
  * a click away, and is where the record opens on a narrower screen.
  *
  * Opening one adds to the history and stepping through replaces it, so Back
@@ -38,18 +38,14 @@ function keysBelongElsewhere(e: KeyboardEvent): boolean {
  * (the list is newest first, so J is older), Escape closes.
  */
 export function useRecordInspector({
-  enabled,
   collection,
   rkeys,
 }: {
-  /** The collection page; a pane's host has an inspector of its own. */
-  enabled: boolean;
   collection: string;
   /** The records on screen, in order: what stepping walks. */
   rkeys: readonly string[];
 }) {
-  const wide = useMediaQuery(INSPECT_QUERY);
-  const on = enabled && wide;
+  const on = useMediaQuery(INSPECT_QUERY);
   const searchParams = useSearchParams();
   const open = on ? searchParams.get('record') || null : null;
   const at = open ? rkeys.indexOf(open) : -1;
@@ -130,9 +126,9 @@ export function useRecordInspector({
 }
 
 /**
- * The open record, beside the list: the workbench inspector's record pane
- * (RecordPane), with its key, newer and older, the way to its own page, and
- * close. Held still under the site header while the page scrolls the list.
+ * The open record, beside the list: the record as a pane (RecordPane), with
+ * its key, newer and older, the way to its own page, and close. Held still
+ * under the site header while the page scrolls the list.
  */
 export function RecordInspector({
   identity,
@@ -157,7 +153,7 @@ export function RecordInspector({
   seed: AtRecord | null;
   onDeleted: () => void;
 }) {
-  // The open tab carries across records, as it does in the workbench.
+  // The open tab carries across records as the visitor steps through them.
   const [tab, setTab] = useState<RecordPaneTab>('preview');
   const pathname = usePathname();
   const pagePath = `${pathname ?? ''}/${encodeURIComponent(rkey)}`;
@@ -210,7 +206,6 @@ export function RecordInspector({
         collection={collection}
         rkey={rkey}
         controls={controls}
-        wide={false}
         tab={tab}
         onTab={setTab}
         seed={seed}

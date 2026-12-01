@@ -1,9 +1,7 @@
 /**
- * Where the lexicons explorer's Workbench and Files views are, read from the
- * address and written back to it.
- *
- * The three routes stay what they were, so a link opens the same place in
- * every view, Classic included:
+ * Where the lexicons explorer is, read from the address and written back to
+ * it, for the lexicon pages' sidebar (LexiconRail) and their route
+ * (LexiconRoute). Three routes:
  *
  *   /explore/lexicons                   the ranked lists (`?list=`), or a
  *                                       search (`?q=`)
@@ -11,16 +9,13 @@
  *                                       search term, as it always was
  *   /explore/lexicons/{nsid}            one lexicon
  *
- * The workbench shows a lexicon beside a list, so a lexicon's address also
- * says which list (`?list=`, `?ns=` or `?q=`). Left off, it is the lexicon's
- * own namespace, which is where a link from anywhere else should land. What
- * the lists count over (`?window=`) and rank by (`?by=`) ride along when they
- * are not the defaults, and so do a lexicon's recent records in the main
- * pane (`?records=1`) and one of them opened beside it (`?peek=`, as the
- * account explorer spells it).
+ * A lexicon's address can also say which list it was found in (`?list=`,
+ * `?ns=` or `?q=`). Left off, it is the lexicon's own namespace, which is
+ * where a link from anywhere else should land. What the lists count over
+ * (`?window=`) and rank by (`?by=`) ride along when they are not the
+ * defaults.
  */
 
-import { parsePeek, type PeekTarget } from './explorerView';
 import { METRIC_LABEL, type Metric } from '@/utils/ufos/config';
 import { groupPrefix } from '@/utils/ufos/nsid';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
@@ -28,19 +23,12 @@ import { WINDOWS, type Window } from '@/utils/ufos/windows';
 export const LEXICON_LISTS = ['trending', 'top', 'new', 'all'] as const;
 export type LexiconList = (typeof LEXICON_LISTS)[number];
 
-export const LEXICON_LIST_LABELS: Record<LexiconList, string> = {
-  trending: 'Trending',
-  top: 'Top',
-  new: 'New',
-  all: 'All lexicons',
-};
-
 export const DEFAULT_LEXICON_LIST: LexiconList = 'trending';
 export const DEFAULT_LEXICON_WINDOW: Window = '7d';
 /** Accounts: how many publish a lexicon says more about reach than volume. */
 export const DEFAULT_LEXICON_METRIC: Metric = 'dids';
 
-/** What the main pane lists. */
+/** What is listed: a ranked list, a namespace, or a search. */
 export type LexiconScope =
   | { kind: 'list'; list: LexiconList }
   | { kind: 'namespace'; prefix: string }
@@ -48,12 +36,8 @@ export type LexiconScope =
 
 export type LexiconLocation = {
   scope: LexiconScope;
-  /** The lexicon open in the inspector. */
+  /** The lexicon open, on its own page. */
   nsid: string | null;
-  /** The open lexicon's recent records, in the main pane over its list. */
-  records: boolean;
-  /** One of those records, open in the inspector. */
-  peek: PeekTarget | null;
   window: Window;
   metric: Metric;
 };
@@ -146,14 +130,11 @@ export function parseLexiconLocation(
     scope = named ?? homeScopeFor(nsid);
   }
 
-  const records = nsid !== null && query.get('records') !== null;
   const windowParam = query.get('window');
   const byParam = query.get('by');
   return {
     scope,
     nsid,
-    records,
-    peek: records ? parsePeek(query.get('peek')) : null,
     window: isWindow(windowParam) ? windowParam : DEFAULT_LEXICON_WINDOW,
     metric: isMetric(byParam) ? byParam : DEFAULT_LEXICON_METRIC,
   };
@@ -176,10 +157,6 @@ export function lexiconAddress(loc: LexiconLocation): string {
       else if (scope.kind === 'namespace') query.set('ns', scope.prefix);
       else query.set('q', scope.term);
     }
-    if (loc.records) {
-      query.set('records', '1');
-      if (loc.peek) query.set('peek', `${loc.peek.did}/${loc.peek.collection}/${loc.peek.rkey}`);
-    }
   } else if (scope.kind === 'namespace') {
     path = `${BASE}/group/${encodeURIComponent(scope.prefix)}`;
   } else if (scope.kind === 'search') {
@@ -192,12 +169,4 @@ export function lexiconAddress(loc: LexiconLocation): string {
   if (loc.metric !== DEFAULT_LEXICON_METRIC) query.set('by', loc.metric);
   const qs = query.toString();
   return qs ? `${path}?${qs}` : path;
-}
-
-/** What the browser tab says, in the words the routes' own metadata uses. */
-export function lexiconTitle(loc: LexiconLocation): string {
-  if (loc.nsid) return `${loc.nsid} · Lexicons · Atmosphere Explorer`;
-  if (loc.scope.kind === 'namespace') return `${loc.scope.prefix} · Lexicons · Atmosphere Explorer`;
-  if (loc.scope.kind === 'search') return `${loc.scope.term} · Lexicons · Atmosphere Explorer`;
-  return 'Lexicons · Atmosphere Explorer · aturi.to';
 }

@@ -104,7 +104,7 @@ struct MembershipsToolView: View {
     private func loaded(_ account: MembershipsClient.Account) -> some View {
         let settled = model.isSettled
         let name = who(account)
-        let summary = Memberships.membershipSummary(lists: model.listTotal, verifications: model.verifications.value?.total)
+        let summary = Memberships.membershipSummary(lists: model.listTotal, verifications: model.verifications.value?.count)
         AccountCheckVerdict(
             title: settled ? "\(name) \(summary)" : "Looking up \(name)",
             text: settled ? standing(account) : "Asking Constellation which records point at this account.",
@@ -120,8 +120,8 @@ struct MembershipsToolView: View {
     // MARK: Verifications
 
     private var verificationsSection: some View {
-        let total = model.verifications.value?.total ?? 0
-        return ToolSection("Verifications", detail: total > 0 ? Labels.formatCount(total) : nil) {
+        let count = model.verifications.value?.count
+        return ToolSection("Verifications", detail: count.flatMap(Memberships.verificationsMeta)) {
             switch model.verifications {
             case .idle, .loading:
                 SkeletonRows(count: 2)
@@ -208,13 +208,7 @@ struct MembershipsToolView: View {
     }
 
     private var moreControls: some View {
-        let loaded = model.loadedRecords
-        let words: String
-        if let total = model.listTotal {
-            words = "\(Labels.formatCount(min(loaded, total))) of \(Labels.formatCount(total)) memberships loaded, newest first"
-        } else {
-            words = "\(Labels.formatCount(loaded)) memberships loaded, newest first"
-        }
+        let words = Memberships.loadedNote(loaded: model.loadedRecords, total: model.listTotal, shown: model.items.count)
         return VStack(alignment: .leading, spacing: 10) {
             if model.cursor != nil {
                 Button {

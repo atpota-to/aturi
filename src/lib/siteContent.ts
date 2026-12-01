@@ -121,7 +121,7 @@ export const ABOUT_PAGE: ContentPage = {
       blocks: [
         {
           kind: 'p',
-          text: 'Five surfaces share one catalog of clients and one URI parser, so they never disagree about where a record can be opened:',
+          text: 'Each part shares one catalog of clients and one URI parser, so none of them disagrees about where a record can be opened:',
         },
         {
           kind: 'ul',
@@ -129,7 +129,9 @@ export const ABOUT_PAGE: ContentPage = {
             '**Universal links.** Drop an `aturi.to/…` URL into a DM, a footer or a bio. The recipient lands on a preview of the record and picks which Atmosphere client to open it in. No login, no client lock-in.',
             '**The [Atmosphere Explorer](/explore).** Browse any account\'s PDS: every collection, every record, identity history, the PLC audit log, inbound backlinks, trending lexicons, and a live view of the firehose. Sign in with atproto OAuth to edit records in your own repo.',
             '**A [browser extension](/extension)** for Chrome, Firefox and Safari. Jump from a post in one client to the same post in another in one click, or flip on auto-redirect and have links rewritten to your preferred client before they load.',
-            '**The [waypoints packages](/docs).** The same catalog, link builders and URI resolution the other three run on, published to npm as `@aturi.to/waypoints` (zero runtime dependencies) and `@aturi.to/waypoints-react`, both MIT-licensed, so any app can add the same picker.',
+            '**The [waypoints packages](/docs).** The same catalog, link builders and URI resolution the rest run on, published to npm as `@aturi.to/waypoints` (zero runtime dependencies) and `@aturi.to/waypoints-react`, both MIT-licensed, so any app can add the same picker.',
+            '**[Tools](/tools).** Small single-purpose checks: a handle debugger, label and visibility checks, a record validator, an XRPC console, a live stream monitor and more. Most of them also open inside the Explorer, next to the account or record they read.',
+            '**The Aturi app** for iPhone and iPad, with the Explorer and the tools built in, and aturi.to links that open straight in it. It carries the Safari extension, as a small companion app does on the Mac.',
             '**The [Atmosphere MCP](/mcp).** The same reads, as tools an AI agent can call: resolve a link, read any repository, trace backlinks across every app, sample Jetstream. Keyless, read-only, and in beta.',
           ],
         },
@@ -213,7 +215,7 @@ export const CONTACT_PAGE: ContentPage = {
       blocks: [
         {
           kind: 'p',
-          text: 'For anything that is not a bug, a feature or a vulnerability — press, takedown requests, questions about the packages, or wanting to add a client to the waypoint catalog — email [contact@aturi.to](mailto:contact@aturi.to).',
+          text: 'For anything that is not a bug, a feature or a vulnerability — press, takedown requests, or questions about the packages — email [contact@aturi.to](mailto:contact@aturi.to).',
         },
         {
           kind: 'ul',
@@ -226,7 +228,7 @@ export const CONTACT_PAGE: ContentPage = {
         },
         {
           kind: 'p',
-          text: 'To add a client to the waypoint catalog, an issue or a pull request is better than an email — the catalog lives in one file and the [developer docs](/docs) describe its shape.',
+          text: 'To add a client to the waypoint catalog, open an [Add a waypoint issue](https://github.com/atpota-to/aturi/issues/new?template=add-waypoint.yml), or a pull request if you would rather add it yourself: the catalog lives in one file, and [CONTRIBUTING](https://github.com/atpota-to/aturi/blob/main/CONTRIBUTING.md#adding-a-waypoint) describes its shape. Email works too.',
         },
       ],
     },

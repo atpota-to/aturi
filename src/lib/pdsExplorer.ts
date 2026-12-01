@@ -1,31 +1,25 @@
 /**
- * Where the PDS explorer is, read from the address and written back to it,
- * and how it sorts and filters the accounts a host lists.
+ * Where the PDS page is, read from the address and written back to it, and
+ * how it sorts and filters the accounts a host lists.
  *
- * A PDS has one route, /explore/pds/{host}, so the rest is in the query, and
- * every view (Workbench, Files and Classic) reads the same one:
+ * A PDS has one route, /explore/pds/{host}, so the rest is in the query:
  *
- *   ?tab=overview|accounts|relays   which of the host's views; left off, the
- *                                   view's own default (the workbench opens
- *                                   on the overview, Files on the accounts)
+ *   ?tab=overview|accounts|relays   which part of the host; the page shows
+ *                                   all three, one under another
  *   ?status=active|inactive|<name>  accounts by how they stand on the host
  *   ?commit=24h|7d|30d|1y|dormant   accounts by when their repo last changed
  *   ?sort=handle|commit|status      the order, with ?dir=asc|desc only when
  *                                   it isn't that order's natural direction
- *   ?account=did:…                  one account open beside the list
+ *   ?account=did:…                  an account opened beside the list, from
+ *                                   a layout since removed; still read, so
+ *                                   such a link keeps its filters
  *
- * The account parameters belong to the accounts view: any of them implies
- * it, and they are dropped from any other.
+ * The account parameters belong to the accounts: any of them implies that
+ * tab, and they are dropped from any other.
  */
 
 export const PDS_TABS = ['overview', 'accounts', 'relays'] as const;
 export type PdsTab = (typeof PDS_TABS)[number];
-
-export const PDS_TAB_LABELS: Record<PdsTab, string> = {
-  overview: 'Overview',
-  accounts: 'Accounts',
-  relays: 'Relays',
-};
 
 /**
  * When an account's repo last changed, from the TID its head commit carries
@@ -194,12 +188,6 @@ export function pdsAddress(loc: PdsLocation, defaultTab: PdsTab | null = null): 
 /** A location with the account parameters back at their defaults. */
 export function withoutAccountParams(loc: PdsLocation): PdsLocation {
   return { ...loc, ...ACCOUNT_DEFAULTS };
-}
-
-/** What the browser tab says, in the words the route's own metadata uses. */
-export function pdsTitle(host: string, tab: PdsTab): string {
-  const base = `${host} · PDS · Atmosphere Explorer`;
-  return tab === 'overview' ? base : `${PDS_TAB_LABELS[tab]} · ${base}`;
 }
 
 // ─── Standing ────────────────────────────────────────────────────────────────

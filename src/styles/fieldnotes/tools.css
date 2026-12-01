@@ -1214,8 +1214,11 @@ button.fn-sm-row-main:hover {
     color: var(--text-tertiary);
   }
 
+  /* Its column is as wide as the match count under it; held to its own
+     width at the column's end, Live reads as a tally, not an empty field. */
   .fn-sm-toolbar .fn-sm-tally {
     grid-area: tally;
+    justify-self: end;
     display: inline-flex;
     align-items: center;
     gap: 6px;

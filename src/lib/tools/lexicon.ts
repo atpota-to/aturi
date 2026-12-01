@@ -26,6 +26,7 @@ import { isValidNsid } from '@/utils/atproto/spaceUri';
 import { publisherForNsid } from '@/utils/ufos/nsid';
 import { summarizeLexicon } from '@/lib/lexiconSchema';
 import { isDid, pdsEndpointFrom, type DidDocLike } from './handle';
+import { quoted } from './messages';
 
 export const LEXICON_SCHEMA_COLLECTION = 'com.atproto.lexicon.schema';
 
@@ -133,7 +134,7 @@ export function readLexiconRecords(records: string[]): LexiconTxtReading {
     return { did: null, absent: false, problem: 'The record must read exactly did=<DID>, with no spaces and in lower case.' };
   }
   if (!isDid(did)) {
-    return { did: null, absent: false, problem: `"${did}" is not a valid did:plc or did:web identifier.` };
+    return { did: null, absent: false, problem: `${quoted(did)} is not a valid did:plc or did:web identifier.` };
   }
   return { did, absent: false, problem: null };
 }

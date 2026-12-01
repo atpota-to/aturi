@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import ExplorerRoute from '@/components/explore/workbench/ExplorerRoute';
+import ExplorerRoute from '@/components/explore/ExplorerRoute';
 
 type Params = { repo: string; collection: string; rkey: string };
 

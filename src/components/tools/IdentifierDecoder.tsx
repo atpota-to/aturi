@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Binary, ExternalLink } from 'lucide-react';
 import { toolHref } from '@/lib/tools/catalog';
 import { claimMeaning, decodeIdentifier, isSensitiveInput, type Decoded } from '@/lib/tools/decode';
-import { ToolEmpty, ToolFact, ToolFacts, ToolForm, ToolIntro, ToolJson, ToolSection, ToolShell, ToolCard } from './ToolFrame';
+import { ToolError, ToolFact, ToolFacts, ToolForm, ToolIntro, ToolJson, ToolSection, ToolShell, ToolCard } from './ToolFrame';
 import { useToolQuery } from './useToolQuery';
 
 const SLUG = 'decode';
@@ -134,9 +134,7 @@ export default function IdentifierDecoder() {
       }
     >
       {input && readings.length === 0 && (
-        <ToolEmpty>
-          That does not read as a TID, CID, at:// URI, DID, key, NSID, handle, timestamp or token.
-        </ToolEmpty>
+        <ToolError>That does not read as a TID, CID, at:// URI, DID, key, NSID, handle, timestamp or token.</ToolError>
       )}
 
       {readings.map((decoded) => (

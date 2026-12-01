@@ -460,7 +460,7 @@ export default function MutualBlocks() {
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
 
       {actor && !scan && run.status === 'loading' && (
         <>

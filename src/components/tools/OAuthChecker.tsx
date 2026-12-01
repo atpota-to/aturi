@@ -9,6 +9,7 @@ import {
   clientVerdict,
   parseClientId,
   readLoopbackClient,
+  servedDocument,
   type ClientMetadataProbe,
   type OAuthCheck,
 } from '@/lib/tools/oauth';
@@ -162,7 +163,8 @@ function ClientView({
   const probe = run.status === 'loading' ? undefined : (run.data ?? null);
   const checks = loopback ? loopback.checks : buildClientChecks(probe, input.clientId);
   const verdict = clientVerdict(checks, input.kind);
-  const document = loopback ? loopback.document : probe?.document;
+  // Only a document that was served: an error response's JSON is not one.
+  const document = loopback ? loopback.document : servedDocument(probe);
   const fields = typeof document === 'object' && document !== null ? (document as Record<string, unknown>) : null;
   const kind = describeKind(document);
   const scope = typeof fields?.scope === 'string' ? fields.scope : null;

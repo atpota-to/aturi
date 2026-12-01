@@ -356,7 +356,13 @@ export type FlowStub = { parent: ThreadPost; hidden: number; x: number; y: numbe
  * The thread as a left-to-right tree of cards. Replies go most-discussed
  * first, `perNode` at a time, with a stub saying how many more there are; a
  * folded post shows how many replies it hides. `y` is a row index times
- * `rowHeight`, parents centred on their children.
+ * `rowHeight`.
+ *
+ * A parent sits level with its first reply rather than centred on all of
+ * them, so the first post is always in the top row and every post's way
+ * back up to it runs up and to the left. Centred, a post with a few hundred
+ * replies sat thousands of pixels below the top, and the post a page was
+ * about opened with neither its parent nor the first post anywhere near.
  */
 export function flowLayout(
   root: ThreadPost,
@@ -390,7 +396,7 @@ export function flowLayout(
         stubs.push({ parent: p, hidden, x: (col + 1) * colWidth, y: sy });
         ys.push(sy);
       }
-      y = (Math.min(...ys) + Math.max(...ys)) / 2;
+      y = ys[0];
     }
     cards.push({ post: p, x: col * colWidth, y, folded: isFolded ? p.size - 1 : 0 });
     return y;
@@ -449,10 +455,12 @@ export type PlacedNode = { key: string; x: number; y: number; w: number; h: numb
 
 /**
  * Left to right, one column per depth, each column as wide as its widest
- * card. Leaves stack top to bottom; a parent sits level with the middle of
- * its children, and a parent taller than its children pushes the whole
- * subtree down so nothing overlaps. Cards can be any height, which the
- * thread explorer needs: a post is taller than a person.
+ * card. Leaves stack top to bottom, and a parent sits level with its first
+ * child, so the root is always top left and the way from any card back up
+ * to it runs up and to the left (see flowLayout for why not centred). A
+ * parent taller than its children holds the next subtree down so nothing
+ * overlaps. Cards can be any height, which the thread explorer needs: a
+ * post is taller than a person.
  */
 export function treeLayout(
   root: TreeNode,
@@ -467,30 +475,17 @@ export function treeLayout(
   const colX = colWidth.map((_, i) => colWidth.slice(0, i).reduce((s, w) => s + w + colGap, 0));
 
   const placed = new Map<string, PlacedNode>();
-  const shift = (n: TreeNode, dy: number) => {
-    placed.get(n.key)!.y += dy;
-    n.children.forEach((c) => shift(c, dy));
-  };
-  // Places `n` with its subtree starting at `top`; returns the subtree's bottom.
+  // Places `n` and its subtree from `top` down, `n` level with its first
+  // child; returns the subtree's bottom.
   const place = (n: TreeNode, depth: number, top: number, parent: string | null): number => {
-    const me: PlacedNode = { key: n.key, x: colX[depth], y: top, w: n.w, h: n.h, parent, depth };
-    placed.set(n.key, me);
-    if (!n.children.length) return top + n.h;
+    placed.set(n.key, { key: n.key, x: colX[depth], y: top, w: n.w, h: n.h, parent, depth });
     let cursor = top;
     let bottom = top;
     for (const c of n.children) {
       bottom = place(c, depth + 1, cursor, n.key);
       cursor = bottom + rowGap;
     }
-    const first = placed.get(n.children[0].key)!;
-    const last = placed.get(n.children[n.children.length - 1].key)!;
-    me.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - n.h / 2;
-    if (me.y < top) {
-      const dy = top - me.y;
-      shift(n, dy);
-      bottom += dy;
-    }
-    return Math.max(bottom, me.y + n.h);
+    return Math.max(bottom, top + n.h);
   };
   const height = place(root, 0, 0, null);
   const nodes = [...placed.values()];

@@ -40,7 +40,7 @@ import { useToolQuery, useToolRun } from './useToolQuery';
 const SLUG = 'feed';
 const EXAMPLES = [
   { label: 'Discover', value: 'https://bsky.app/profile/bsky.app/feed/whats-hot' },
-  { label: 'For You', value: 'at://did:plc:3guzzweuqraryl3rdkimjamk/app.bsky.feed.generator/for-you' },
+  { label: 'Bluesky Team', value: 'https://bsky.app/profile/bsky.app/feed/bsky-team' },
   { label: 'Science', value: 'https://bsky.app/profile/did:plc:jfhpnnst6flqway4eaeqzj2a/feed/for-science' },
 ];
 

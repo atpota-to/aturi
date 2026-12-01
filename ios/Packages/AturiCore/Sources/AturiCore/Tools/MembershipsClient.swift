@@ -69,10 +69,20 @@ public struct MembershipsClient: Sendable {
         /// own total counts a few records it no longer returns; its total
         /// only when there are more.
         public var total: Int
+        /// How many of them Bluesky counts: the AppView's own list for the
+        /// account, which is the authority on it and covers records past
+        /// the page read here.
+        public var counted: Int
 
-        public init(items: [Memberships.Verification], total: Int) {
+        public init(items: [Memberships.Verification], total: Int, counted: Int = 0) {
             self.items = items
             self.total = total
+            self.counted = counted
+        }
+
+        /// The pair the headline and the section heading read.
+        public var count: Memberships.VerificationCount {
+            Memberships.VerificationCount(counted: counted, records: total)
         }
     }
 
@@ -120,7 +130,7 @@ public struct MembershipsClient: Sendable {
     /// it falls back to the bare identity rather than failing.
     public func loadAccount(_ actor: String) async throws -> Account {
         guard let did = await labels.resolveActor(actor) else {
-            throw AccountCheckError("\(actor) does not resolve to an account. Check the spelling, or use its DID.")
+            throw AccountCheckError(ToolMessages.accountNotFound(actor))
         }
         try Task.checkCancellation()
         guard let profile = await appView.getProfile(did) else {
@@ -252,8 +262,9 @@ public struct MembershipsClient: Sendable {
             throw AccountCheckError("Constellation did not answer. Try again in a moment.")
         }
         let records = page.records
+        let counted = considered.filter(\.isValid).count
         if records.isEmpty {
-            return VerificationList(items: [], total: 0)
+            return VerificationList(items: [], total: 0, counted: counted)
         }
 
         let slingshot = slingshot
@@ -291,6 +302,6 @@ public struct MembershipsClient: Sendable {
         } else {
             total = items.count
         }
-        return VerificationList(items: Memberships.sortVerifications(items), total: total)
+        return VerificationList(items: Memberships.sortVerifications(items), total: total, counted: counted)
     }
 }

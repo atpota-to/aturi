@@ -30,9 +30,8 @@ export default function CollectionRecordRow({
   collection: string;
   onToggleSelect: (uri: string) => void;
   /**
-   * The record open beside the list (the workbench's inspector): the row
-   * wears the selected fill. Never set on the collection page, where a row
-   * leaves for the record's own page.
+   * The record open beside the list (CollectionInspector): the row wears
+   * the selected fill.
    */
   current?: boolean;
 }) {

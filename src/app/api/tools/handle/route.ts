@@ -1,5 +1,15 @@
 import { NextRequest } from 'next/server';
-import { normalizeHandleInput, type DnsProbe, type HandleProbe, type HttpProbe } from '@/lib/tools/handle';
+import {
+  normalizeHandleInput,
+  providerHostFor,
+  readDnsRecords,
+  readUserDomains,
+  readWellKnown,
+  type DnsProbe,
+  type HandleProbe,
+  type HttpProbe,
+  type ProviderProbe,
+} from '@/lib/tools/handle';
 import { GuardedFetchError, guardedFetch } from '@/lib/tools/server/guardedFetch';
 import { toolError, toolJson } from '@/lib/tools/server/respond';
 import { readTxtAnswer } from '@/lib/tools/txt';
@@ -23,9 +33,16 @@ export const dynamic = 'force-dynamic';
  * they mean is decided by the page (src/lib/tools/handle.ts), which keeps
  * this route a thin observer.
  *
- * The input must be a syntactically valid handle, so the only URL this ever
- * fetches is that fixed path on that host, and the host is cleared by the
- * same guard as every other server-side fetch here.
+ * When neither names a DID, the handle's parent domain is asked one more
+ * thing: whether it is a PDS that gives out handles under itself
+ * (`describeServer`'s `availableUserDomains`). A handle like
+ * `alice.bsky.social` is then the provider's to resolve, and the page can say
+ * that no account has it rather than tell its reader to publish a DNS record
+ * on a domain they do not own.
+ *
+ * The input must be a syntactically valid handle, so the only URLs this ever
+ * fetches are those fixed paths on that host and its parent, and each host is
+ * cleared by the same guard as every other server-side fetch here.
  */
 
 const DNS_TIMEOUT_MS = 5000;
@@ -93,6 +110,26 @@ async function readWellKnownFile(handle: string): Promise<HttpProbe> {
   }
 }
 
+/** A describeServer answer is a few hundred bytes. */
+const DESCRIBE_MAX_BYTES = 16 * 1024;
+
+async function readProvider(handle: string): Promise<ProviderProbe | null> {
+  const host = providerHostFor(handle);
+  if (!host) return null;
+  try {
+    const res = await guardedFetch(`https://${host}/xrpc/com.atproto.server.describeServer`, {
+      maxBytes: DESCRIBE_MAX_BYTES,
+      httpsOnly: true,
+      accept: 'application/json',
+    });
+    if (res.status !== 200 || res.truncated) return null;
+    const userDomains = readUserDomains(JSON.parse(res.text));
+    return userDomains ? { host, userDomains } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const raw = request.nextUrl.searchParams.get('handle');
   if (!raw) {
@@ -104,6 +141,9 @@ export async function GET(request: NextRequest) {
   const { handle } = input;
   const [dns, http] = await Promise.all([lookupTxt(`_atproto.${handle}`), readWellKnownFile(handle)]);
   const probe: HandleProbe = { handle, dns, http };
+  if (!readDnsRecords(dns.records).did && !readWellKnown(http).did) {
+    probe.provider = await readProvider(handle);
+  }
   // Short: someone fixing a record reloads to see whether it took.
   return toolJson({ ok: true, ...probe }, 20);
 }

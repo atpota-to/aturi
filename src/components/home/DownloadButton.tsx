@@ -69,7 +69,7 @@ export default function DownloadButton({
         className="fn-dl-button"
         data-variant={variant}
       >
-        {detected === 'firefox' ? <Download size={16} /> : <Chrome size={16} />}
+        {detected === 'chrome' ? <Chrome size={16} /> : <Download size={16} />}
         <span>{label}</span>
       </a>
       {showFallback &&
@@ -161,9 +161,10 @@ export function BrowserFallbackList({
  *
  * Detection still decides the emphasis: the visitor's own browser comes
  * first and takes the moss outline, so a Firefox visitor sees Firefox
- * leading. On an unsupported browser (Safari, Edge) nothing is
- * emphasised and the caption says the extension is available for the
- * listed ones instead.
+ * leading. On an unsupported browser (Edge, or Safari before the App
+ * Store listing is configured) nothing is emphasised and the caption says
+ * the extension is available for the listed ones instead. Safari's button
+ * opens the App Store: the extension comes inside the Aturi app.
  */
 export function ExtensionBrowserLinks() {
   const browser = useDetectedBrowser();

@@ -14,6 +14,7 @@
  * has no document at all, and its metadata is derived from the URL itself.
  */
 
+import { statusLine } from './messages';
 import { analyzeScopeString } from './oauthScopes';
 
 export type OAuthCheckStatus = 'pass' | 'warn' | 'fail' | 'info' | 'skip' | 'pending';
@@ -235,6 +236,42 @@ export function redirectUriProblem(uri: string, application: 'web' | 'native', c
 }
 
 /**
+ * The document to grade, when the address served one: a JSON object in a
+ * 2xx response. A body that came with any other status is the host's error
+ * page or error JSON, and grading its fields as client metadata would list
+ * every rule as broken for a document that was never sent.
+ */
+export function servedDocument(probe: ClientMetadataProbe | null | undefined): Doc | null {
+  if (!probe || probe.status !== 'answered') return null;
+  const status = probe.httpStatus ?? 0;
+  if (status < 200 || status > 299) return null;
+  return isObject(probe.document) ? probe.document : null;
+}
+
+/** What a response that is not the document carried, as one line of evidence. */
+function bodyLine(probe: ClientMetadataProbe): string | null {
+  if (isObject(probe.document)) {
+    const names = [...Object.keys(probe.document), ...(probe.otherFields ?? [])];
+    return names.length ? `→ a JSON object with ${names.join(', ')}` : '→ an empty JSON object';
+  }
+  return probe.bodyProblem ? `→ ${probe.bodyProblem}` : null;
+}
+
+/** What to do about a status other than 200, where one thing is likely. */
+function statusFix(status: number): string[] | undefined {
+  if (status === 404 || status === 410) {
+    return ['Nothing is published at this address. Check the client_id for a typo, or publish the document here.'];
+  }
+  if (status === 401 || status === 403) {
+    return ['Authorization servers fetch the document without credentials, so it has to be public.'];
+  }
+  if (status === 429 || status >= 500) {
+    return ['This may pass: check again in a moment. A server that gets the same answer will not let anyone sign in.'];
+  }
+  return undefined;
+}
+
+/**
  * One row for everything that reads the document, when there is none. Nine
  * rows saying "not checked" would bury the one that says why.
  */
@@ -300,12 +337,25 @@ function servedCheck(probe: ClientMetadataProbe): OAuthCheck {
       fix: [`Serve the document at this exact URL, or use ${probe.finalUrl} as the client_id.`],
     };
   }
-  if (probe.httpStatus !== 200) {
+  const status = probe.httpStatus ?? 0;
+  if (status < 200 || status > 299) {
+    const body = bodyLine(probe);
+    if (body) detail.push(body);
     return {
       id: 'served',
       status: 'fail',
       title,
-      summary: `The address answered HTTP ${probe.httpStatus}. The status must be exactly 200.`,
+      summary: `The address answered HTTP ${statusLine(status)} instead of the document. The status must be exactly 200.`,
+      detail,
+      fix: statusFix(status),
+    };
+  }
+  if (status !== 200) {
+    return {
+      id: 'served',
+      status: 'fail',
+      title,
+      summary: `The address answered HTTP ${statusLine(status)}. The status must be exactly 200.`,
       detail,
     };
   }
@@ -718,8 +768,8 @@ export function buildClientChecks(probe: ClientMetadataProbe | null | undefined,
     ];
   }
   const served = servedCheck(probe);
-  const doc = probe.document;
-  if (!isObject(doc)) return [served, NO_DOCUMENT];
+  const doc = servedDocument(probe);
+  if (!doc) return [served, NO_DOCUMENT];
   return [
     served,
     clientIdCheck(doc, clientId),
@@ -881,6 +931,10 @@ export function clientVerdict(checks: OAuthCheck[], kind: 'hosted' | 'loopback')
   }
   const failures = checks.filter((c) => c.status === 'fail');
   const warnings = checks.filter((c) => c.status === 'warn');
+  // Nothing was served to hold to the profile's rules, so none is counted.
+  if (failures.length > 0 && checks.some((c) => c.id === NO_DOCUMENT.id && c.status === 'skip')) {
+    return { tone: 'fail', title: 'No client metadata to check', text: failures[0].summary };
+  }
   if (failures.length > 0) {
     return {
       tone: 'fail',

@@ -39,8 +39,7 @@ import {
 
 /**
  * Where an account's views are, spelled as the explorer spells the repo.
- * `audit` is the PLC log: Classic's Log tab, and the overview's Log section
- * in Workbench and Files.
+ * `audit` is the PLC log, the repo page's Log tab.
  */
 export function accountViewHref(identity: IdentityBundle, tab: 'labels' | 'visibility' | 'audit'): string {
   return `/explore/${encodeRepo(identity.handle || identity.did)}?tab=${tab}`;
@@ -418,9 +417,8 @@ function CreatedRow({ identity }: { identity: IdentityBundle }) {
 }
 
 /**
- * The card's rows, for the account card (RepoExplorer's AccountCard), which
- * the workbench rail, the Files rail and Classic's sidebar all draw: the
- * account's age, then the two checks.
+ * The card's rows, for the account card (RepoExplorer's AccountCard) the
+ * sidebar draws: the account's age, then the two checks.
  */
 export default function AccountChecks({ identity }: { identity: IdentityBundle }) {
   const { labels, visibility } = useAccountChecks(identity.did);

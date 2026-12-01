@@ -57,18 +57,28 @@
   gap: 12px;
 }
 
+/* The breadcrumb and the copy-link chip share one line at every width. A
+   group name too long for a phone wraps inside the breadcrumb, rather than
+   pushing the chip onto a line of its own. */
 .fn-tool-head-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px 12px;
+}
+
+.fn-tool-head-top > :last-child {
+  flex: none;
 }
 
 .fn-tool-crumb {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 2px 7px;
+  min-width: 0;
+  /* Centred on the chip while it is one line. */
+  min-height: 26px;
 }
 
 .fn-tool-crumb a {
@@ -1189,6 +1199,31 @@ a.fn-tool-row-title:hover {
   color: var(--text-tertiary);
 }
 
+/* The mark on a method that needs a signed-in session: a small pill after
+   its name, on its group's heading when the whole namespace needs one, and
+   once in the note above the list that says what it means. */
+.fn-tool-xrpc-session {
+  gap: 3px;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.fn-tool-xrpc-group-head .fn-tool-xrpc-session {
+  margin: 0 6px 0 0;
+}
+
+.fn-tool-xrpc-session-note {
+  margin: 0 0 12px;
+}
+
+.fn-tool-xrpc-session-note .fn-tool-xrpc-session {
+  margin: 0 1px;
+}
+
 /* ---------- Request and response ----------
    Side by side on a desktop: the form keeps a fixed measure and the
    response takes what is left, since JSON wants the width. */
@@ -1712,6 +1747,84 @@ a.fn-tool-row-title:hover {
   color: var(--text-faint);
 }
 
+/* Below 900px the five columns do not fit beside each other at any width
+   that keeps an identifier whole (they need about 950px), and a sideways
+   scroll hides most of them. Each row becomes a card instead: the input as
+   its title, then the rest as labelled lines, each label taken from the
+   cell's data-label. The header row stays for screen readers. */
+@media (max-width: 900px) {
+  .fn-tool-resolve-table {
+    min-width: 0;
+  }
+
+  .fn-tool-resolve-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .fn-tool-resolve-table tbody,
+  .fn-tool-resolve-table tr {
+    display: block;
+  }
+
+  .fn-tool-resolve-table tr {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .fn-tool-resolve-table tr:first-child {
+    border-top: 0;
+  }
+
+  .fn-tool-resolve-table td {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 3px 0;
+    border-top: 0;
+  }
+
+  .fn-tool-resolve-table td::before {
+    content: attr(data-label);
+    padding-top: 2px;
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  .fn-tool-resolve-table td > * {
+    grid-column: 2;
+  }
+
+  .fn-tool-resolve-table td[data-mono] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* The input is the row's title, so it needs no label. */
+  .fn-tool-resolve-table td[data-mono]:first-child {
+    display: block;
+    padding: 0 0 6px;
+    font-weight: 600;
+  }
+
+  .fn-tool-resolve-table td:first-child::before {
+    content: none;
+  }
+
+  .fn-tool-resolve-note {
+    min-width: 0;
+    max-width: none;
+  }
+}
+
 /* ==========================================================================
    Identifier decoder (/tools/decode)
    Only what this tool alone needs, under fn-tool-decode-.
@@ -1930,10 +2043,64 @@ a.fn-tool-row-title:hover {
 
 .fn-tool-activity-month {
   grid-row: 1;
+  min-width: 0;
   font-size: 11px;
   line-height: 14px;
   white-space: nowrap;
   color: var(--text-tertiary);
+}
+
+/* The name holds at the scroller's left edge, past the weekday gutter, for
+   as long as its month has room for it (ActivityHeatmap sets data-cut once
+   it has not). */
+.fn-tool-activity-month > span {
+  position: sticky;
+  left: var(--fn-tool-activity-gutter);
+}
+
+.fn-tool-activity-month[data-cut] > span {
+  visibility: hidden;
+}
+
+/* Where the grid runs on past an edge of the scroller, that edge fades into
+   the card, so a phone showing three months can be seen to hold more. The
+   fade starts below the month names, which stay crisp. */
+.fn-tool-activity-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.fn-tool-activity-frame::before,
+.fn-tool-activity-frame::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  z-index: 2;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.fn-tool-activity-frame::before {
+  left: var(--fn-tool-activity-gutter);
+  background: linear-gradient(to right, var(--bg-secondary), transparent);
+}
+
+.fn-tool-activity-frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-secondary), transparent);
+}
+
+.fn-tool-activity-frame[data-before]::before,
+.fn-tool-activity-frame[data-after]::after {
+  opacity: 1;
+}
+
+.fn-tool-activity-map[data-compact] .fn-tool-activity-frame::before,
+.fn-tool-activity-map[data-compact] .fn-tool-activity-frame::after {
+  top: 16px;
 }
 
 /* The weekday gutter: one strip down the seven rows, held at the left edge
@@ -3081,7 +3248,9 @@ button.fn-tool-activity-stat:focus-visible {
   grid-template-areas:
     'map inspect'
     'map legend';
-  grid-template-rows: 1fr auto;
+  /* The legend follows what is beside the map rather than sinking to the
+     foot of a map taller than it. */
+  grid-template-rows: auto 1fr;
   gap: 16px 24px;
   align-items: start;
 }
@@ -3262,8 +3431,23 @@ button.fn-tool-activity-stat:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Room is kept for a card, so the list below does not jump while a pointer
+   moves down it. With nothing chosen the room holds the instruction, drawn
+   as an empty card rather than left as a gap above the list. */
 .fn-tool-mutuals-inspect-head {
   min-height: 132px;
+  display: flex;
+  flex-direction: column;
+}
+
+.fn-tool-mutuals-inspect-head > .fn-tool-note {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--border-medium);
+  border-radius: var(--radius-card);
 }
 
 .fn-tool-mutuals-top {

@@ -123,6 +123,35 @@ final class OAuthCheckerTests: XCTestCase {
         XCTAssertEqual(OAuthChecker.clientVerdict(unreachable, kind: .hosted).tone, .fail)
     }
 
+    func testAnErrorResponseIsNotGradedAsClientMetadata() {
+        // A rate limiter's JSON: narrowed to no known fields, with the rest named.
+        var limited = probe(.object([:]), httpStatus: 429)
+        limited.otherFields = ["error", "message"]
+        let checks = OAuthChecker.buildClientChecks(.done(limited), clientId: clientID)
+        XCTAssertEqual(checks.map(\.id), ["served", "document"])
+        XCTAssertEqual(checks.map(\.status), [.fail, .skip])
+        XCTAssertEqual(checks[0].summary, "The address answered HTTP 429 Too Many Requests instead of the document. The status must be exactly 200.")
+        XCTAssertTrue(checks[0].detail.contains("→ a JSON object with error, message"))
+        XCTAssertTrue(checks[0].fix.first?.hasPrefix("This may pass") == true)
+        XCTAssertNil(OAuthChecker.servedDocument(limited))
+        let verdict = OAuthChecker.clientVerdict(checks, kind: .hosted)
+        XCTAssertEqual(verdict.title, "No client metadata to check")
+        XCTAssertEqual(verdict.text, checks[0].summary)
+
+        // Even a body that happens to look like the document is not one under a 404.
+        let missing = OAuthChecker.buildClientChecks(.done(probe(doc(), httpStatus: 404)), clientId: clientID)
+        XCTAssertEqual(missing.count, 2)
+        XCTAssertTrue(missing[0].detail.contains { $0.hasPrefix("→ a JSON object with application_type, client_id, ") })
+        assertMatches(missing[0].fix.first, "Nothing is published at this address")
+
+        let page = OAuthChecker.buildClientChecks(.done(probe(nil, httpStatus: 403, bodyProblem: "The address returns a web page rather than JSON.")), clientId: clientID)
+        XCTAssertTrue(page[0].detail.contains("→ The address returns a web page rather than JSON."))
+
+        // Another 2xx still carries a document, which is still read.
+        XCTAssertEqual(OAuthChecker.buildClientChecks(.done(probe(doc(), httpStatus: 203)), clientId: clientID).count, 10)
+        XCTAssertEqual(OAuthChecker.servedDocument(probe(doc())), doc())
+    }
+
     func testClientIdMustRepeatTheURLExactly() {
         XCTAssertEqual(statusOf(doc(["client_id": .string("\(clientID)/")]), "client_id"), .fail)
         XCTAssertEqual(statusOf(doc(["client_id": nil]), "client_id"), .fail)

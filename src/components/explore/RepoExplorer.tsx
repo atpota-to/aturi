@@ -180,8 +180,7 @@ function RepoView({ identity }: { identity: IdentityBundle }) {
  * The account card: the AppView profile (unless the visitor hid the rich
  * preview), its relationships once read (ExchangeCard), the repo's identity
  * rows, then its label and visibility checks. Shared by the repo page and
- * the collection page's sidebar, and drawn by the Workbench and Files rails
- * too, so the checks are on every layout's card.
+ * the account's sidebar (RailAccount).
  */
 export function AccountCard({
   identity,
@@ -208,10 +207,12 @@ export function AccountCard({
 }
 
 /**
- * Subtle inline "Hide / Show rich preview" control beneath the profile card —
- * the repo-page sibling of the record page's rich-preview switch. Hiding the
- * card leaves the always-present identity row. Persists the choice via the
- * preferences store so it carries across pages and devices.
+ * Subtle inline "Hide / Show profile" control beneath the account card, the
+ * repo page's sibling of the record page's rich-preview switch. What it
+ * hides is the Bluesky profile (avatar, name, bio, counts); the card keeps
+ * the handle as its head and the identity rows under it. Persists the
+ * choice via the preferences store (the `profile` repo section) so it
+ * carries across pages and devices.
  */
 export function ProfileViewSwitch({
   minimal,
@@ -223,7 +224,7 @@ export function ProfileViewSwitch({
   return (
     <button type="button" onClick={onToggle} className="fx-textlink">
       {minimal ? <Eye size={13} aria-hidden /> : <EyeOff size={13} aria-hidden />}
-      {minimal ? 'Show rich preview' : 'Hide rich preview'}
+      {minimal ? 'Show profile' : 'Hide profile'}
     </button>
   );
 }
@@ -277,8 +278,8 @@ function IdentityRow({ identity }: { identity: IdentityBundle }) {
 }
 
 /**
- * The tabs a visitor sees: Stats goes with the "Repo at a glance" section
- * when they hide it in Settings.
+ * The tabs a visitor sees: Stats goes when they hide it in Settings (the
+ * `repoGlance` section, "Stats tab" there).
  */
 export function useRepoTabs(): readonly { id: RepoTabId; label: string }[] {
   const { prefs, loading } = usePreferences();

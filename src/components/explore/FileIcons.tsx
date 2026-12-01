@@ -1,14 +1,14 @@
-import LexiconFavicon from '../tabs/LexiconFavicon';
+import LexiconFavicon from './tabs/LexiconFavicon';
 
 /**
- * The two glyphs of the Files view, drawn here rather than borrowed from an
- * icon set so they can take the theme's own tones (workbench.css) and carry
+ * The two glyphs of the Files display, drawn here rather than borrowed from
+ * an icon set so they can take the theme's own tones (explorer.css) and carry
  * what a file browser's icons carry: a folder wears the icon of the site its
  * namespace reverses to, and a file wears its kind, the way a document's
  * icon wears its extension.
  *
- * Both fill the box their parent gives them; the list layout draws them at
- * text size and the icon layout large.
+ * Both fill the box their parent gives them; the path bar draws them at
+ * text size and the tiles large.
  */
 
 /** A folder: a namespace or a collection. `prefix` puts its site's icon on the front. */

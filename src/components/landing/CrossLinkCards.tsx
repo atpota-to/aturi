@@ -23,9 +23,9 @@ const CARDS: Card[] = [
       <>
         Share{' '}
         <code>
-          aturi.to/<wbr />handle/<wbr />collection/<wbr />rkey
+          aturi.to/<wbr />profile/<wbr />…
         </code>
-        {' '}and let visitors choose the app, or build the same picker into yours.
+        {' '}links and let visitors choose the app, or build the same picker into yours.
       </>
     ),
   },
@@ -47,7 +47,9 @@ const CARDS: Card[] = [
     key: 'explore',
     href: '/explore',
     icon: <Telescope size={18} />,
-    title: 'Atmosphere Explorer',
+    // "Explorer", as the bar's Explore menu names it: "Atmosphere Explorer"
+    // wrapped to two lines in the four-across row and set it out of line.
+    title: 'Explorer',
     body: "Browse any account's PDS records, identity history, and backlinks.",
   },
   {
