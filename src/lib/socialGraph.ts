@@ -107,6 +107,79 @@ export function breakdown(people: Iterable<GraphPerson>): Record<Relation, numbe
   return counts;
 }
 
+/* ------------------------------------------------------------------ */
+/* Exchange: engagement in and out, as relationships                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Accounts that engaged with the subject (in), that the subject engaged with
+ * (out), and both. `in` and `out` each include the accounts counted in
+ * `both`; `reach` is everyone on either side, counted once.
+ */
+export type ExchangeTotals = { in: number; out: number; both: number; reach: number };
+
+export function exchangeTotals(people: Iterable<Pick<GraphPerson, 'in' | 'out'>>): ExchangeTotals {
+  const t = { in: 0, out: 0, both: 0, reach: 0 };
+  for (const p of people) {
+    if (p.in > 0) t.in += 1;
+    if (p.out > 0) t.out += 1;
+    if (p.in > 0 && p.out > 0) t.both += 1;
+    if (p.in > 0 || p.out > 0) t.reach += 1;
+  }
+  return t;
+}
+
+/** How many accounts took part in each kind of engagement, each way. */
+export function kindReach(
+  people: Iterable<Pick<GraphPerson, 'inKinds' | 'outKinds'>>,
+): { in: Record<EngagementKind, number>; out: Record<EngagementKind, number> } {
+  const zero = () => Object.fromEntries(ENGAGEMENT_KINDS.map((k) => [k, 0])) as Record<EngagementKind, number>;
+  const out = { in: zero(), out: zero() };
+  for (const p of people) {
+    for (const k of ENGAGEMENT_KINDS) {
+      if ((p.inKinds[k] ?? 0) > 0) out.in[k] += 1;
+      if ((p.outKinds[k] ?? 0) > 0) out.out[k] += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * Accounts with engagement both ways, the most mutual first: ranked by the
+ * smaller side, so forty likes one way and one back sits below ten each way,
+ * then by the total.
+ */
+export function backAndForth<P extends Pick<GraphPerson, 'did' | 'in' | 'out'>>(people: Iterable<P>, limit = Infinity): P[] {
+  return [...people]
+    .filter((p) => p.in > 0 && p.out > 0)
+    .sort(
+      (a, b) =>
+        Math.min(b.in, b.out) - Math.min(a.in, a.out) || b.in + b.out - (a.in + a.out) || (a.did < b.did ? -1 : 1),
+    )
+    .slice(0, limit);
+}
+
+/**
+ * Distinct accounts engaging each way per day: `days` buckets of 24 hours
+ * from `t0`. Events outside them and events from `exclude` are dropped.
+ */
+export function dailyReach(
+  inbound: readonly EngagementEvent[],
+  outbound: readonly EngagementEvent[],
+  { t0, days = WINDOW_DAYS, exclude = null }: { t0: number; days?: number; exclude?: string | null },
+): { in: number[]; out: number[] } {
+  const bucket = (events: readonly EngagementEvent[]) => {
+    const sets = Array.from({ length: days }, () => new Set<string>());
+    for (const ev of events) {
+      if (!ev?.did || ev.did === exclude || !Number.isFinite(ev.at)) continue;
+      const i = Math.floor((ev.at - t0) / DAY_MS);
+      if (i >= 0 && i < days) sets[i].add(ev.did);
+    }
+    return sets.map((s) => s.size);
+  };
+  return { in: bucket(inbound), out: bucket(outbound) };
+}
+
 /**
  * Orbit radius in [0, 1], 0 being the subject.
  *
@@ -283,7 +356,13 @@ export type FlowStub = { parent: ThreadPost; hidden: number; x: number; y: numbe
  * The thread as a left-to-right tree of cards. Replies go most-discussed
  * first, `perNode` at a time, with a stub saying how many more there are; a
  * folded post shows how many replies it hides. `y` is a row index times
- * `rowHeight`, parents centred on their children.
+ * `rowHeight`.
+ *
+ * A parent sits level with its first reply rather than centred on all of
+ * them, so the first post is always in the top row and every post's way
+ * back up to it runs up and to the left. Centred, a post with a few hundred
+ * replies sat thousands of pixels below the top, and the post a page was
+ * about opened with neither its parent nor the first post anywhere near.
  */
 export function flowLayout(
   root: ThreadPost,
@@ -317,7 +396,7 @@ export function flowLayout(
         stubs.push({ parent: p, hidden, x: (col + 1) * colWidth, y: sy });
         ys.push(sy);
       }
-      y = (Math.min(...ys) + Math.max(...ys)) / 2;
+      y = ys[0];
     }
     cards.push({ post: p, x: col * colWidth, y, folded: isFolded ? p.size - 1 : 0 });
     return y;
@@ -376,10 +455,12 @@ export type PlacedNode = { key: string; x: number; y: number; w: number; h: numb
 
 /**
  * Left to right, one column per depth, each column as wide as its widest
- * card. Leaves stack top to bottom; a parent sits level with the middle of
- * its children, and a parent taller than its children pushes the whole
- * subtree down so nothing overlaps. Cards can be any height, which the
- * thread explorer needs: a post is taller than a person.
+ * card. Leaves stack top to bottom, and a parent sits level with its first
+ * child, so the root is always top left and the way from any card back up
+ * to it runs up and to the left (see flowLayout for why not centred). A
+ * parent taller than its children holds the next subtree down so nothing
+ * overlaps. Cards can be any height, which the thread explorer needs: a
+ * post is taller than a person.
  */
 export function treeLayout(
   root: TreeNode,
@@ -394,30 +475,17 @@ export function treeLayout(
   const colX = colWidth.map((_, i) => colWidth.slice(0, i).reduce((s, w) => s + w + colGap, 0));
 
   const placed = new Map<string, PlacedNode>();
-  const shift = (n: TreeNode, dy: number) => {
-    placed.get(n.key)!.y += dy;
-    n.children.forEach((c) => shift(c, dy));
-  };
-  // Places `n` with its subtree starting at `top`; returns the subtree's bottom.
+  // Places `n` and its subtree from `top` down, `n` level with its first
+  // child; returns the subtree's bottom.
   const place = (n: TreeNode, depth: number, top: number, parent: string | null): number => {
-    const me: PlacedNode = { key: n.key, x: colX[depth], y: top, w: n.w, h: n.h, parent, depth };
-    placed.set(n.key, me);
-    if (!n.children.length) return top + n.h;
+    placed.set(n.key, { key: n.key, x: colX[depth], y: top, w: n.w, h: n.h, parent, depth });
     let cursor = top;
     let bottom = top;
     for (const c of n.children) {
       bottom = place(c, depth + 1, cursor, n.key);
       cursor = bottom + rowGap;
     }
-    const first = placed.get(n.children[0].key)!;
-    const last = placed.get(n.children[n.children.length - 1].key)!;
-    me.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - n.h / 2;
-    if (me.y < top) {
-      const dy = top - me.y;
-      shift(n, dy);
-      bottom += dy;
-    }
-    return Math.max(bottom, me.y + n.h);
+    return Math.max(bottom, top + n.h);
   };
   const height = place(root, 0, 0, null);
   const nodes = [...placed.values()];

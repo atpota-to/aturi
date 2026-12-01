@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import ToolsLanding from '@/components/tools/ToolsLanding';
+import { TOOLS_OG_IMAGE } from '@/lib/tools/metadata';
 
 /**
  * A static segment beside the root `[handle]` route, resolved ahead of it.
@@ -12,8 +13,8 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
+  openGraph: { title: TITLE, description: DESCRIPTION, type: 'website', images: [TOOLS_OG_IMAGE] },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: [TOOLS_OG_IMAGE] },
 };
 
 export default function ToolsPage() {

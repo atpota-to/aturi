@@ -22,6 +22,8 @@
  * the hook over it. The store is plain so it can be tested with fake time.
  */
 
+import { isRetryable } from './messages';
+
 export type RunWork<T> = (ctx: { signal: AbortSignal; publish: (data: T) => void }) => Promise<T>;
 
 export type RunSnapshot<T> = {
@@ -29,6 +31,8 @@ export type RunSnapshot<T> = {
   /** What the run has published so far, or its result. */
   data: T | undefined;
   error: string | undefined;
+  /** False for an error running again cannot change (FinalError, messages.ts). */
+  retryable?: boolean;
   /** When the run settled, from the store's clock. Null while it runs. */
   settledAt: number | null;
 };
@@ -180,6 +184,7 @@ export class RunCache {
           status: 'error',
           data: entry.snapshot.data,
           error: errorMessage(err),
+          retryable: isRetryable(err),
           settledAt: this.now(),
         }),
     );

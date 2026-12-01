@@ -194,6 +194,31 @@ final class FeedInspectorTests: XCTestCase {
         XCTAssertFalse(FeedInspector.needsViewer(nil))
     }
 
+    func testASkeletonOfOnePinnedNoticeIsAFeedThatNeedsAViewerNotAHealthyOne() {
+        let pin = FeedInspector.SkeletonItem(post: "at://did:plc:a/app.bsky.feed.post/1", reason: FeedInspector.SkeletonReason(type: "app.bsky.feed.defs#skeletonReasonPin"))
+        let notice = FeedInspector.SkeletonProbe(url: "u", status: .answered, httpStatus: 200, items: [pin])
+        let e = evidence(probe: probe(skeleton: notice))
+        XCTAssertTrue(FeedInspector.isSignInNotice(notice))
+        XCTAssertEqual(statusOf(e, "skeleton"), .info)
+        let verdict = verdictOf(e)
+        XCTAssertEqual(verdict.tone, .info)
+        XCTAssertEqual(verdict.title, "Discover answers only for a signed-in viewer")
+        assertMatches(verdict.text, "returns only a pinned notice")
+
+        // A pinned post with more after it, or with a cursor for more, is a feed.
+        var more = notice
+        more.items = [pin, FeedInspector.SkeletonItem(post: "at://did:plc:b/app.bsky.feed.post/2")]
+        XCTAssertFalse(FeedInspector.isSignInNotice(more))
+        var paged = notice
+        paged.cursor = "next"
+        XCTAssertFalse(FeedInspector.isSignInNotice(paged))
+        // One post that is not pinned is a quiet feed.
+        var quiet = notice
+        quiet.items = [FeedInspector.SkeletonItem(post: "at://did:plc:a/app.bsky.feed.post/1")]
+        XCTAssertFalse(FeedInspector.isSignInNotice(quiet))
+        XCTAssertFalse(FeedInspector.isSignInNotice(nil))
+    }
+
     func testAGeneratorThatFailsToReturnASkeletonFailsTheFeed() {
         let unknown = probe(skeleton: FeedInspector.SkeletonProbe(url: "u", status: .answered, httpStatus: 400, xrpcError: "UnknownFeed"))
         let check = checkOf(evidence(probe: unknown), "skeleton")

@@ -27,9 +27,9 @@ import ShareLinkChip from './ShareLinkChip';
 import RelayStatusList from '@/components/tools/RelayStatusList';
 import { CHROME_RESULTS_ID, useChromeBarField } from './ChromeBarContext';
 import { Segmented } from './lexicons/primitives';
-import AccountsList, { AccountsSkeleton, useAccountsView } from './pds/AccountsList';
-import { LoadMore } from './pds/AccountsPane';
+import AccountsList, { AccountsSkeleton, LoadMore, useAccountsView } from './pds/AccountsList';
 import { SORT_CHOICES } from './pds/parts';
+import VersionBadge from './pds/VersionBadge';
 import {
   nameOf,
   useAccountRows,
@@ -44,11 +44,10 @@ type Props = {
 };
 
 /**
- * The classic explorer page for a PDS host: server metadata, what the relays
- * know of it, and the accounts it hosts, as one scrolling page. The
- * Workbench and Files views (pds/PdsShell.tsx) draw the same host in the
- * full-window frame; all three share one reading of the host
- * (pds/usePdsData.ts), so switching between them doesn't list it again.
+ * The explorer page for a PDS host: server metadata, what the relays know
+ * of it, and the accounts it hosts, as one scrolling page. It shares one
+ * reading of the host with its sidebar (pds/usePdsData.ts), so the host is
+ * listed once.
  */
 export default function PdsExplorer({ host }: Props) {
   const pdsBase = normalizePdsBase(host);
@@ -146,7 +145,7 @@ function ClassicAccounts({ host, base }: { host: string; base: string }) {
   useChromeBarField(
     searchable
       ? {
-          placeholder: 'Find an account…',
+          placeholder: 'Find…',
           label: 'Find an account on this PDS',
           value: filter,
           onChange: setFilter,
@@ -253,7 +252,7 @@ function ClassicAccounts({ host, base }: { host: string; base: string }) {
           </div>
 
           {rows.length === 0 ? (
-            <AccountsSkeleton display="rows" rows={8} />
+            <AccountsSkeleton rows={8} />
           ) : visible.length === 0 ? (
             // A search only sees the pages fetched so far, so say that
             // rather than implying the PDS doesn't host a match.
@@ -272,10 +271,7 @@ function ClassicAccounts({ host, base }: { host: string; base: string }) {
             <AccountsList
               base={base}
               rows={visible}
-              display="rows"
-              files={false}
               hrefFor={hrefFor}
-              current={null}
               sort={loc.sort}
               desc={loc.desc}
               onSort={onSort}
@@ -377,6 +373,7 @@ function PdsHeader({
             <code style={{ background: 'transparent', padding: 0, color: 'var(--text-primary)' }}>
               {health.version}
             </code>
+            <VersionBadge host={pdsHostname(pdsBase)} version={health.version} />
           </Cell>
         )}
 

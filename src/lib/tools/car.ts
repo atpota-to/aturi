@@ -17,8 +17,9 @@
 
 import { CborError, CidLink, cidToString, decodeCborAt } from './cbor';
 import { decodeBase32, decodeBase58 } from './decode';
+import { FinalError } from './messages';
 
-export class CarError extends Error {
+export class CarError extends FinalError {
   constructor(message: string) {
     super(message);
     this.name = 'CarError';
@@ -106,7 +107,7 @@ export type CarReader = {
 };
 
 export function createCarReader(bytes: Uint8Array): CarReader {
-  if (bytes.length === 0) throw new CarError('The file is empty');
+  if (bytes.length === 0) throw new CarError('The file is empty.');
 
   let header;
   let offset: number;
@@ -120,17 +121,17 @@ export function createCarReader(bytes: Uint8Array): CarReader {
   } catch (err) {
     // A file that is not a CAR at all fails here, on its first bytes.
     const detail = err instanceof CarError || err instanceof CborError ? ` (${err.message})` : '';
-    throw new CarError(`This does not look like a CAR file: its header could not be read${detail}`);
+    throw new CarError(`This does not look like a CAR file: its header could not be read${detail}.`);
   }
 
   if (header === null || typeof header !== 'object' || Array.isArray(header) || header instanceof Uint8Array || header instanceof CidLink) {
-    throw new CarError('This does not look like a CAR file: its header is not a map');
+    throw new CarError('This does not look like a CAR file: its header is not a map.');
   }
   if (header.version !== 1) {
     throw new CarError(
       header.version === 2
         ? 'This is a CARv2 file. Repository exports are CARv1.'
-        : 'This does not look like a CAR file: its header names no version',
+        : 'This does not look like a CAR file: its header names no version.',
     );
   }
   const roots = Array.isArray(header.roots)
@@ -146,7 +147,7 @@ export function createCarReader(bytes: Uint8Array): CarReader {
       for (let read = 0; read < budget && offset < bytes.length; read++) {
         const length = readVarint(bytes, offset);
         const end = length.next + length.value;
-        if (length.value === 0) throw new CarError('The file holds an empty block where a CID should be');
+        if (length.value === 0) throw new CarError('The file holds an empty block where a CID should be.');
         if (end > bytes.length) {
           throw new CarError('The file ends in the middle of a block. The download may have been cut short.');
         }

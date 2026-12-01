@@ -13,6 +13,13 @@
   --g-second: #c46aae;
   --g-further: #6f7168;
   --g-op: var(--text-primary);
+  /* Exchange (ExchangeView.tsx) counts engagement by direction, and the
+     three directions are the follow relations' own: toward the account is
+     a follower's blue, from it a follow's orange, both ways the mutual
+     green. Aliases, so the light values above follow them. */
+  --g-in: var(--g-follower);
+  --g-out: var(--g-following);
+  --g-both: var(--g-mutual);
   /* Pinned accounts in the thread explorer: four hues kept clear of the
      relation set above, each drawn with its number too, so the colour is
      never the only cue. */
@@ -32,6 +39,185 @@
   --g-pin-2: #0d8297;
   --g-pin-3: #6650dc;
   --g-pin-4: #bf3f73;
+}
+
+/* Each colour scheme gets its own set, so the drawing reads as part of the
+   scheme rather than Moss's colours laid over it. The mutual colour sits on
+   the scheme's accent hue and the other relations turn with it, keeping the
+   gaps between them; the neutral is tinted toward the scheme's surface. Each
+   set, dark and light, was checked as Moss's was: the four relation
+   colours at least 8 apart (OKLab x100) for protan and deutan readers and
+   15 apart for everyone, the neutral at least 7 from each of them, and all
+   at least 3:1 against the card, the page and the high contrast surfaces.
+   Moss's own set is 6.6 apart at its closest pair. Noir has no hue of its
+   own, so it keeps Moss's hues, quieter. The pins move with each set so
+   they stay clear of its relation colours. */
+[data-theme='dark'][data-scheme='ember'] {
+  --g-mutual: #c37e4d;
+  --g-following: #755498;
+  --g-follower: #3b7336;
+  --g-second: #309fc5;
+  --g-further: #7c7877;
+  --g-pin-1: #e5b421;
+  --g-pin-2: #29d0ea;
+  --g-pin-3: #9886f2;
+  --g-pin-4: #c3447c;
+}
+
+[data-theme='light'][data-scheme='ember'] {
+  --g-mutual: #914f19;
+  --g-following: #684c90;
+  --g-follower: #379755;
+  --g-second: #048cb1;
+  --g-further: #74716e;
+  --g-pin-1: #a57e1a;
+  --g-pin-2: #0144a7;
+  --g-pin-3: #7b74d8;
+  --g-pin-4: #81254b;
+}
+
+[data-theme='dark'][data-scheme='tide'] {
+  --g-mutual: #2d9fc0;
+  --g-following: #8c6500;
+  --g-follower: #795396;
+  --g-second: #ca7664;
+  --g-further: #6a6e70;
+  --g-pin-1: #deb23a;
+  --g-pin-2: #39d1ea;
+  --g-pin-3: #8d78eb;
+  --g-pin-4: #f97aad;
+}
+
+[data-theme='light'][data-scheme='tide'] {
+  --g-mutual: #038eaf;
+  --g-following: #9f7b24;
+  --g-follower: #733985;
+  --g-second: #934132;
+  --g-further: #6e7274;
+  --g-pin-1: #615f00;
+  --g-pin-2: #005e8b;
+  --g-pin-3: #7c73e1;
+  --g-pin-4: #d05584;
+}
+
+[data-theme='dark'][data-scheme='dusk'] {
+  --g-mutual: #7a62b2;
+  --g-following: #00a99d;
+  --g-follower: #aa4f4d;
+  --g-second: #ae8623;
+  --g-further: #7b7884;
+  --g-pin-1: #e3b535;
+  --g-pin-2: #20d4ef;
+  --g-pin-3: #9782f8;
+  --g-pin-4: #ff87b6;
+}
+
+[data-theme='light'][data-scheme='dusk'] {
+  --g-mutual: #6d55a3;
+  --g-following: #2f9872;
+  --g-follower: #903324;
+  --g-second: #a17906;
+  --g-further: #746f7a;
+  --g-pin-1: #646000;
+  --g-pin-2: #005281;
+  --g-pin-3: #6f78ea;
+  --g-pin-4: #c54c7b;
+}
+
+[data-theme='dark'][data-scheme='sol'] {
+  --g-mutual: #9c7906;
+  --g-following: #9d5389;
+  --g-follower: #02a287;
+  --g-second: #608fd7;
+  --g-further: #656256;
+  --g-pin-1: #d8a918;
+  --g-pin-2: #5dd0e5;
+  --g-pin-3: #725bce;
+  --g-pin-4: #cd7a99;
+}
+
+[data-theme='light'][data-scheme='sol'] {
+  --g-mutual: #9f7c0f;
+  --g-following: #803b74;
+  --g-follower: #18998c;
+  --g-second: #4373ba;
+  --g-further: #757166;
+  --g-pin-1: #5e5e00;
+  --g-pin-2: #005181;
+  --g-pin-3: #8d6de1;
+  --g-pin-4: #c64477;
+}
+
+[data-theme='dark'][data-scheme='bloom'] {
+  --g-mutual: #9e3f68;
+  --g-following: #2079bb;
+  --g-follower: #b88914;
+  --g-second: #18a97f;
+  --g-further: #7f7a7c;
+  --g-pin-1: #e6b733;
+  --g-pin-2: #55d0e6;
+  --g-pin-3: #8b78e4;
+  --g-pin-4: #f77cad;
+}
+
+[data-theme='light'][data-scheme='bloom'] {
+  --g-mutual: #b53c73;
+  --g-following: #168cd1;
+  --g-follower: #a77e0c;
+  --g-second: #006a45;
+  --g-further: #8e8589;
+  --g-pin-1: #815700;
+  --g-pin-2: #006893;
+  --g-pin-3: #4834a4;
+  --g-pin-4: #7a304c;
+}
+
+[data-theme='dark'][data-scheme='trans'] {
+  --g-mutual: #2b9fcd;
+  --g-following: #437223;
+  --g-follower: #935ea5;
+  --g-second: #d07655;
+  --g-further: #636068;
+  --g-pin-1: #ceae5f;
+  --g-pin-2: #12d0eb;
+  --g-pin-3: #947ff4;
+  --g-pin-4: #fd78ae;
+}
+
+[data-theme='light'][data-scheme='trans'] {
+  --g-mutual: #2b90b9;
+  --g-following: #68944e;
+  --g-follower: #8a528c;
+  --g-second: #893d21;
+  --g-further: #847a7d;
+  --g-pin-1: #8d6900;
+  --g-pin-2: #00608c;
+  --g-pin-3: #7e73e7;
+  --g-pin-4: #8d024d;
+}
+
+[data-theme='dark'][data-scheme='noir'] {
+  --g-mutual: #47a784;
+  --g-following: #b06f3d;
+  --g-follower: #5385c0;
+  --g-second: #905080;
+  --g-further: #7d7d7d;
+  --g-pin-1: #ceae5f;
+  --g-pin-2: #19cae4;
+  --g-pin-3: #9e8aff;
+  --g-pin-4: #d6558c;
+}
+
+[data-theme='light'][data-scheme='noir'] {
+  --g-mutual: #3d9b76;
+  --g-following: #a55e32;
+  --g-follower: #567cba;
+  --g-second: #824677;
+  --g-further: #717171;
+  --g-pin-1: #9c8601;
+  --g-pin-2: #00648f;
+  --g-pin-3: #4834a4;
+  --g-pin-4: #90003e;
 }
 
 .fx-graph {
@@ -64,6 +250,12 @@
   font-size: 0.85rem;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+/* Refresh sits at the end of the head, after the count and the read's age. */
+.fx-graph-refresh {
+  margin-left: auto;
+  color: var(--text-secondary);
 }
 
 .fx-graph-legend {
@@ -170,9 +362,12 @@
   outline-offset: 2px;
 }
 
+/* --fx-graph-scroll-h is also what a ZoomBox's sheet fits at 1× (shared.tsx),
+   so a drawing fitted to the box is never taller than the box. */
 .fx-graph-scroll {
+  --fx-graph-scroll-h: min(72vh, 680px);
   overflow: auto;
-  max-height: min(72vh, 680px);
+  max-height: var(--fx-graph-scroll-h);
   overscroll-behavior: contain;
 }
 
@@ -528,11 +723,6 @@ g[data-moving] .fx-graph-mark,
     top: 88px;
   }
 
-  /* The workbench scrolls its own pane, which starts below the site header,
-     where the classic page scrolls the window under it. */
-  .fx-wb-page .fx-graph-split > .fx-graph-detail {
-    top: 12px;
-  }
 }
 
 @keyframes fx-graph-pane-in {
@@ -803,6 +993,430 @@ g[data-moving] .fx-graph-mark,
   color: var(--text-tertiary);
 }
 
+/* ─── Exchange ───────────────────────────────────────────────────────── */
+
+/* Every mark in the view, and in the account card's summary, takes its
+   colour from the direction it stands for. */
+:is(.fx-graph-swatch, .fx-graph-xs-row > span, .fx-graph-kinds-bar, .fx-graph-xrow-bars span)[data-dir='in'] {
+  background: var(--g-in);
+}
+
+:is(.fx-graph-swatch, .fx-graph-xs-row > span, .fx-graph-kinds-bar, .fx-graph-xrow-bars span)[data-dir='out'] {
+  background: var(--g-out);
+}
+
+:is(.fx-graph-swatch, .fx-graph-xs-row > span)[data-dir='both'] {
+  background: var(--g-both);
+}
+
+.fx-graph-day rect[data-dir='in'] {
+  fill: var(--g-in);
+}
+
+.fx-graph-day rect[data-dir='out'] {
+  fill: var(--g-out);
+}
+
+/* Its own container, so the two-up row below goes by the drawing's width,
+   which narrows when the details pane opens beside it. */
+.fx-graph-x {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.fx-graph-x-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px 32px;
+  align-items: start;
+}
+
+@container (min-width: 640px) {
+  .fx-graph-x-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.fx-graph-x-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+}
+
+/* The totals: three figures over the overlap. */
+.fx-graph-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fx-graph-xs-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+/* Figure above its label, as the account card's stats read, with the label
+   still first for anyone hearing it. */
+.fx-graph-xs-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fx-graph-xs-stats dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.fx-graph-xs-stats dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.fx-graph-xs-stats dd span {
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* In the view the figures sit together at the left; in the account card
+   they take the stats' three columns, under the counts above them. */
+.fx-graph-xs:not([data-compact]) .fx-graph-xs-stats {
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  column-gap: 48px;
+}
+
+@container (max-width: 420px) {
+  .fx-graph-xs:not([data-compact]) .fx-graph-xs-stats {
+    column-gap: 24px;
+  }
+}
+
+.fx-graph-xs[data-compact] {
+  gap: 10px;
+}
+
+.fx-graph-xs[data-compact] .fx-graph-xs-stats dd {
+  font-size: 15px;
+}
+
+.fx-graph-xs[data-compact] .fx-graph-xs-stats dt {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.fx-graph-xs[data-compact] .fx-graph-swatch {
+  width: 8px;
+  height: 8px;
+}
+
+.fx-graph-xs-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fx-graph-xs-row {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.fx-graph-xs[data-compact] .fx-graph-xs-row {
+  height: 5px;
+}
+
+.fx-graph-xs-row > span {
+  flex-basis: 0;
+  min-width: 2px;
+  border-radius: 3px;
+  transition: flex-grow var(--motion-panel) var(--ease-soft);
+}
+
+/* Accounts per day. */
+.fx-graph-days {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.fx-graph-days-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.fx-graph-days-read {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-graph-days-read > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fx-graph-days-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+  border-radius: 4px;
+}
+
+.fx-graph-days-svg:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 4px;
+}
+
+.fx-graph-days-grid {
+  stroke: var(--border-subtle);
+}
+
+.fx-graph-days-base {
+  stroke: var(--border-strong);
+}
+
+/* Days whose posts weren't read for engagement (Neighbourhood.inboundSince). */
+.fx-graph-days-unread rect {
+  fill: var(--bg-tertiary);
+}
+
+.fx-graph-days-unread text {
+  fill: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.fx-graph-days-tick {
+  fill: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Which half is which, beside the line: inbound above, outbound below. */
+.fx-graph-days-side {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fx-graph-day rect {
+  transition: opacity var(--motion-press) ease;
+}
+
+.fx-graph-days-svg[data-active] .fx-graph-day rect {
+  opacity: 0.35;
+}
+
+.fx-graph-days-svg[data-active] .fx-graph-day[data-on] rect {
+  opacity: 1;
+}
+
+.fx-graph-days-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* By kind: a table, toward the account on the left, from it on the right. */
+.fx-graph-kinds {
+  min-width: 0;
+}
+
+.fx-graph-kinds-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.85rem;
+}
+
+.fx-graph-kinds-table thead th {
+  padding: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-graph-kinds-table thead th:nth-child(2) {
+  width: 6rem;
+}
+
+.fx-graph-kinds-table thead th:last-child {
+  text-align: left;
+}
+
+.fx-graph-kinds-table td {
+  padding: 4px 0;
+}
+
+.fx-graph-kinds-table tbody th {
+  padding: 4px 6px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.fx-graph-kinds-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.fx-graph-kinds-cell[data-side='in'] {
+  justify-content: flex-end;
+}
+
+.fx-graph-kinds-bar {
+  display: block;
+  flex: none;
+  height: 10px;
+  transition: width var(--motion-panel) var(--ease-soft);
+}
+
+.fx-graph-kinds-cell[data-side='in'] .fx-graph-kinds-bar {
+  border-radius: 3px 0 0 3px;
+}
+
+.fx-graph-kinds-cell[data-side='out'] .fx-graph-kinds-bar {
+  border-radius: 0 3px 3px 0;
+}
+
+.fx-graph-kinds-n {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Back and forth: the rank list's rows, with in and out meeting in the
+   middle of each. */
+.fx-graph-xlist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-graph-xrow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(128px, 46%);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  color: var(--text-primary);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.fx-graph-xrow:hover,
+.fx-graph-xrow[data-focus] {
+  background: var(--bg-tertiary);
+}
+
+.fx-graph-xrow:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+
+.fx-graph-xrow .fx-graph-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.75rem;
+}
+
+.fx-graph-xrow-mini {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) 3ch;
+  align-items: center;
+  gap: 6px;
+}
+
+.fx-graph-xrow-n {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-graph-xrow-n:first-child {
+  text-align: right;
+}
+
+.fx-graph-xrow-bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px;
+  height: 8px;
+}
+
+.fx-graph-xrow-bars > span {
+  display: flex;
+  min-width: 0;
+}
+
+.fx-graph-xrow-bars > [data-side='in'] {
+  justify-content: flex-end;
+}
+
+.fx-graph-xrow-bars [data-dir] {
+  height: 100%;
+}
+
+.fx-graph-xrow-bars [data-dir='in'] {
+  border-radius: 3px 0 0 3px;
+}
+
+.fx-graph-xrow-bars [data-dir='out'] {
+  border-radius: 0 3px 3px 0;
+}
+
 /* ─── Reading ────────────────────────────────────────────────────────── */
 
 .fx-graph-progress {
@@ -922,6 +1536,41 @@ g[data-moving] .fx-graph-mark,
   background: var(--bg-primary);
   padding-top: env(safe-area-inset-top, 0px);
   outline: none;
+  /* Opening, it grows out of the "Explore thread" button it was opened
+     from, and closing, it shrinks back into it: ThreadExplorer sets this to
+     the button's box. Opened any other way, it grows from a little inside
+     the screen's edges. A clip rather than a transform, so the toolbar and
+     sheet pinned inside it stay pinned to the screen. Reduced motion makes
+     both instant (globals.css). */
+  --fx-tx-from: inset(4% 4% 4% 4% round 16px);
+  animation: fx-tx-open 340ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+.fx-tx[data-leaving] {
+  pointer-events: none;
+  animation: fx-tx-close 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes fx-tx-open {
+  from {
+    clip-path: var(--fx-tx-from);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 0);
+    opacity: 1;
+  }
+}
+
+@keyframes fx-tx-close {
+  from {
+    clip-path: inset(0 0 0 0 round 0);
+    opacity: 1;
+  }
+  to {
+    clip-path: var(--fx-tx-from);
+    opacity: 0;
+  }
 }
 
 .fx-tx-head {
@@ -977,6 +1626,11 @@ g[data-moving] .fx-graph-mark,
   cursor: grab;
 }
 
+/* Nothing to pan while it says it's reading, or that it couldn't. */
+.fx-tx-canvas:has(> .fx-tx-msg) {
+  cursor: auto;
+}
+
 .fx-tx-canvas[data-dragging] {
   cursor: grabbing;
   user-select: none;
@@ -988,6 +1642,56 @@ g[data-moving] .fx-graph-mark,
 
 .fx-tx-msg {
   margin: 48px;
+}
+
+/* A thread that couldn't be read: the record page's error card (record.css,
+   .fn-rec-error), in the middle of the empty canvas. */
+.fx-tx-error {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 48px auto;
+  padding: 20px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+}
+
+.fx-tx-error-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.fx-tx-error-kicker svg {
+  color: var(--text-accent);
+}
+
+.fx-tx-error h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.fx-tx-error p:not(.fx-tx-error-kicker) {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .fx-tx-error {
+    margin: 24px 16px;
+  }
 }
 
 .fx-tx-side {
@@ -1224,12 +1928,37 @@ g[data-moving] .fx-graph-mark,
   border-color: var(--accent-soft-border);
 }
 
+/* The figures keep a fixed room at the row's end, wide enough for a big
+   thread's counts, so neither they nor the controls before them move while
+   the thread is read and the counts fill in. */
 .fx-tx-summary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px 12px;
+  min-width: 18rem;
   margin-left: auto;
+}
+
+/* What's still being read hangs under the toolbar at its right end, over
+   the corner of the canvas the tree leaves empty (it grows from the top
+   left), so its changing words take no room from the controls. */
+.fx-tx-progress {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: max(16px, env(safe-area-inset-right, 0px));
+  padding: 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Clear of the details column, and its close button, when it's open. */
+.fx-tx:has(.fx-tx-body[data-open]) .fx-tx-progress {
+  right: calc(300px + 16px);
 }
 
 .fx-tx-stat {
@@ -1826,6 +2555,166 @@ button.fx-tx-stat:disabled {
 
   .fx-tx-summary {
     width: 100%;
+    min-width: 0;
     margin-left: 0;
+    justify-content: flex-start;
   }
+
+  /* Its own row now, so the progress goes back in line, after the figures,
+     cut short rather than wrapping: a second line that came and went
+     would move the sheet's controls up and down. */
+  .fx-tx-progress {
+    position: static;
+    min-width: 0;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ─── The thread explorer on a phone ─────────────────────────────────────
+
+   The header's zoom, fit and close move to a toolbar at the bottom of the
+   screen (PageToolbar, chrome.css), where a thumb reaches them, and the
+   search and filters (ThreadToolbar) leave the top for a sheet that rises
+   out of that toolbar from its "Search and filters" button. The header keeps
+   only the thread's title. Same width as the toolbar (`max-width: 640px`). */
+
+@media (max-width: 640px) {
+  .fx-tx {
+    padding-bottom: var(--fn-page-toolbar-h);
+  }
+
+  .fx-tx-head .fx-tx-tools {
+    display: none;
+  }
+
+  /* The toolbar now stands under the details, and keeps clear of the home
+     indicator itself. */
+  .fx-tx-side {
+    padding-bottom: 16px;
+  }
+
+  /* The sheet: out of the page's flow, standing on the toolbar, and hidden
+     (to touch and to a screen reader as well as to the eye) until it's
+     opened. It lifts 12px as it fades in, the way the site menu's sheet
+     rises out of the site's toolbar. */
+  .fx-tx-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--fn-page-toolbar-h);
+    z-index: 3;
+    gap: 10px 8px;
+    padding: 14px max(12px, env(safe-area-inset-right, 0px)) 14px max(12px, env(safe-area-inset-left, 0px));
+    border: 1px solid var(--border-medium);
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-secondary);
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.12);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(12px);
+    transition:
+      opacity 140ms ease-in,
+      transform 200ms cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s linear 200ms;
+  }
+
+  .fx-tx[data-sheet] .fx-tx-bar {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 180ms ease-out,
+      transform 300ms var(--ease-soft),
+      visibility 0s;
+  }
+
+  /* One row each: the search; the people and anyone pinned; the order and
+     the folds; what the drawing shows; the counts. The tools keep their
+     names here, where there's room for them (the 760px block hides them). */
+  .fx-tx-bar .fx-tx-tool-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .fx-tx-bar-group {
+    flex: 1 1 100%;
+  }
+
+  .fx-tx-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .fx-tx-select select {
+    width: 100%;
+  }
+
+  .fx-tx-bar-group[role='group'] > .fx-tx-toggle {
+    flex: 1 1 0;
+  }
+
+  .fx-tx-pins {
+    flex: 1 1 auto;
+  }
+
+  /* 44px touch targets, and 16px text in the fields so iOS doesn't zoom the
+     page when one takes focus. */
+  .fx-tx-bar .fx-graph-tool,
+  .fx-tx-select select {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .fx-tx-search {
+    min-height: 44px;
+    padding-right: 0;
+  }
+
+  .fx-tx-search input,
+  .fx-tx-pop-filter {
+    font-size: 16px;
+  }
+
+  .fx-tx-pop-filter {
+    min-height: 44px;
+  }
+
+  .fx-tx-bar .fx-tx-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fx-tx-pin-go {
+    min-height: 40px;
+    padding: 4px 8px 4px 6px;
+  }
+
+  button.fx-tx-stat {
+    min-height: 44px;
+  }
+
+  .fx-tx-person {
+    min-height: 48px;
+  }
+
+  /* People opens upward: the sheet is at the bottom of the screen. */
+  .fx-tx-pop {
+    top: auto;
+    bottom: calc(100% + 6px);
+    max-height: min(50dvh, 420px);
+  }
+}
+
+[data-reduce-motion='true'] .fx-tx-bar {
+  transition: none;
 }

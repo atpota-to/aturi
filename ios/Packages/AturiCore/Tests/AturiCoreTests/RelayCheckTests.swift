@@ -445,7 +445,7 @@ final class RelayCheckTests: XCTestCase {
         await check.finish()
 
         XCTAssertNil(check.target)
-        XCTAssertEqual(check.error, "nobody.example.com could not be resolved to an account with a PDS.")
+        XCTAssertEqual(check.error, "\u{201C}nobody.example.com\u{201D} does not resolve to an account. Check the spelling, or use its DID.")
         XCTAssertFalse(check.isBusy)
         XCTAssertEqual(transport.count(containing: "getHostStatus"), 0)
     }

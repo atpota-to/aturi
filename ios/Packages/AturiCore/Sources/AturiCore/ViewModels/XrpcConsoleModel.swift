@@ -141,15 +141,16 @@ public struct XrpcConsoleResult: Hashable, Sendable {
     }
 
     /// The host's message, the lexicon's word on the error it named, and
-    /// what the failure most likely means, as sentences.
-    public func explanation(summary: XrpcLexiconSummary?) -> String {
+    /// what the failure most likely means, as sentences. `sessionOnly` is
+    /// the model's `sessionOnly`, for a method that needs a signed-in session.
+    public func explanation(summary: XrpcLexiconSummary?, sessionOnly: Bool = false) -> String {
         guard !isOK, let status else { return "" }
         var text = ""
         if let message = failure?.message { text += XrpcConsole.sentence(message) }
         if let error = failure?.error, let named = summary?.errors.first(where: { $0.name == error }), let description = named.description {
             text += XrpcConsole.sentence(description)
         }
-        if let hint = XrpcConsole.failureHint(status: status, error: failure?.error) { text += hint + " " }
+        if let hint = XrpcConsole.failureHint(status: status, error: failure?.error, sessionOnly: sessionOnly) { text += hint + " " }
         return text.trimmingCharacters(in: .whitespaces)
     }
 }
@@ -285,6 +286,15 @@ public final class XrpcConsoleModel {
     public var notAQuery: String? {
         guard let type = lexicon.value?.summary?.type, type != "query" else { return nil }
         return type
+    }
+
+    /// The open method needs a signed-in session, which the console does not
+    /// send. The app's index leaves those methods out, so this is one typed
+    /// in by its NSID.
+    public var sessionOnly: Bool {
+        guard methodValid else { return false }
+        let description = lexicon.value?.description ?? methods.first { $0.nsid == request.method }?.description ?? ""
+        return XrpcConsole.needsSession(nsid: request.method, description: description)
     }
 
     /// The fields to draw: the method's parameters, then any extras.

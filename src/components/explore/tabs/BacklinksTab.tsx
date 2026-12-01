@@ -43,9 +43,9 @@ import { AppMark, BacklinkRowList, useMergedBacklinks } from './BacklinkRows';
 
 /**
  * Where a relationship's records are listed when this panel only names the
- * relationships: the workbench and the Files view list them in the main
- * pane, beside the record. `current` is the one listed there now, or null
- * when the main pane is showing something else.
+ * relationships: a record open in a narrow pane beside a list (PeekPane)
+ * links each one onward rather than listing its records. `current` is the
+ * one listed there now, or null when none is.
  */
 export type BacklinksLauncher = {
   href: (relation: string) => string;
@@ -58,15 +58,6 @@ type Props = {
   showSummary?: boolean;
   /** With `showSummary`: name the relationships and link each to its list. */
   launcher?: BacklinksLauncher | null;
-  /**
-   * A host that keeps the open relationship in its address gives both: the
-   * one that is open, and where each tile goes. Without them the panel
-   * keeps its own.
-   */
-  relation?: string | null;
-  relationHref?: (relation: string) => string;
-  /** The linking records as rows, or as file tiles (the Files view's icons). */
-  display?: 'rows' | 'icons';
 };
 
 /**
@@ -82,14 +73,7 @@ type Props = {
  * behind it. An account's kinds are who follows, mentions and lists it; a
  * record's are what answers, quotes and likes it (backlinkRelations.ts).
  */
-export default function BacklinksTab({
-  target,
-  showSummary,
-  launcher,
-  relation,
-  relationHref,
-  display,
-}: Props) {
+export default function BacklinksTab({ target, showSummary, launcher }: Props) {
   const sources = useBacklinkSources(target);
 
   if (!showSummary) {
@@ -105,9 +89,6 @@ export default function BacklinksTab({
         target={target}
         sources={sources}
         picker="tiles"
-        relation={relation}
-        relationHref={relationHref}
-        display={display}
         credit
       />
     );
@@ -127,10 +108,9 @@ export default function BacklinksTab({
 }
 
 /**
- * One request per target, however many panels ask at once: the workbench
- * shows a record's relationships in its inspector and their records in the
- * main pane, off the same counts. The answer is only kept long enough for
- * that, since the counts move; a failure is not kept at all.
+ * One request per target, however many panels ask at once. The answer is
+ * only kept long enough for that, since the counts move; a failure is not
+ * kept at all.
  */
 const sourcesInFlight = new Map<string, Promise<BacklinkSource[] | null>>();
 const SOURCES_SHARED_FOR = 30_000;
@@ -235,16 +215,6 @@ const RECORD_RELATIONS: Record<RecordBacklinkRelation, RelationMeta> = {
 };
 
 /**
- * What a relationship is called, for a host that names it outside the panel
- * (the Files view's path bar). Null for a key the target's kind doesn't have.
- */
-export function backlinkRelationLabel(kind: 'account' | 'record', relation: string | null): string | null {
-  if (!relation) return null;
-  const meta: Record<string, RelationMeta> = kind === 'record' ? RECORD_RELATIONS : ACCOUNT_RELATIONS;
-  return Object.hasOwn(meta, relation) ? meta[relation].label : null;
-}
-
-/**
  * A target's sources as relationships, with what its own account is called
  * in the rows: an account's set for a DID, a record's for an AT URI.
  */
@@ -273,18 +243,12 @@ function BacklinkRelations({
   target,
   sources,
   picker,
-  relation,
-  relationHref,
-  display,
   credit,
 }: {
   target: string;
   sources: BacklinkSource[];
   /** Tiles where the panel has the page's width, chips in the record card. */
   picker: 'tiles' | 'chips';
-  relation?: string | null;
-  relationHref?: (relation: string) => string;
-  display?: 'rows' | 'icons';
   /** Credit Constellation under the list; the record card does it in its head. */
   credit?: boolean;
 }) {
@@ -293,9 +257,9 @@ function BacklinkRelations({
     [target, sources],
   );
   const [own, setOwn] = useState(buckets[0].relation);
-  const bucket = buckets.find((b) => b.relation === (relationHref ? relation : own)) ?? buckets[0];
+  const bucket = buckets.find((b) => b.relation === own) ?? buckets[0];
   // A narrowing belongs to the relationship it was made in: moving to
-  // another starts whole, whoever moved it (a tile here, the host's address).
+  // another starts whole.
   const [narrowing, setNarrowing] = useState<Narrow>({ relation: bucket.relation, app: null, source: null });
   const whole: Narrow = { relation: bucket.relation, app: null, source: null };
   const narrow = narrowing.relation === bucket.relation ? narrowing : whole;
@@ -329,7 +293,6 @@ function BacklinkRelations({
               bucket={b}
               meta={meta[b.relation]}
               pressed={b.relation === bucket.relation}
-              href={relationHref?.(b.relation)}
               onPress={() => setOwn(b.relation)}
             />
           ))}
@@ -402,7 +365,6 @@ function BacklinkRelations({
           selfDid={selfDid}
           selfLabel={selfLabel}
           showApp={showApps && !narrow.app && !narrow.source}
-          display={display}
         />
 
         <RelationSources
@@ -430,22 +392,16 @@ function BacklinkRelations({
   );
 }
 
-/**
- * One relationship's tile. A button where the panel keeps the open one
- * itself; a link where the host keeps it in the address (`href`), so it can
- * be opened in a new tab and Back returns to the last one.
- */
+/** One relationship's tile: a button that opens its records under the tiles. */
 function RelationTile({
   bucket,
   meta,
   pressed,
-  href,
   onPress,
 }: {
   bucket: RelationBucket<string>;
   meta: RelationMeta;
   pressed: boolean;
-  href?: string;
   onPress: () => void;
 }) {
   const { label, icon: Icon } = meta;
@@ -472,20 +428,6 @@ function RelationTile({
       </span>
     </>
   );
-  if (href) {
-    return (
-      <Link
-        href={href}
-        prefetch={false}
-        rel="nofollow"
-        className="fx-bl-tile"
-        aria-current={pressed ? 'true' : undefined}
-        title={hint}
-      >
-        {body}
-      </Link>
-    );
-  }
   return (
     <button type="button" className="fx-bl-tile" aria-pressed={pressed} onClick={onPress} title={hint}>
       {body}

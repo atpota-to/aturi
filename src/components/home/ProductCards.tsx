@@ -69,7 +69,7 @@ export default function ProductCards() {
       title: 'Jump between clients in one click, or zero',
       copy:
         'Click the leaf in your toolbar to open what you’re reading in another app, or let auto-redirect send links to your favorite client. The Inspect tab shows the record, PDS, DID and backlinks behind any page.',
-      short: 'Jump between clients in a click. For Chrome and Firefox on desktop.',
+      short: 'Jump between clients in a click. For Chrome, Firefox and Safari, on iPhone too.',
       icon: <Download size={19} />,
       href: '/extension',
       linkLabel: 'How the extension works',

@@ -349,6 +349,32 @@ final class XrpcConsoleTests: XCTestCase {
         XCTAssertFalse(XrpcConsole.isTextual("image/jpeg"))
     }
 
+    func testAMethodThatNeedsASessionIsKnownByItsNamespaceOrItsLexiconsWords() {
+        // Whole namespaces whose services answer only a signed-in caller.
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "chat.bsky.convo.listConvos", description: ""))
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "tools.ozone.moderation.queryEvents", description: ""))
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "com.atproto.admin.getAccountInfo", description: "Get details about an account."))
+        // The lexicons' own phrases.
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "app.bsky.actor.getPreferences", description: "Get private preferences attached to the current account. Requires auth."))
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "app.bsky.feed.getTimeline", description: "Get a view of the requesting account's home timeline."))
+        XCTAssertTrue(XrpcConsole.needsSession(nsid: "app.bsky.graph.getMutes", description: "Enumerates accounts that the requesting account (actor) currently has fully muted."))
+        // "Does not require auth", and a suggestion list that answers anyone.
+        XCTAssertFalse(XrpcConsole.needsSession(nsid: "app.bsky.actor.getProfile", description: "Get detailed profile view of an actor. Does not require auth, but contains relevant metadata with auth."))
+        XCTAssertFalse(XrpcConsole.needsSession(nsid: "app.bsky.feed.getSuggestedFeeds", description: "Get a list of suggested feeds (feed generators) for the requesting account."))
+        // The app's index is the public queries, so none of it needs a session.
+        XCTAssertEqual(XrpcMethodIndex.methods.filter { XrpcConsole.needsSession(nsid: $0.nsid, description: $0.description) }.map(\.nsid), [])
+
+        // Told so whatever the host answered, since the AppView says 501 for one.
+        XCTAssertEqual(
+            XrpcConsole.failureHint(status: 501, error: "MethodNotImplemented", sessionOnly: true),
+            "This method needs a signed-in session. The console sends requests without one."
+        )
+        XCTAssertEqual(
+            XrpcConsole.failureHint(status: 501, error: "MethodNotImplemented"),
+            "This host does not serve that method. Try sending it somewhere else."
+        )
+    }
+
     func testSizesAndTimesReadAtAGlance() {
         XCTAssertEqual(XrpcConsole.formatBytes(512), "512 B")
         XCTAssertEqual(XrpcConsole.formatBytes(3276), "3.2 KB")

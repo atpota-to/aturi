@@ -61,7 +61,7 @@ public enum ToolCatalog {
         ToolEntry(
             slug: "xrpc",
             title: "XRPC console",
-            desc: "Call any atproto query and read the response.",
+            desc: "Call public atproto queries and read the response.",
             lead: nil,
             group: .network,
             keywords: ["xrpc", "api", "console", "playground", "query", "endpoint", "request"]
@@ -73,6 +73,14 @@ public enum ToolCatalog {
             lead: nil,
             group: .network,
             keywords: ["relay", "crawl", "pds", "host", "firehose", "self-host", "requestcrawl"]
+        ),
+        ToolEntry(
+            slug: "pds",
+            title: "PDS version check",
+            desc: "Check whether a PDS runs the latest release.",
+            lead: "Knows the releases of the reference PDS, Tranquil, Cirrus, Cocoon and Tangled knots.",
+            group: .network,
+            keywords: ["pds", "version", "update", "up to date", "outdated", "release", "self-host", "pdsadmin", "health", "tranquil", "cirrus", "cocoon", "knot"]
         ),
         ToolEntry(
             slug: "handle",
@@ -137,6 +145,14 @@ public enum ToolCatalog {
             lead: nil,
             group: .accounts,
             keywords: ["mutuals", "moots", "blocks", "blocked", "block list", "moderation list", "modlist", "six degrees"]
+        ),
+        ToolEntry(
+            slug: "relationships",
+            title: "Relationships",
+            desc: "How accounts are connected, and how much they engage.",
+            lead: "For signed-in accounts. Reads public follows, and each account’s likes, reposts and posts from the last 30 days.",
+            group: .accounts,
+            keywords: ["relationships", "compare", "connections", "social graph", "degrees", "distance", "shared follows", "interactions", "engagement", "mutuals"]
         ),
         ToolEntry(
             slug: "car",

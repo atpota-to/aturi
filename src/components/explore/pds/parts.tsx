@@ -2,7 +2,6 @@
 
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { matchesCommit, statusLabel, statusMeaning, statusTone, type AccountSort } from '@/lib/pdsExplorer';
-import type { RelayResult } from '@/lib/tools/relay';
 import { formatTidRelative } from '@/utils/atproto/tid';
 
 /**
@@ -114,20 +113,3 @@ export const SORT_CHOICES: { sort: AccountSort; desc: boolean; label: string }[]
   { sort: 'status', desc: false, label: 'Active first' },
   { sort: 'status', desc: true, label: 'Inactive first' },
 ];
-
-/**
- * How many accounts the relays count on the host: the most any of them
- * says, since a relay that crawls it late or partly counts fewer. Null until
- * one has answered with a count, and when all they say is zero: an entryway
- * like bsky.social is known to relays but holds no repos of its own, and
- * "0 accounts" beside it misleads more than saying nothing.
- */
-export function relayAccountCount(results: readonly RelayResult[]): number | null {
-  let best: number | null = null;
-  for (const { answer } of results) {
-    if (answer?.state === 'known' && answer.accountCount !== null) {
-      best = best === null ? answer.accountCount : Math.max(best, answer.accountCount);
-    }
-  }
-  return best === 0 ? null : best;
-}

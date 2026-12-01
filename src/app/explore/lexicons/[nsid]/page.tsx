@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import LexiconRoute, { LexiconRouteSkeleton } from '@/components/explore/lexicons/workbench/LexiconRoute';
+import LexiconRoute from '@/components/explore/lexicons/LexiconRoute';
 
 type Params = { nsid: string };
 
@@ -41,7 +41,7 @@ export default async function LexiconDetailPage({
 }) {
   const { nsid } = await params;
   return (
-    <Suspense fallback={<LexiconRouteSkeleton />}>
+    <Suspense>
       <LexiconRoute nsid={decodeURIComponent(nsid)} />
     </Suspense>
   );

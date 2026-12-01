@@ -25,6 +25,7 @@
 import { resolveIdentifier } from '@/utils/atproto/identity';
 import { describeRepo, listRecordsPage } from '@/utils/atproto/pdsClient';
 import { buildWindow, emptyScan, tallyPage, type ActivityWindow, type CollectionScan } from './activity';
+import { FinalError, accountNotFound } from './messages';
 
 /** listRecords refuses more than this. */
 const PAGE_SIZE = 100;
@@ -103,10 +104,10 @@ export async function scanActivity(
   try {
     identity = await resolveIdentifier(actor);
   } catch {
-    throw new Error(`${actor} could not be resolved. Check the spelling, or try its DID.`);
+    throw new FinalError(accountNotFound(actor));
   }
   if (identity.repoStatus) {
-    throw new Error(
+    throw new FinalError(
       `This account is ${identity.repoStatus.status ?? 'inactive'}, so its PDS will not serve its records.`,
     );
   }

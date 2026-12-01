@@ -58,26 +58,10 @@ test('a lexicon sits in its own namespace unless its address names another list'
   assert.deepEqual(homeScopeFor('a.b'), { kind: 'list', list: 'trending' });
 });
 
-test('records and a peek only count with a lexicon open', () => {
-  const peek = 'did:plc:abc/app.bsky.feed.post/3kabc';
-  const open = parseLexiconLocation(
-    '/explore/lexicons/app.bsky.feed.post',
-    q(`records=1&peek=${encodeURIComponent(peek)}`),
-  );
-  assert.equal(open?.records, true);
-  assert.deepEqual(open?.peek, { did: 'did:plc:abc', collection: 'app.bsky.feed.post', rkey: '3kabc' });
-  const landing = parseLexiconLocation('/explore/lexicons', q('records=1'));
-  assert.equal(landing?.records, false);
-  const noRecords = parseLexiconLocation('/explore/lexicons/app.bsky.feed.post', q(`peek=${peek}`));
-  assert.equal(noRecords?.peek, null);
-});
-
 test('addresses are the shortest spelling that reads back the same', () => {
   const base: LexiconLocation = {
     scope: { kind: 'list', list: 'trending' },
     nsid: null,
-    records: false,
-    peek: null,
     window: '7d',
     metric: 'dids',
   };
@@ -100,16 +84,9 @@ test('addresses are the shortest spelling that reads back the same', () => {
 
 test('every address parses back to the location it was made from', () => {
   const locations: LexiconLocation[] = [
-    { scope: { kind: 'list', list: 'all' }, nsid: null, records: false, peek: null, window: '1d', metric: 'creates' },
-    { scope: { kind: 'search', term: 'grain' }, nsid: 'social.grain.photo', records: false, peek: null, window: '7d', metric: 'dids' },
-    {
-      scope: { kind: 'namespace', prefix: 'app.bsky.feed' },
-      nsid: 'app.bsky.feed.like',
-      records: true,
-      peek: { did: 'did:plc:abc', collection: 'app.bsky.feed.like', rkey: '3kxyz' },
-      window: '30d',
-      metric: 'deletes',
-    },
+    { scope: { kind: 'list', list: 'all' }, nsid: null, window: '1d', metric: 'creates' },
+    { scope: { kind: 'search', term: 'grain' }, nsid: 'social.grain.photo', window: '7d', metric: 'dids' },
+    { scope: { kind: 'namespace', prefix: 'app.bsky.feed' }, nsid: 'app.bsky.feed.like', window: '30d', metric: 'deletes' },
   ];
   for (const loc of locations) {
     const address = lexiconAddress(loc);

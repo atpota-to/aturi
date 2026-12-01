@@ -104,7 +104,7 @@ public enum Labels {
 
     private static func targetFrom(_ actor: String, collection: String? = nil, rkey: String? = nil) -> LabelInput {
         guard let account = parseAccountToken(actor) else {
-            return .invalid(reason: "\u{201C}\(actor)\u{201D} is not a handle or a DID.")
+            return .invalid(reason: ToolMessages.notAHandleOrDid(actor))
         }
         if collection == nil || collection == "" || collection == profileCollection {
             return .ok(.account(actor: account))

@@ -402,11 +402,17 @@ public final class LexiconsModel {
         client: UFOsClient,
         now: Date = Date()
     ) async -> [LexiconRankingRow]? {
-        let sinceIso = UFOsClient.isoAgo(hours: Double(window.hours), now: now)
+        // Every window ends where UFOs' counts do, not at `now`
+        // (UFOsClient.rollupHorizon), and is compared with the same length
+        // just before it; as fetchRanking does on the web.
+        let end = await client.countsEnd(now: now)
+        let sinceIso = UFOsClient.isoAgo(hours: Double(window.hours), now: end)
+        let untilIso = Formatting.isoTimestamp(end)
         let pool = await client.fetchCollections(
             order: metric.collectionOrder,
             limit: max(resultCount, expandedCount) * candidatePoolFactor,
-            since: sinceIso
+            since: sinceIso,
+            until: untilIso
         )
         if pool.failed || Task.isCancelled { return nil }
 
@@ -414,7 +420,7 @@ public final class LexiconsModel {
         if filtered.isEmpty { return [] }
         let nsids = filtered.map(\.nsid)
 
-        let statsMap = await statsMetric(client, nsids, since: sinceIso, until: Formatting.isoTimestamp(now), metric: metric)
+        let statsMap = await statsMetric(client, nsids, since: sinceIso, until: untilIso, metric: metric)
         let currentMap: [String: Int]
         if statsMap.isEmpty && (metric == .creates || metric == .dids) {
             currentMap = Dictionary(filtered.map { ($0.nsid, $0.stat(for: metric)) }, uniquingKeysWith: { first, _ in first })
@@ -430,7 +436,7 @@ public final class LexiconsModel {
             // No caller asks for both, so the two run one after the other.
             let series: [[Int]]
             if withSeries {
-                series = await fetchSeries(client, pickedNsids, since: sinceIso, window: window, metric: metric)
+                series = await fetchSeries(client, pickedNsids, since: sinceIso, until: untilIso, window: window, metric: metric)
             } else {
                 series = Array(repeating: [Int](), count: pickedNsids.count)
             }
@@ -438,7 +444,7 @@ public final class LexiconsModel {
             if withPrior, !pickedNsids.isEmpty {
                 priorTop = await statsMetric(
                     client, pickedNsids,
-                    since: UFOsClient.isoAgo(hours: Double(window.hours * 2), now: now),
+                    since: UFOsClient.isoAgo(hours: Double(window.hours * 2), now: end),
                     until: sinceIso,
                     metric: metric
                 )
@@ -452,7 +458,7 @@ public final class LexiconsModel {
             }
         }
 
-        let priorSinceIso = UFOsClient.isoAgo(hours: Double(window.hours * 2), now: now)
+        let priorSinceIso = UFOsClient.isoAgo(hours: Double(window.hours * 2), now: end)
         let priorMap = await statsMetric(client, nsids, since: priorSinceIso, until: sinceIso, metric: metric)
         if Task.isCancelled { return nil }
 
@@ -474,7 +480,7 @@ public final class LexiconsModel {
         let rankedNsids = ranked.map(\.nsid)
         let series: [[Int]]
         if withSeries {
-            series = await fetchSeries(client, rankedNsids, since: sinceIso, window: window, metric: metric)
+            series = await fetchSeries(client, rankedNsids, since: sinceIso, until: untilIso, window: window, metric: metric)
         } else {
             series = Array(repeating: [Int](), count: rankedNsids.count)
         }
@@ -532,13 +538,14 @@ public final class LexiconsModel {
         _ client: UFOsClient,
         _ nsids: [String],
         since: String,
+        until: String,
         window: UFOsWindow,
         metric: Metric
     ) async -> [[Int]] {
         await withTaskGroup(of: (Int, [Int]).self) { group in
             for (index, nsid) in nsids.enumerated() {
                 group.addTask {
-                    let result = await client.fetchTimeseries(collection: nsid, since: since, step: window.step)
+                    let result = await client.fetchTimeseries(collection: nsid, since: since, step: window.step, until: until)
                     let buckets = result.series[nsid] ?? []
                     return (index, buckets.suffix(window.bucketCount).map { $0.stat(for: metric) })
                 }
@@ -1278,12 +1285,14 @@ public final class LexiconDetailModel {
         let client = ufos
         let now = clock()
         let task = Task { [weak self] in
-            let sinceIso = UFOsClient.isoAgo(hours: Double(window.hours), now: now)
-            let nowIso = Formatting.isoTimestamp(now)
-            let priorSinceIso = UFOsClient.isoAgo(hours: Double(window.hours * 2), now: now)
+            // Ends where UFOs' counts do, as the rankings do.
+            let end = await client.countsEnd(now: now)
+            let sinceIso = UFOsClient.isoAgo(hours: Double(window.hours), now: end)
+            let nowIso = Formatting.isoTimestamp(end)
+            let priorSinceIso = UFOsClient.isoAgo(hours: Double(window.hours * 2), now: end)
             async let currentCall = client.fetchCollectionStats(collections: [nsid], since: sinceIso, until: nowIso)
             async let priorCall = client.fetchCollectionStats(collections: [nsid], since: priorSinceIso, until: sinceIso)
-            async let seriesCall = client.fetchTimeseries(collection: nsid, since: sinceIso, step: window.step)
+            async let seriesCall = client.fetchTimeseries(collection: nsid, since: sinceIso, step: window.step, until: nowIso)
             let (current, prior, series) = await (currentCall, priorCall, seriesCall)
             guard let self, gen == self.activityGeneration, !Task.isCancelled else { return }
             self.isActivityRefreshing = false

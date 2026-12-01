@@ -35,6 +35,7 @@ import {
 } from '@/lib/tools/labelsClient';
 import { targetKey as visibilityTargetKey, type AppView, type Evidence, type ShadowbanTarget } from '@/lib/tools/shadowban';
 import { investigate } from '@/lib/tools/shadowbanClient';
+import { FinalError, accountNotFound } from '@/lib/tools/messages';
 import { useSharedToolRun } from './useToolQuery';
 
 /** A labeler someone added by hand, and what became of it. */
@@ -74,9 +75,7 @@ async function checkBase(target: LabelTarget, addedValues: string[], signal: Abo
       addedValues.map(async (value): Promise<AddedLabeler> => ({ value, did: await resolveActor(value) })),
     ),
   ]);
-  if (!did) {
-    throw new Error(`${target.actor} does not resolve to an account. Check the spelling, or use its DID.`);
-  }
+  if (!did) throw new FinalError(accountNotFound(target.actor));
   const subject = subjectFor(target, did);
   const asked = cleanLabelerDids([BLUESKY_MODERATION_DID, ...added.flatMap((a) => (a.did ? [a.did] : []))]);
 

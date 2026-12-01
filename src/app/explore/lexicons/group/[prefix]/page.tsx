@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import LexiconRoute, { LexiconRouteSkeleton } from '@/components/explore/lexicons/workbench/LexiconRoute';
+import LexiconRoute from '@/components/explore/lexicons/LexiconRoute';
 
 type Params = { prefix: string };
 
@@ -38,7 +38,7 @@ export default async function LexiconGroupPage({
 }) {
   const { prefix } = await params;
   return (
-    <Suspense fallback={<LexiconRouteSkeleton />}>
+    <Suspense>
       <LexiconRoute group={decodeURIComponent(prefix)} />
     </Suspense>
   );

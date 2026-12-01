@@ -813,7 +813,10 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
       const identifier = did || handle;
       return `https://offprint.app/${identifier}/${collection}/${rkey}`;
     },
-    supportedTypes: ['post', 'profile', 'list', 'record'],
+    // Not 'post' or 'list': those are Bluesky posts and lists, and Offprint
+    // answers 404 for them, so it was offered on every Bluesky post's link
+    // page with a link that could not open. Its documents are records.
+    supportedTypes: ['profile', 'record'],
     category: 'publications',
     redirectCompat: ['standard-site'],
     expectedCollections: ['pub.leaflet.', 'site.standard.'],
@@ -835,7 +838,10 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
       const identifier = did || handle;
       return `https://pckt.blog/${identifier}/${collection}/${rkey}`;
     },
-    supportedTypes: ['post', 'profile', 'list', 'record'],
+    // Not 'post' or 'list': those are Bluesky posts and lists, and pckt
+    // answers 404 for them, so it was offered on every Bluesky post's link
+    // page with a link that could not open. Its documents are records.
+    supportedTypes: ['profile', 'record'],
     category: 'publications',
     redirectCompat: ['standard-site'],
     expectedCollections: ['pub.leaflet.', 'site.standard.'],

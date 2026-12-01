@@ -444,10 +444,14 @@ public final class RecordModel {
     /// only drops the sparkline.
     private func loadLexiconUsage() async {
         let target = lexiconUsageCollection
-        let since = UFOsClient.isoAgo(hours: RecordModel.usageWindowHours)
         let ufos = self.ufos
-        async let statsLookup = ufos.fetchCollectionStats(collections: [target], since: since)
-        async let seriesLookup = ufos.fetchTimeseries(collection: target, since: since, step: RecordModel.usageSeriesStep)
+        // Ends where UFOs' counts do (UFOsClient.rollupHorizon), as the web's
+        // usage card does.
+        let end = await ufos.countsEnd()
+        let since = UFOsClient.isoAgo(hours: RecordModel.usageWindowHours, now: end)
+        let until = Formatting.isoTimestamp(end)
+        async let statsLookup = ufos.fetchCollectionStats(collections: [target], since: since, until: until)
+        async let seriesLookup = ufos.fetchTimeseries(collection: target, since: since, step: RecordModel.usageSeriesStep, until: until)
         let (stats, series) = await (statsLookup, seriesLookup)
         guard !Task.isCancelled else { return }
         guard !stats.failed else {

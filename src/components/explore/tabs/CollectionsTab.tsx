@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { ChevronsDownUp, ChevronsUpDown, Pin, Search } from 'lucide-react';
 import { describeRepo } from '@/utils/atproto/pdsClient';
 import { encodeRepo } from '@/utils/atproto/urls';
@@ -24,6 +25,8 @@ import { CHROME_RESULTS_ID, useChromeBarField, type ChromeBarField } from '../Ch
 import GroupHeader from './GroupHeader';
 import { animate, MOTION, unfoldIn } from '@/lib/motion';
 import LeafRow from './LeafRow';
+import CollectionFolders, { CollectionsDisplaySwitch } from './CollectionFolders';
+import { useCollectionsDisplay } from '../useCollectionsDisplay';
 
 export default function CollectionsTab({
   identity,
@@ -41,12 +44,18 @@ export default function CollectionsTab({
   /** The collection being viewed, highlighted in the tree. */
   current?: string;
   /**
-   * Keep the pin buttons in the sidebar tree. For the workbench, whose rail
-   * is the only collections tree there is, so pinning has to live in it.
+   * Keep the pin buttons in the sidebar tree, for the account's sidebar
+   * (AccountFrame), which is the only collections tree beside a collection.
    */
   pinnable?: boolean;
 }) {
   const sidebar = variant === 'sidebar';
+  // The page's tab can draw the collections as folders instead of the tree
+  // (CollectionFolders); the sidebar's copy is always the tree.
+  const files = useCollectionsDisplay() === 'files' && !sidebar;
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const folder = files ? searchParams.get('ns') : null;
   const [collections, setCollections] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -194,6 +203,16 @@ export default function CollectionsTab({
   );
 
   const repoSeg = encodeRepo(identity.handle || identity.did);
+  // The folders move by rewriting the address, so they need it spelled as
+  // the address bar has it (a handle or a DID).
+  const base = (pathname ?? `/explore/${repoSeg}`).split('/').slice(0, 3).join('/');
+  // Folders show every collection, pinned ones included, under the same
+  // "in common" filter as the tree.
+  const folderSource = useMemo(() => {
+    if (!collections) return [] as string[];
+    if (commonFilter === 'all' || !myCollections) return collections;
+    return collections.filter((n) => (commonFilter === 'mutual' ? myCollections.has(n) : !myCollections.has(n)));
+  }, [collections, commonFilter, myCollections]);
 
   // On a phone the tree starts folded whatever the preference says: open,
   // 179 collections make a page some 12,000px tall with nothing to hold on
@@ -204,7 +223,8 @@ export default function CollectionsTab({
   const defaultOpen = !prefs.collectionGroupsCollapsedByDefault && !isPhone;
   // In the sidebar, beside a collection's records, only the groups on the
   // way to that collection start open: the tree is there to say where you
-  // are, and 39 open namespaces said nothing. `prefix` is the dotted
+  // are, and 39 open namespaces said nothing. Beside anything else (the
+  // account's other views) none do. `prefix` is the dotted
   // namespace a key stands for (a pinned group's key is not its prefix).
   // Opening a group unfolds it: the children grow to their height and the
   // first rows drift down into place (unfoldIn). Only for the group just
@@ -216,7 +236,7 @@ export default function CollectionsTab({
   function isOpen(key: string, prefix = key): boolean {
     return (
       openOverrides[key] ??
-      (sidebar && current ? current.startsWith(`${prefix}.`) : defaultOpen)
+      (sidebar ? Boolean(current?.startsWith(`${prefix}.`)) : defaultOpen)
     );
   }
   function toggle(key: string, prefix = key) {
@@ -224,17 +244,10 @@ export default function CollectionsTab({
     setOpenOverrides((prev) => ({ ...prev, [key]: !isOpen(key, prefix) }));
   }
 
-  // The sidebar's tree is its own scroller on wide screens; bring the row
-  // for the current collection into it. The scroller alone moves, never the
-  // window (scrollIntoView would also scroll the page on a phone).
+  // The sidebar's tree runs on inside the sidebar's one scroll
+  // (explorer.css, .fx-rail), so it doesn't scroll itself to the current
+  // collection: that cut the collection's group off above it.
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    const row = scroller?.querySelector<HTMLElement>('.fx-row[data-current]');
-    if (!sidebar || !scroller || !row || scroller.scrollHeight <= scroller.clientHeight) return;
-    scroller.scrollTop =
-      row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
-  }, [sidebar, current, collections]);
 
   // Row by row: when the collections first replace the skeleton, the tree's
   // first rows land top to bottom, 70ms apart, each rising 4px.
@@ -308,7 +321,7 @@ export default function CollectionsTab({
     pinnedCount + groups.reduce((acc, g) => acc + g.totalCount, 0);
   const narrowed = filter.trim() !== '' || commonFilter !== 'all';
   const chromeField: ChromeBarField = {
-    placeholder: 'Filter collections…',
+    placeholder: 'Filter…',
     label: 'Filter lexicons on this repo',
     value: filter,
     onChange: setFilter,
@@ -413,7 +426,8 @@ export default function CollectionsTab({
               })}
             </div>
           )}
-          {groups.length > 0 && (
+          {!sidebar && <CollectionsDisplaySwitch />}
+          {groups.length > 0 && !files && (
             <button
               type="button"
               onClick={() => setAllOpen(!anyOpen)}
@@ -430,173 +444,183 @@ export default function CollectionsTab({
           )}
         </div>
 
-        <div className="fx-tree-scroll" ref={scrollRef}>
-          {hasAnyPinned && (
-            <section className="fx-tree-pinned" aria-label="Pinned collections">
-              <div className="fx-tree-label">
-                <Pin size={12} aria-hidden />
-                Pinned
-                <span>{pinnedCount}</span>
+        {files ? (
+          <CollectionFolders
+            identity={identity}
+            base={base}
+            collections={folderSource}
+            filter={filter}
+            ns={folder}
+          />
+        ) : (
+          <div className="fx-tree-scroll" ref={scrollRef}>
+            {hasAnyPinned && (
+              <section className="fx-tree-pinned" aria-label="Pinned collections">
+                <div className="fx-tree-label">
+                  <Pin size={12} aria-hidden />
+                  Pinned
+                  <span>{pinnedCount}</span>
+                </div>
+
+                {/* Pinned NSID groups — collapsible, with a group-level unpin
+                    in the header. Their members are plain links; the group is
+                    the unit you pin/unpin. */}
+                {pinnedGroups.map((g) => {
+                  const open = isOpen(pinnedKey(g.entry), g.prefix);
+                  return (
+                    <div key={g.entry} className="fx-tree-block">
+                      <GroupHeader
+                        open={open}
+                        onToggle={() => toggle(pinnedKey(g.entry), g.prefix)}
+                        prefix={g.prefix}
+                        count={g.items.length}
+                        emphasize
+                        favicon
+                        stripe={pinnedStripe()}
+                        pinnable={canPin}
+                        pinned
+                        onTogglePin={() => toggleGroupPin(g.prefix)}
+                      />
+                      {open && (
+                        <ul ref={unfoldRef(pinnedKey(g.entry))} style={listStyle()}>
+                          {g.items.map((nsid) => (
+                            <LeafRow
+                              key={nsid}
+                              nsid={nsid}
+                              href={leafHref(nsid)}
+                              dimPrefix={`${g.prefix}.`}
+                              inCommon={myCollections?.has(nsid)}
+                              current={nsid === current}
+                              stripe={pinnedStripe()}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Individually-pinned lexicons. */}
+                {pinnedSingles.length > 0 && (
+                  <ul style={listStyle()}>
+                    {pinnedSingles.map((nsid) => (
+                      <LeafRow
+                        key={nsid}
+                        nsid={nsid}
+                        href={leafHref(nsid)}
+                        flat
+                        inCommon={myCollections?.has(nsid)}
+                        pinnable={canPin}
+                        pinned
+                        onTogglePin={() => togglePin(nsid)}
+                        current={nsid === current}
+                        stripe={pinnedStripe()}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {groups.length === 0 && !hasAnyPinned ? (
+              <p className="fx-empty">
+                {commonFilter === 'mutual' ? (
+                  'No collections in common with this repo.'
+                ) : commonFilter === 'notMine' ? (
+                  'You already have every collection this repo has.'
+                ) : (
+                  <>
+                    No collections match <code>{filter}</code>.
+                  </>
+                )}
+              </p>
+            ) : groups.length === 0 ? null : (
+              <div className="fx-tree">
+                {groups.map((g) => {
+                  const majorOpen = isOpen(g.key);
+                  return (
+                    <section key={g.key} className="fx-tree-block">
+                      <GroupHeader
+                        open={majorOpen}
+                        onToggle={() => toggle(g.key)}
+                        prefix={g.key}
+                        count={g.totalCount}
+                        emphasize
+                        favicon
+                        stripe={treeStripe()}
+                        pinnable={canPin}
+                        pinned={isGroupPinned(g.key)}
+                        onTogglePin={() => toggleGroupPin(g.key)}
+                      />
+                      {majorOpen && (
+                        <div ref={unfoldRef(g.key)}>
+                          {/* Direct leaves (3-segment NSIDs) come first. */}
+                          {g.directItems.length > 0 && (
+                            <ul style={listStyle()}>
+                              {g.directItems.map((nsid) => (
+                                <LeafRow
+                                  key={nsid}
+                                  nsid={nsid}
+                                  href={leafHref(nsid)}
+                                  dimPrefix={`${g.key}.`}
+                                  inCommon={myCollections?.has(nsid)}
+                                  pinnable={canPin}
+                                  pinned={activePinSet.has(nsid)}
+                                  onTogglePin={() => togglePin(nsid)}
+                                  current={nsid === current}
+                                  stripe={treeStripe()}
+                                />
+                              ))}
+                            </ul>
+                          )}
+                          {/* Then collapsible sub-groups. */}
+                          {g.subgroups.map((sub) => {
+                            const subOpen = isOpen(sub.fullKey);
+                            return (
+                              <div key={sub.fullKey}>
+                                <GroupHeader
+                                  open={subOpen}
+                                  onToggle={() => toggle(sub.fullKey)}
+                                  prefix={sub.fullKey}
+                                  dimPrefix={`${g.key}.`}
+                                  count={sub.items.length}
+                                  indent
+                                  stripe={treeStripe()}
+                                  pinnable={canPin}
+                                  pinned={isGroupPinned(sub.fullKey)}
+                                  onTogglePin={() => toggleGroupPin(sub.fullKey)}
+                                />
+                                {subOpen && (
+                                  <ul ref={unfoldRef(sub.fullKey)} style={listStyle()}>
+                                    {sub.items.map((nsid) => (
+                                      <LeafRow
+                                        key={nsid}
+                                        nsid={nsid}
+                                        href={leafHref(nsid)}
+                                        deepIndent
+                                        dimPrefix={`${sub.fullKey}.`}
+                                        inCommon={myCollections?.has(nsid)}
+                                        pinnable={canPin}
+                                        pinned={activePinSet.has(nsid)}
+                                        onTogglePin={() => togglePin(nsid)}
+                                        current={nsid === current}
+                                        stripe={treeStripe()}
+                                      />
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
-
-              {/* Pinned NSID groups — collapsible, with a group-level unpin
-                  in the header. Their members are plain links; the group is
-                  the unit you pin/unpin. */}
-              {pinnedGroups.map((g) => {
-                const open = isOpen(pinnedKey(g.entry), g.prefix);
-                return (
-                  <div key={g.entry} className="fx-tree-block">
-                    <GroupHeader
-                      open={open}
-                      onToggle={() => toggle(pinnedKey(g.entry), g.prefix)}
-                      prefix={g.prefix}
-                      count={g.items.length}
-                      emphasize
-                      favicon
-                      stripe={pinnedStripe()}
-                      pinnable={canPin}
-                      pinned
-                      onTogglePin={() => toggleGroupPin(g.prefix)}
-                    />
-                    {open && (
-                      <ul ref={unfoldRef(pinnedKey(g.entry))} style={listStyle()}>
-                        {g.items.map((nsid) => (
-                          <LeafRow
-                            key={nsid}
-                            nsid={nsid}
-                            href={leafHref(nsid)}
-                            dimPrefix={`${g.prefix}.`}
-                            inCommon={myCollections?.has(nsid)}
-                            current={nsid === current}
-                            stripe={pinnedStripe()}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                );
-              })}
-
-              {/* Individually-pinned lexicons. */}
-              {pinnedSingles.length > 0 && (
-                <ul style={listStyle()}>
-                  {pinnedSingles.map((nsid) => (
-                    <LeafRow
-                      key={nsid}
-                      nsid={nsid}
-                      href={leafHref(nsid)}
-                      flat
-                      inCommon={myCollections?.has(nsid)}
-                      pinnable={canPin}
-                      pinned
-                      onTogglePin={() => togglePin(nsid)}
-                      current={nsid === current}
-                      stripe={pinnedStripe()}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-          {groups.length === 0 && !hasAnyPinned ? (
-            <p className="fx-empty">
-              {commonFilter === 'mutual' ? (
-                'No collections in common with this repo.'
-              ) : commonFilter === 'notMine' ? (
-                'You already have every collection this repo has.'
-              ) : (
-                <>
-                  No collections match <code>{filter}</code>.
-                </>
-              )}
-            </p>
-          ) : groups.length === 0 ? null : (
-            <div className="fx-tree">
-              {groups.map((g) => {
-                const majorOpen = isOpen(g.key);
-                return (
-                  <section key={g.key} className="fx-tree-block">
-                    <GroupHeader
-                      open={majorOpen}
-                      onToggle={() => toggle(g.key)}
-                      prefix={g.key}
-                      count={g.totalCount}
-                      emphasize
-                      favicon
-                      stripe={treeStripe()}
-                      pinnable={canPin}
-                      pinned={isGroupPinned(g.key)}
-                      onTogglePin={() => toggleGroupPin(g.key)}
-                    />
-                    {majorOpen && (
-                      <div ref={unfoldRef(g.key)}>
-                        {/* Direct leaves (3-segment NSIDs) come first. */}
-                        {g.directItems.length > 0 && (
-                          <ul style={listStyle()}>
-                            {g.directItems.map((nsid) => (
-                              <LeafRow
-                                key={nsid}
-                                nsid={nsid}
-                                href={leafHref(nsid)}
-                                dimPrefix={`${g.key}.`}
-                                inCommon={myCollections?.has(nsid)}
-                                pinnable={canPin}
-                                pinned={activePinSet.has(nsid)}
-                                onTogglePin={() => togglePin(nsid)}
-                                current={nsid === current}
-                                stripe={treeStripe()}
-                              />
-                            ))}
-                          </ul>
-                        )}
-                        {/* Then collapsible sub-groups. */}
-                        {g.subgroups.map((sub) => {
-                          const subOpen = isOpen(sub.fullKey);
-                          return (
-                            <div key={sub.fullKey}>
-                              <GroupHeader
-                                open={subOpen}
-                                onToggle={() => toggle(sub.fullKey)}
-                                prefix={sub.fullKey}
-                                dimPrefix={`${g.key}.`}
-                                count={sub.items.length}
-                                indent
-                                stripe={treeStripe()}
-                                pinnable={canPin}
-                                pinned={isGroupPinned(sub.fullKey)}
-                                onTogglePin={() => toggleGroupPin(sub.fullKey)}
-                              />
-                              {subOpen && (
-                                <ul ref={unfoldRef(sub.fullKey)} style={listStyle()}>
-                                  {sub.items.map((nsid) => (
-                                    <LeafRow
-                                      key={nsid}
-                                      nsid={nsid}
-                                      href={leafHref(nsid)}
-                                      deepIndent
-                                      dimPrefix={`${sub.fullKey}.`}
-                                      inCommon={myCollections?.has(nsid)}
-                                      pinnable={canPin}
-                                      pinned={activePinSet.has(nsid)}
-                                      onTogglePin={() => togglePin(nsid)}
-                                      current={nsid === current}
-                                      stripe={treeStripe()}
-                                    />
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </>
   );

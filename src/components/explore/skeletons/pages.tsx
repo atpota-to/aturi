@@ -14,7 +14,6 @@ import {
   SkeletonRecordRows,
   SkeletonRepoCard,
   SkeletonRowList,
-  SkeletonStatTiles,
   SkeletonTreePane,
   SkeletonViewSwitch,
 } from './primitives';
@@ -44,7 +43,10 @@ const NSID_CRUMB = '11rem';
 const RKEY_CRUMB = '7rem';
 const SPACE_CRUMB = '3.25rem';
 
-/** `/explore/{repo}` — account sidebar; breadcrumb, glance, repository card. */
+/**
+ * `/explore/{repo}` — breadcrumb, repository card. The account's
+ * sidebar is the frame's, beside this (AccountFrame), with its own skeleton.
+ */
 export function RepoSkeleton() {
   return (
     <div className="fx-explorer" data-page="repo">
@@ -55,22 +57,17 @@ export function RepoSkeleton() {
           <SkeletonBreadcrumb widths={[PDS_CRUMB, REPO_CRUMB]} share={false} titled />
         </div>
       </div>
-      <div className="fx-side">
-        <SkeletonAccountCard />
-        <SkeletonViewSwitch width="7rem" />
-      </div>
       <div className="fx-main">
-        <div style={column('10px')}>
-          <SkeletonHeading width="9rem" />
-          <SkeletonStatTiles />
+        <div className="fx-stacked-only">
+          <SkeletonAccountCard />
         </div>
-        <SkeletonRepoCard tabWidths={['5rem', '3.5rem', '1.75rem', '4.25rem']} />
+        <SkeletonRepoCard tabWidths={['5rem', '2.25rem', '3.5rem', '3.75rem', '3.5rem', '1.75rem']} />
       </div>
     </div>
   );
 }
 
-/** `/explore/{repo}/{collection}` — title bar, records card, sidebar. */
+/** `/explore/{repo}/{collection}` — title bar, records card. */
 export function CollectionSkeleton() {
   return (
     <div className="fx-explorer" data-page="collection">
@@ -82,10 +79,6 @@ export function CollectionSkeleton() {
           </div>
           <SkeletonChipRow widths={['4.5rem', '5.75rem', '4.25rem', '2.25rem']} />
         </div>
-      </div>
-      <div className="fx-side">
-        <SkeletonAccountCard />
-        <SkeletonRepoCard tabWidths={['4.5rem', '3rem', '1.5rem', '4rem']} rows={10} compact />
       </div>
       <div className="fx-main">
         <SkeletonPanel padding="0" style={{ overflow: 'hidden' }}>
@@ -122,13 +115,24 @@ const PLAIN_RECORD: RecordSkeletonShape = {
 /**
  * The body of a record page, on the loaded page's own frame (record.css,
  * `.fn-rec-body`): the rich card when one is coming and the Record card in
- * the wide column; the Copy card, then the lexicon usage and backlinks cards
- * in the aside. The `order` values are the slots
+ * the wide column; the author (on the page), the Copy card, then the lexicon
+ * usage and backlinks cards in the aside. The `order` values are the slots
  * RecordExplorer gives the same pieces, which interleave them in one column
  * under 920px. Used on its own once the title bar is real and only the
  * record is still in flight.
  */
-export function RecordBodySkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSkeletonShape }) {
+export function RecordBodySkeleton({
+  shape = PLAIN_RECORD,
+  author = false,
+}: {
+  shape?: RecordSkeletonShape;
+  /**
+   * The author's card at the head of the aside, which the record page has
+   * and a pane beside a list doesn't (RecordExplorer, AuthorChecks).
+   * Without it the page's own card faded in where this one's Copy card was.
+   */
+  author?: boolean;
+}) {
   return (
     <div className="fn-rec-body">
       <div className="fn-rec-main">
@@ -157,6 +161,11 @@ export function RecordBodySkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSke
         </div>
       </div>
       <div className="fn-rec-aside">
+        {author && (
+          <div className="fn-rec-slot" style={{ order: 0 }}>
+            <AuthorCardSkeleton />
+          </div>
+        )}
         <div className="fn-rec-slot" style={{ order: 2 }}>
           <CopyCardSkeleton />
         </div>
@@ -189,8 +198,31 @@ export function RecordSkeleton({ shape = PLAIN_RECORD }: { shape?: RecordSkeleto
           <SkeletonBar width="8.75rem" height="36px" shape="control" />
         </div>
       </div>
-      <RecordBodySkeleton shape={shape} />
+      <RecordBodySkeleton shape={shape} author />
     </div>
+  );
+}
+
+/** The author's card (AccountChecks, AuthorChecks): who, then the two checks. */
+function AuthorCardSkeleton() {
+  return (
+    <section className="fx-card fx-author">
+      <h2 className="fx-author-h">Author</h2>
+      <span className="fx-author-who">
+        <SkeletonBar width="30px" height="30px" shape="circle" style={{ flex: 'none' }} />
+        <SkeletonBar width="7rem" height="0.75rem" />
+      </span>
+      <dl className="fx-dl fx-checks">
+        <dt>Labels</dt>
+        <dd>
+          <SkeletonBar width="8rem" height="0.6rem" />
+        </dd>
+        <dt>Visibility</dt>
+        <dd>
+          <SkeletonBar width="9rem" height="0.6rem" />
+        </dd>
+      </dl>
+    </section>
   );
 }
 

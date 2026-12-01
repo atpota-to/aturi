@@ -153,18 +153,65 @@ public enum HandleDebug {
         }
     }
 
+    /// The service a handle's parent domain belongs to, when that domain is
+    /// a PDS that gives out handles: `bsky.social` for `alice.bsky.social`
+    /// (`ProviderProbe`). Read from the parent's
+    /// `com.atproto.server.describeServer`, whose `availableUserDomains` is
+    /// the protocol's own list of the domains a PDS hands out handles under.
+    public struct Provider: Hashable, Sendable {
+        public var host: String
+        public var userDomains: [String]
+
+        public init(host: String, userDomains: [String]) {
+            self.host = host
+            self.userDomains = userDomains
+        }
+    }
+
     /// Both resolution methods, as observed (`HandleProbe`).
     public struct Probe: Hashable, Sendable {
         public var handle: String
         /// The TXT records at `_atproto.<handle>`.
         public var dns: TxtProbe
         public var http: HTTPProbe
+        /// Asked only when neither method names a DID; nil when it was not
+        /// asked or the parent domain is not a PDS that answered.
+        public var provider: Provider?
 
-        public init(handle: String, dns: TxtProbe, http: HTTPProbe) {
+        public init(handle: String, dns: TxtProbe, http: HTTPProbe, provider: Provider? = nil) {
             self.handle = handle
             self.dns = dns
             self.http = http
+            self.provider = provider
         }
+    }
+
+    /// The domain a provider would give this handle out under: its parent,
+    /// for a handle of three or more labels (`providerHostFor`).
+    public static func providerHost(for handle: String) -> String? {
+        let labels = handle.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.count >= 3 ? labels.dropFirst().joined(separator: ".") : nil
+    }
+
+    /// `availableUserDomains` out of a describeServer answer (`readUserDomains`).
+    public static func readUserDomains(_ domains: [String]?) -> [String]? {
+        let clean = (domains ?? []).filter { !$0.isEmpty && $0.count <= 253 }
+        return clean.isEmpty ? nil : Array(clean.prefix(50))
+    }
+
+    /// The user domain a handle sits under, when its parent's PDS gives
+    /// handles out there (`hostedUnder`). Such a handle is the provider's to
+    /// resolve: the person it belongs to cannot publish a DNS record or a
+    /// file for it, so the only question left is whether the provider has an
+    /// account by that name.
+    public static func hostedUnder(_ handle: String, provider: Provider?) -> String? {
+        guard let provider else { return nil }
+        let name = handle.lowercased()
+        for domain in provider.userDomains {
+            let suffix = (domain.hasPrefix(".") ? domain : "." + domain).lowercased()
+            if name.hasSuffix(suffix) && name.count > suffix.count { return suffix }
+        }
+        return nil
     }
 
     // MARK: Reading the two resolution methods
@@ -211,7 +258,7 @@ public enum HandleDebug {
             return MethodReading(did: nil, absent: false, problem: "The record must read exactly did=<your DID>, with no spaces and in lower case.")
         }
         if !isDid(did) {
-            return MethodReading(did: nil, absent: false, problem: "\"\(did)\" is not a valid did:plc or did:web identifier.")
+            return MethodReading(did: nil, absent: false, problem: "\(ToolMessages.quoted(did)) is not a valid did:plc or did:web identifier.")
         }
         return MethodReading(did: did, absent: false, problem: nil)
     }
@@ -466,6 +513,41 @@ public enum HandleDebug {
         return url
     }
 
+    /// The checks for a handle under a provider's domain that resolves to
+    /// nothing (`hostedChecks`). The usual advice, to publish a DNS record or
+    /// a file, is advice for the owner of a domain; here that is the
+    /// provider, so the checks say instead that it has no account by this name.
+    private static func hostedChecks(_ probe: Probe, host: String, domain: String) -> [Check] {
+        let why = "Not checked, because the handle names no DID."
+        let dnsDetail = ["TXT \(probe.dns.name)"] + (probe.dns.records.isEmpty ? ["→ no records"] : probe.dns.records.map { "→ \($0)" })
+        let httpLine: String
+        if probe.http.status == .answered {
+            let status = probe.http.httpStatus.map(String.init) ?? "undefined"
+            httpLine = "→ HTTP \(status)\(probe.http.contentType.map { ", " + $0 } ?? "")"
+        } else {
+            httpLine = "→ \(probe.http.error ?? "no answer")"
+        }
+        return [
+            Check(
+                id: .dns,
+                status: .info,
+                title: dnsTitle,
+                summary: "No record here, which is usual: \(host) answers for handles under \(domain) with the well-known file.",
+                detail: dnsDetail
+            ),
+            Check(
+                id: .http,
+                status: .fail,
+                title: httpTitle,
+                summary: "\(host) gives out handles under \(domain), and none of its accounts has this one.",
+                detail: ["GET \(probe.http.url)", httpLine],
+                fix: ["Check the spelling. An account that changes its handle stops answering to the old one, so a handle from an old link may now belong to no one."]
+            ),
+            skippedCheck(.document, documentTitle, why),
+            skippedCheck(.claim, claimTitle, why),
+        ]
+    }
+
     private static let dnsTitle = "DNS record"
     private static let httpTitle = "Well-known file"
     private static let documentTitle = "DID document"
@@ -505,6 +587,10 @@ public enum HandleDebug {
         let http = readWellKnown(probe.http)
         let resolved = dns.did ?? http.did
         let eitherWorks = resolved != nil
+        // A handle under a provider's domain, which only the provider can resolve.
+        if resolved == nil, let provider = probe.provider, let domain = hostedUnder(handle, provider: provider) {
+            return hostedChecks(probe, host: provider.host, domain: domain)
+        }
 
         // DNS
         var dnsDetail = ["TXT \(probe.dns.name)"]
@@ -826,6 +912,14 @@ public enum HandleDebug {
             return Verdict(tone: .pending, title: "Checking \(handle)", text: "Looking up the DNS record and the well-known file.", did: did)
         }
         guard did != nil else {
+            if let provider = evidence.probe.value?.provider, let domain = hostedUnder(handle, provider: provider) {
+                return Verdict(
+                    tone: .fail,
+                    title: "\(handle) is not an account on \(provider.host)",
+                    text: "\(provider.host) gives out handles under \(domain), and none of its accounts has this one. Check the spelling, or look the account up by its DID.",
+                    did: did
+                )
+            }
             return Verdict(
                 tone: .fail,
                 title: "\(handle) does not resolve to a DID",

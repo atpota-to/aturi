@@ -112,7 +112,7 @@ export default function ActivityCalendar({ subject, heading }: { subject?: strin
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
 
-      {run.status === 'error' && <ToolError onRetry={run.rerun}>{run.error}</ToolError>}
+      {run.status === 'error' && <ToolError onRetry={run.retryable ? run.rerun : undefined}>{run.error}</ToolError>}
 
       {actor && !scan && running && (
         <ToolSection title="The last 12 months" meta="Finding the account…">

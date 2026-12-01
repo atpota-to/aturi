@@ -12,6 +12,7 @@ import {
   type ThreadPost,
 } from '@/lib/socialGraph';
 import type { GraphAccount, LinkRecord } from '@/utils/atproto/graphData';
+import { openRelationships } from '../relationship/open';
 
 /** What the detail panel beside a drawing is describing. */
 export type GraphFocus =
@@ -206,12 +207,36 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
   return [ref, width];
 }
 
+/**
+ * Where to scroll one axis of a tree drawing to open on a card at [a, b]:
+ * the card whole, then each of `starts` (the near edges of the cards on its
+ * way back to the first one, nearest first) for as long as they still fit
+ * beside it with `margin` either side, the lot in the middle. Both thread
+ * drawings put a post's way back up and to the left of it, so on each axis
+ * this opens on the post with as much of its parent chain as there's room
+ * for; on a phone, that's the post alone, whole and in the middle.
+ */
+export function openOn(size: number, a: number, b: number, starts: readonly number[], margin: number): number {
+  let from = a;
+  for (const s of starts) {
+    if (b - s + margin * 2 > size) break;
+    from = s;
+  }
+  return Math.max(0, (from + b) / 2 - size / 2);
+}
+
 const ZOOMS = [1, 1.5, 2, 3, 4];
 
 /**
  * A drawing drawn to fit, with zoom buttons. Zooming widens the drawing and
  * the box scrolls natively, so a phone pans with a finger and a trackpad with
  * two, with no pan code of our own, and the page around it still scrolls.
+ *
+ * Fitted (1×) means fitted both ways: as wide as the box, or `maxWidth`, but
+ * never taller than the box can be (graph.css), unless the drawing is read
+ * by scrolling down (`scrolls`). The Orbit used to fit the width alone, so
+ * on a laptop its outer ring ran under the bottom of the box while Fit and
+ * Zoom out, already at 1×, were greyed out.
  */
 export function ZoomBox({
   label,
@@ -219,6 +244,7 @@ export function ZoomBox({
   aspect,
   children,
   tools,
+  scrolls = false,
 }: {
   label: string;
   /** The drawing's widest at 1×, in CSS pixels. */
@@ -227,6 +253,8 @@ export function ZoomBox({
   aspect: number;
   children: ReactNode;
   tools?: ReactNode;
+  /** Fitted to the box's width alone, and read by scrolling down. */
+  scrolls?: boolean;
 }) {
   const [level, setLevel] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -270,7 +298,13 @@ export function ZoomBox({
         </span>
       </div>
       <div ref={boxRef} className="fx-graph-scroll" role="group" aria-label={label}>
-        <div className="fx-graph-sheet" style={{ width: `calc(min(100%, ${maxWidth}px) * ${zoom})`, aspectRatio: `1 / ${aspect}` }}>
+        <div
+          className="fx-graph-sheet"
+          style={{
+            width: `calc(min(100%, ${maxWidth}px${scrolls ? '' : `, var(--fx-graph-scroll-h) / ${aspect}`}) * ${zoom})`,
+            aspectRatio: `1 / ${aspect}`,
+          }}
+        >
           {children}
         </div>
       </div>
@@ -315,7 +349,7 @@ function Fact({ k, v }: { k: string; v: ReactNode }) {
   );
 }
 
-function Avatar({ src, name }: { src?: string; name: string }) {
+export function Avatar({ src, name }: { src?: string; name: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img className="fx-graph-avatar" src={thumb(src)} alt="" loading="lazy" />
@@ -505,12 +539,18 @@ export function GraphTip({ tip, picked, subjectName }: { tip: GraphTipAt; picked
 export function GraphDetail({
   focus,
   subjectName,
+  subjectDid,
   relationFor,
   emptyText,
   onClose,
 }: {
   focus: GraphFocus | null;
   subjectName: string;
+  /**
+   * The account the graph is about, where there is one (the Graph tab): an
+   * account's details then offer the relationship explorer on the two.
+   */
+  subjectDid?: string;
   /** The relation sentence for an account that isn't a full GraphPerson (thread authors, flow cards). */
   relationFor?: (did: string) => string | null;
   emptyText?: string;
@@ -552,11 +592,12 @@ export function GraphDetail({
         {focus.note && <p className="fx-graph-detail-text">{focus.note}</p>}
         {full && (
           <>
-            {/* Named both ways: beside this person's name, "to them" read as
-                to this person, the opposite of what the count is. */}
+            {/* Inbound and outbound are the account the graph is about, as
+                in Exchange: "to them" beside this person's name read as to
+                this person, the opposite of what the count is. */}
             <dl className="fx-graph-facts">
-              <Fact k={`To ${subjectName}`} v={fmt(full.in)} />
-              <Fact k={`From ${subjectName}`} v={fmt(full.out)} />
+              <Fact k="Inbound" v={fmt(full.in)} />
+              <Fact k="Outbound" v={fmt(full.out)} />
             </dl>
             {(full.in > 0 || full.out > 0) && (
               <p className="fx-graph-detail-text">
@@ -577,6 +618,16 @@ export function GraphDetail({
           <Link href={explorePath(p)} prefetch={false}>
             Their repo
           </Link>
+          {subjectDid && subjectDid !== p.did && (
+            <button
+              type="button"
+              className="fx-graph-link-btn"
+              onClick={() => openRelationships([subjectDid, p.did])}
+              title={`How ${nameOf(p)} and ${subjectName} are connected, full screen`}
+            >
+              With {subjectName}
+            </button>
+          )}
         </p>
       </>
     );

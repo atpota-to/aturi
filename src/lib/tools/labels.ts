@@ -32,6 +32,7 @@ import { parseAccountToken } from '@/lib/streamMonitor';
 import { matchSupportedUrl } from '@/utils/reverseParsers';
 import { isValidDid } from '@/utils/atproto/spaceUri';
 import { parseAtUri } from '@/utils/atproto/urls';
+import { notAHandleOrDid } from './messages';
 
 /**
  * Bluesky's own moderation service, moderation.bsky.app. The one labeler
@@ -79,7 +80,7 @@ export const NOT_LABELLED =
 
 function targetFrom(actor: string, collection?: string, rkey?: string): LabelInput {
   const token = parseAccountToken(actor);
-  if (!token) return { ok: false, reason: `“${actor}” is not a handle or a DID.` };
+  if (!token) return { ok: false, reason: notAHandleOrDid(actor) };
   const account = token.kind === 'did' ? token.did : token.handle;
   if (!collection || collection === PROFILE_COLLECTION) {
     return { ok: true, target: { kind: 'account', actor: account } };

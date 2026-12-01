@@ -11,7 +11,6 @@ import {
 import { animate, MOTION } from '@/lib/motion';
 import { parseExplorerPath } from '@/lib/explorerView';
 import { isLexiconPath } from '@/lib/lexiconExplorer';
-import { useExplorerView } from './explore/workbench/useExplorerView';
 
 interface PageTransitionProps {
   children: ReactNode;
@@ -61,12 +60,11 @@ function settleBlocks(page: HTMLElement): HTMLElement[] {
  * mount of the children subtree.
  *
  * Two kinds of move keep the key they have: around one account's repository
- * in the explorer's workbench and Files views (ExplorerShell), and around the
- * lexicons explorer in the same two views (LexiconShell). Those rewrite
- * the address with the History API instead of navigating, precisely so the
- * shell stays mounted with the records it has fetched; a fresh mount here
- * would undo that. The key starts as the pathname either way, so the server
- * and the first client render agree whatever view the visitor has chosen.
+ * in the explorer, and around the lexicons explorer. The account's sidebar
+ * and the lexicons' are layouts Next keeps mounted across their pages
+ * (AccountFrame, LexiconFrame), and a fresh mount here would undo that. The
+ * key starts as the pathname, so the server and the first client render
+ * agree.
  *
  * Tuned for subtlety:
  *
@@ -94,9 +92,8 @@ function settleBlocks(page: HTMLElement): HTMLElement[] {
  */
 export default function PageTransition({ children }: PageTransitionProps) {
   const pathname = usePathname();
-  const explorerView = useExplorerView();
-  // The key follows the pathname, except across a move inside the explorer
-  // shell (see above), where it holds. Worked out while rendering, from the
+  // The key follows the pathname, except across a move inside one of those
+  // frames (see above), where it holds. Worked out while rendering, from the
   // pathname the key was last decided for, so it is right in the same
   // render the pathname changes in rather than one commit late.
   const [keyed, setKeyed] = useState({ path: pathname, key: pathname });
@@ -104,10 +101,9 @@ export default function PageTransition({ children }: PageTransitionProps) {
   if (keyed.path !== pathname) {
     const from = parseExplorerPath(keyed.path);
     const to = parseExplorerPath(pathname);
-    const insideShell =
-      explorerView !== 'classic' &&
-      ((!!from && !!to && from.repo === to.repo) || (isLexiconPath(keyed.path) && isLexiconPath(pathname)));
-    if (!insideShell) pageKey = pathname;
+    const insideFrame =
+      (!!from && !!to && from.repo === to.repo) || (isLexiconPath(keyed.path) && isLexiconPath(pathname));
+    if (!insideFrame) pageKey = pathname;
     setKeyed({ path: pathname, key: pageKey });
   }
   const reduceMotion = useSyncExternalStore(

@@ -30,7 +30,7 @@ export default function RepoGlanceVisual() {
       <div className="fl-stats">
         <Tile icon={<Boxes size={13} />} label="Namespaces" value="14" />
         <Tile icon={<Database size={13} />} label="Lexicons" value="63" />
-        <Tile icon={<History size={13} />} label="Audit changes" value="8" />
+        <Tile icon={<History size={13} />} label="Log entries" value="8" />
         <Tile icon={<LinkIcon size={13} />} label="Backlinks" value="2.1k" />
         <Tile
           icon={<CalendarDays size={13} />}

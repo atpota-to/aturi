@@ -1,8 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, X } from 'lucide-react';
+import { Ban, Maximize2, Minus, Plus, RotateCcw, Scan, Search, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
+import PageToolbar from '@/components/PageToolbar';
 import {
   defaultFolds,
   flattenThread,
@@ -44,6 +54,7 @@ import {
   type ThreadGraph,
 } from '@/utils/atproto/graphData';
 import { loadThreadInsights, type ThreadInsights } from '@/utils/atproto/threadInsightsData';
+import { insetOf, subscribeHash } from './fullScreen';
 import { useTreeMotion, type MotionNode } from './motion';
 import {
   Face,
@@ -53,6 +64,7 @@ import {
   fmt,
   markProps,
   nameOf,
+  openOn,
   relationColor,
   truncate,
   usePickedDetails,
@@ -77,9 +89,14 @@ const hashFor = (rkey: string) => `#explore-${rkey}`;
 let pushedHash: string | null = null;
 let opener: HTMLElement | null = null;
 
-function subscribeHash(onChange: () => void) {
-  window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
+/**
+ * Whether to skip motion: the site's own setting (`data-reduce-motion` on
+ * <html>, globals.css), which starts from the OS's and can be flipped either
+ * way in settings.
+ */
+function still(): boolean {
+  const set = document.documentElement.dataset.reduceMotion;
+  return set ? set === 'true' : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export function openExplorer(rkey: string) {
@@ -111,9 +128,25 @@ export default function ThreadExplorer({ uri, rkey }: { uri: string; rkey: strin
     () => window.location.hash === hash,
     () => false,
   );
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Closed, the explorer stays up a moment longer while it shrinks back
+  // into the button, then goes. Reduced motion makes that instant.
+  const [leaving, setLeaving] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setLeaving(!open);
+  }
+  useEffect(() => {
+    if (!leaving) return undefined;
+    // In case the animation never ends: a hidden tab doesn't run it.
+    const t = window.setTimeout(() => setLeaving(false), 600);
+    return () => window.clearTimeout(t);
+  }, [leaving]);
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         className="fn-rec-btn"
         onClick={() => openExplorer(rkey)}
@@ -121,7 +154,17 @@ export default function ThreadExplorer({ uri, rkey }: { uri: string; rkey: strin
       >
         <Maximize2 size={14} aria-hidden /> Explore thread
       </button>
-      {open && createPortal(<Explorer uri={uri} onClose={() => closeExplorer(hash)} />, document.body)}
+      {(open || leaving) &&
+        createPortal(
+          <Explorer
+            uri={uri}
+            origin={buttonRef}
+            leaving={!open}
+            onLeft={() => setLeaving(false)}
+            onClose={() => closeExplorer(hash)}
+          />,
+          document.body,
+        )}
     </>
   );
 }
@@ -166,8 +209,18 @@ const REPLIES_AT_ONCE = 6;
 const PAGE = 8;
 /** No path through quotes of quotes goes deeper than this. */
 const MAX_DEPTH = 40;
-/** The canvas's margin round the tree. */
+/** The canvas's margin above and below the tree. */
 const PAD = 48;
+/**
+ * Its margin either side, wider, so the first and last columns of cards can
+ * be brought in from the screen's edge rather than pinned to it.
+ */
+const PAD_X = 160;
+/** How far the canvas zooms out and in. */
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2;
+/** The search and filters, which a phone shows as a sheet (aria-controls). */
+const SHEET_ID = 'fx-tx-tools';
 
 const plural = (n: number, one: string, many: string) => `${fmt(n)} ${n === 1 ? one : many}`;
 
@@ -268,7 +321,21 @@ function drawBadges(badges: Badge[], right: number, y: number): { nodes: React.R
  * a second click, their close button or Esc (a second Esc closes the
  * explorer). Pointing at a card only marks it.
  */
-function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
+function Explorer({
+  uri,
+  origin,
+  leaving,
+  onLeft,
+  onClose,
+}: {
+  uri: string;
+  /** The button it opened from: it grows out of it and shrinks back in. */
+  origin: RefObject<HTMLElement | null>;
+  /** Closed, and on its way out. */
+  leaving: boolean;
+  onLeft: () => void;
+  onClose: () => void;
+}) {
   const [thread, setThread] = useState<ThreadGraph | null>(null);
   const [failed, setFailed] = useState(false);
   const [relations, setRelations] = useState<Map<string, FollowRelation>>(() => new Map());
@@ -284,6 +351,11 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     focusRef.current = focus;
   }, [focus]);
   const [zoom, setZoom] = useState(1);
+  // The zoom buttons turn off at the limits zoomTo clamps to, rather than
+  // staying lit and doing nothing. The slack covers a clamp landing a hair
+  // inside a limit.
+  const atMinZoom = zoom <= MIN_ZOOM + 0.001;
+  const atMaxZoom = zoom >= MAX_ZOOM - 0.001;
   const [reveal, setReveal] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -302,6 +374,28 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
   const [flash, setFlash] = useState<string | null>(null);
   const pinCursor = useRef(new Map<string, number>());
   const cutCursor = useRef(-1);
+  // On a phone the search and filters (ThreadToolbar) sit in a sheet that
+  // rises out of the bottom toolbar, and this is whether it's up. Wider, they
+  // stay under the header and this does nothing (graph.css).
+  const [sheet, setSheet] = useState(false);
+  const sheetRef = useRef(sheet);
+  useEffect(() => {
+    sheetRef.current = sheet;
+  }, [sheet]);
+  const leavingRef = useRef(leaving);
+  useEffect(() => {
+    leavingRef.current = leaving;
+  }, [leaving]);
+
+  // It grows out of the button it opened from, and shrinks back into it on
+  // the way out, wherever that button is now (graph.css).
+  useLayoutEffect(() => {
+    const el = dialogRef.current;
+    const from = insetOf(origin.current);
+    if (!el) return;
+    if (from) el.style.setProperty('--fx-tx-from', from);
+    else el.style.removeProperty('--fx-tx-from');
+  }, [origin, leaving]);
 
   // The page underneath stays put while the explorer is up. Escape closes
   // it, once any details open beside the canvas are closed, and / searches.
@@ -316,6 +410,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     // there: one Esc used to close both the explorer and the record under it.
     // What the key does by default (Tab, scrolling, typing) is untouched.
     const onKey = (e: KeyboardEvent) => {
+      if (leavingRef.current) return;
       e.stopPropagation();
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditable(e.target)) {
         e.preventDefault();
@@ -324,7 +419,8 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
       }
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      if (focusRef.current) close(true);
+      if (sheetRef.current) setSheet(false);
+      else if (focusRef.current) close(true);
       else onClose();
     };
     document.addEventListener('keydown', onKey);
@@ -333,6 +429,20 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose, close]);
+
+  // A tap anywhere but the sheet puts it away, as the site menu's sheet does;
+  // the toolbar's own button toggles it, so it's left to do that.
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (t.closest(`#${SHEET_ID}, [aria-controls="${SHEET_ID}"]`)) return;
+      setSheet(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [sheet]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -355,7 +465,8 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
   const opName = thread?.root.handle ? `@${thread.root.handle}` : 'the first poster';
 
   // What a big thread starts with folded: past the second level, except on
-  // the way to the post the explorer was opened from.
+  // the way to the post the explorer was opened from, and that post itself,
+  // whose replies are what someone opening it from there came to read.
   const ancestors = useMemo(() => {
     if (!thread) return new Set<string>();
     const byUri = new Map(flattenThread(thread.root).map((p) => [p.uri, p]));
@@ -368,6 +479,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     if (!thread) return new Set<string>();
     const f = defaultFolds(thread.root);
     for (const a of ancestors) f.delete(a);
+    f.delete(thread.focus);
     return f;
   }, [folded, thread, ancestors]);
   const expandedNow = useMemo(() => new Set([...expanded, ...ancestors]), [expanded, ancestors]);
@@ -656,7 +768,12 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     if (!loaded) {
       if (subtrees.has(post.uri)) return;
       setSubtrees((m) => new Map(m).set(post.uri, 'loading'));
-      void loadReplies(post.uri).then((tree) => setSubtrees((m) => new Map(m).set(post.uri, tree ?? 'failed')));
+      // The view follows the replies in once they're read, as it followed
+      // the note that says they're being read.
+      void loadReplies(post.uri).then((tree) => {
+        setSubtrees((m) => new Map(m).set(post.uri, tree ?? 'failed'));
+        setReveal(nodeKey);
+      });
     } else {
       const showing = !foldedNow.has(post.uri) || forcedOpen.has(post.uri);
       setFolded(() => {
@@ -712,7 +829,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
           if (hidden > 0) {
             more = note(`${key}>more`, `${plural(hidden, 'more reply', 'more replies')}`, () => {
               setExpanded((e) => new Set(e).add(post.uri));
-              setReveal(`${key}>more`);
+              setReveal(key);
             });
           }
         }
@@ -824,24 +941,44 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
 
   const placeOf = motion.place;
 
-  // Open on the post the explorer was opened from, in the middle.
+  // Open on the post the explorer was opened from, all of it on screen, with
+  // as much of its way back up to the first post as fits beside and above
+  // it (openOn). On a phone that's the post alone, in the middle.
   const started = useRef(false);
   const autoScroll = useRef<{ left: number; top: number } | null>(null);
   const focusKey = useMemo(
     () => (thread ? ([...byKey.values()].find((n) => n.kind === 'post' && n.post.uri === thread.focus)?.key ?? thread.root.uri) : null),
     [thread, byKey],
   );
+  const openingView = useCallback(
+    (box: HTMLElement, key: string, z: number): { left: number; top: number } | null => {
+      const p = placeOf(key);
+      if (!p) return null;
+      const up: { x: number; y: number }[] = [];
+      for (let k = p.parent; k; ) {
+        const a = placeOf(k);
+        if (!a) break;
+        up.push(a);
+        k = a.parent;
+      }
+      return {
+        left: openOn(box.clientWidth, (p.x + PAD_X) * z, (p.x + PAD_X + p.w) * z, up.map((a) => (a.x + PAD_X) * z), 40),
+        top: openOn(box.clientHeight, (p.y + PAD) * z, (p.y + PAD + p.h) * z, up.map((a) => (a.y + PAD) * z), 24),
+      };
+    },
+    [placeOf],
+  );
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !layout || !focusKey || started.current) return;
     started.current = true;
-    const p = placeOf(focusKey);
-    if (p) {
-      box.scrollLeft = Math.max(0, (p.x + PAD) * zoom - box.clientWidth / 3);
-      box.scrollTop = Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2);
+    const at = openingView(box, focusKey, zoom);
+    if (at) {
+      box.scrollLeft = at.left;
+      box.scrollTop = at.top;
       autoScroll.current = { left: box.scrollLeft, top: box.scrollTop };
     }
-  }, [layout, focusKey, placeOf, zoom]);
+  }, [layout, focusKey, openingView, zoom]);
 
   // Left-out replies land a moment after the thread and push the cards
   // around them aside. If the reader hasn't moved the view yet, it follows
@@ -854,42 +991,68 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     if (followed.current || !cutsKnown || !box || !at || !focusKey) return;
     followed.current = true;
     if (Math.abs(box.scrollLeft - at.left) > 2 || Math.abs(box.scrollTop - at.top) > 2) return;
-    const p = placeOf(focusKey);
-    if (!p) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({
-      left: Math.max(0, (p.x + PAD) * zoom - box.clientWidth / 3),
-      top: Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2),
-      behavior: reduce ? 'auto' : 'smooth',
-    });
-  }, [cutsKnown, focusKey, placeOf, zoom]);
+    const next = openingView(box, focusKey, zoom);
+    if (!next) return;
+    box.scrollTo({ ...next, behavior: still() ? 'auto' : 'smooth' });
+  }, [cutsKnown, focusKey, openingView, zoom]);
 
   const zoomRef = useRef(zoom);
   useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
 
-  // After a branch opens, bring it into view, moving no further than needed.
+  // After a branch opens or closes, the view follows it. The post and its
+  // replies come into view, moving no further than needed, when they fit.
+  // When they don't (at full size on a phone, a post and its replies never
+  // do), the replies that just appeared win, with the end of the post they
+  // hang off still showing at the left. The view glides as the cards do.
+  const shownBefore = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !reveal) return;
+    setReveal(null);
     const p = placeOf(reveal);
     if (!p) return;
     const kids = shownItems.filter((n) => n.parent === reveal);
-    const right = Math.max(p.x + p.w, ...kids.map((k) => k.x + k.w));
-    const top = Math.min(p.y, ...kids.map((k) => k.y));
-    const bottom = Math.max(p.y + p.h, ...kids.map((k) => k.y + k.h));
-    let left = box.scrollLeft;
-    let scrollTop = box.scrollTop;
+    const fresh = kids.filter((k) => !shownBefore.current.has(k.key));
+    const show = fresh.length ? fresh : kids;
     const z = zoom;
-    if ((right + PAD) * z + 40 > left + box.clientWidth) left = (right + PAD) * z + 40 - box.clientWidth;
-    if ((p.x + PAD) * z - 40 < left) left = (p.x + PAD) * z - 40;
-    if ((bottom + PAD) * z + 40 > scrollTop + box.clientHeight) scrollTop = (bottom + PAD) * z + 40 - box.clientHeight;
-    if ((top + PAD) * z - 40 < scrollTop) scrollTop = (top + PAD) * z - 40;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ left: Math.max(0, left), top: Math.max(0, scrollTop), behavior: reduce ? 'auto' : 'smooth' });
-    setReveal(null);
+    const margin = 40;
+    /** Scroll along one axis so a..b (on screen) is in view, or if it can't all be, to `lead`. */
+    const along = (pos: number, size: number, a: number, b: number, lead: number) => {
+      if (b - a + margin * 2 > size) return lead;
+      if (b + margin > pos + size) pos = b + margin - size;
+      if (a - margin < pos) pos = a - margin;
+      return pos;
+    };
+    const kidsLeft = show.length ? Math.min(...show.map((k) => k.x)) : p.x;
+    const right = Math.max(p.x + p.w, ...show.map((k) => k.x + k.w));
+    const top = Math.min(p.y, ...show.map((k) => k.y));
+    const bottom = Math.max(p.y + p.h, ...show.map((k) => k.y + k.h));
+    const sx = (x: number) => (x + PAD_X) * z;
+    const sy = (y: number) => (y + PAD) * z;
+    const left = along(
+      box.scrollLeft,
+      box.clientWidth,
+      sx(p.x),
+      sx(right),
+      show.length ? sx(kidsLeft) - Math.min(96, box.clientWidth / 4) : sx(p.x) - margin,
+    );
+    const scrollTop = along(
+      box.scrollTop,
+      box.clientHeight,
+      sy(top),
+      sy(bottom),
+      sy(show.length ? Math.min(...show.map((k) => k.y)) : p.y) - margin,
+    );
+    box.scrollTo({ left: Math.max(0, left), top: Math.max(0, scrollTop), behavior: still() ? 'auto' : 'smooth' });
   }, [reveal, shownItems, placeOf, zoom]);
+  // What was drawn before this render, for the effect above to tell the
+  // replies that just appeared from those already there. Declared after it,
+  // so it runs after it.
+  useEffect(() => {
+    shownBefore.current = new Set(shownItems.map((n) => n.key));
+  }, [shownItems]);
 
   // A post stepped to (a search hit, a pinned person's next post, someone
   // named in the details) comes to the middle of the screen.
@@ -900,11 +1063,10 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     const p = key ? placeOf(key) : null;
     setGoto(null);
     if (!p) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.scrollTo({
-      left: Math.max(0, (p.x + PAD + p.w / 2) * zoom - box.clientWidth / 2),
+      left: Math.max(0, (p.x + PAD_X + p.w / 2) * zoom - box.clientWidth / 2),
       top: Math.max(0, (p.y + PAD + p.h / 2) * zoom - box.clientHeight / 2),
-      behavior: reduce ? 'auto' : 'smooth',
+      behavior: still() ? 'auto' : 'smooth',
     });
   }, [goto, keyOfUri, placeOf, zoom]);
 
@@ -913,7 +1075,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     const box = boxRef.current;
     if (!box) return;
     setZoom((z) => {
-      const k = Math.max(0.35, Math.min(2, next)) / z;
+      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)) / z;
       const px = at?.x ?? box.clientWidth / 2;
       const py = at?.y ?? box.clientHeight / 2;
       const cx = box.scrollLeft + px;
@@ -964,14 +1126,19 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
     setDragging(false);
   };
 
-  const width = layout ? Math.max(layout.width, motion.bounds.right) + PAD * 2 : 0;
+  const width = layout ? Math.max(layout.width, motion.bounds.right) + PAD_X * 2 : 0;
   const height = layout ? Math.max(layout.height, motion.bounds.bottom) + PAD * 2 : 0;
 
+  // Fit shows the whole tree when the smallest zoom can. A big thread's
+  // can't (the one with 527 posts is 34,000px tall at full size), so then
+  // it fits the tree's width, or as much as the smallest zoom allows, and
+  // goes to the first post, which the layout keeps top left. Either way it
+  // ends on the first post.
   const fit = () => {
     const box = boxRef.current;
     if (!box || !layout) return;
-    const z = Math.min(1, box.clientWidth / width, box.clientHeight / height);
-    setZoom(Math.max(0.35, z));
+    const whole = Math.min(1, box.clientWidth / width, box.clientHeight / height);
+    setZoom(whole >= MIN_ZOOM ? whole : Math.max(MIN_ZOOM, Math.min(1, box.clientWidth / width)));
     requestAnimationFrame(() => box.scrollTo({ left: 0, top: 0 }));
   };
 
@@ -1390,43 +1557,44 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
 
   const links = useMemo(() => blockLinks(blockIndex), [blockIndex]);
   const foldedCount = insights?.folded.size ?? 0;
+  // The figures are there from the start, counting up from nothing, so the
+  // controls before them never move while the thread is read. The progress
+  // comes after them, and where the toolbar is wide stands out of its row
+  // altogether (graph.css); it used to sit in front of them and push them,
+  // and the search field with them, about as its words changed.
   const summary = !thread ? null : (
     <>
+      <span
+        className="fx-tx-stat"
+        data-tone="block"
+        title={
+          insights?.stage === 'done'
+            ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
+            : undefined
+        }
+      >
+        <Ban size={13} aria-hidden />
+        {plural(links.length, 'block', 'blocks')}
+      </span>
+      <button
+        type="button"
+        className="fx-tx-stat"
+        data-tone="cut"
+        onClick={nextCut}
+        disabled={!cuts.length}
+        title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
+      >
+        {fmt(cuts.length)} left out
+      </button>
+      <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
+        {fmt(foldedCount)} folded
+      </span>
       {(!insights || insights.stage !== 'done') && (
-        <span className="fx-graph-status" role="status">
+        <span className="fx-graph-status fx-tx-progress" role="status">
           {!insights || insights.stage === 'reading'
             ? 'Looking for left-out replies…'
             : `Reading blocks… ${Math.round(insights.blocksDone * 100)}%`}
         </span>
-      )}
-      {insights && (
-        <>
-          <span
-            className="fx-tx-stat"
-            data-tone="block"
-            title={
-              insights.stage === 'done'
-                ? `Blocks between people who posted here, read for ${fmt(insights.blocksRead.size)} of ${fmt(insights.participants)} accounts. Blocks made through moderation lists can’t be seen.`
-                : undefined
-            }
-          >
-            <Ban size={13} aria-hidden />
-            {plural(links.length, 'block', 'blocks')}
-          </span>
-          <button
-            type="button"
-            className="fx-tx-stat"
-            data-tone="cut"
-            onClick={nextCut}
-            disabled={!cuts.length}
-            title={cuts.length ? 'Go to the next reply Bluesky leaves out' : 'No replies found missing from the thread'}
-          >
-            {fmt(cuts.length)} left out
-          </button>
-          <span className="fx-tx-stat" title="Replies Bluesky’s app keeps behind “show more”, hidden by the thread’s author or folded by Bluesky">
-            {fmt(foldedCount)} folded
-          </span>
-        </>
       )}
     </>
   );
@@ -1464,7 +1632,21 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
   const focusCut = focus?.kind === 'post' ? cutByUri.get(focus.post.uri) : undefined;
 
   return (
-    <div ref={dialogRef} className="fx-tx" data-pick role="dialog" aria-modal="true" aria-labelledby="fx-tx-title" tabIndex={-1}>
+    <div
+      ref={dialogRef}
+      className="fx-tx"
+      data-pick
+      data-sheet={sheet || undefined}
+      data-leaving={leaving || undefined}
+      inert={leaving}
+      onAnimationEnd={(e) => {
+        if (leaving && e.target === e.currentTarget) onLeft();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fx-tx-title"
+      tabIndex={-1}
+    >
       <div className="fx-tx-head">
         <div className="fx-tx-title">
           <h2 id="fx-tx-title">Thread</h2>
@@ -1481,10 +1663,10 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
           </div>
         )}
         <div className="fx-tx-tools">
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} aria-label="Zoom out">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom / 1.25)} disabled={!layout || atMinZoom} aria-label="Zoom out">
             <Minus size={14} aria-hidden />
           </button>
-          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} aria-label="Zoom in">
+          <button type="button" className="fx-graph-tool" onClick={() => zoomTo(zoom * 1.25)} disabled={!layout || atMaxZoom} aria-label="Zoom in">
             <Plus size={14} aria-hidden />
           </button>
           {motion.moved && (
@@ -1493,7 +1675,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
               Tidy
             </button>
           )}
-          <button type="button" className="fx-graph-tool" onClick={fit}>
+          <button type="button" className="fx-graph-tool" onClick={fit} disabled={!layout}>
             <Scan size={14} aria-hidden />
             Fit
           </button>
@@ -1505,6 +1687,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
       </div>
       {thread && (
         <ThreadToolbar
+          id={SHEET_ID}
           searchRef={searchRef}
           query={query}
           onQuery={onQuery}
@@ -1538,7 +1721,17 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
           {...drawingProps}
         >
           {failed ? (
-            <p className="explore-error fx-tx-msg">Couldn’t read this thread from the Bluesky AppView.</p>
+            <div className="fx-tx-msg fx-tx-error" role="alert">
+              <p className="fx-tx-error-kicker">
+                <TriangleAlert size={14} aria-hidden />
+                Couldn’t read
+              </p>
+              <h3>This thread couldn’t be read</h3>
+              <p>
+                Bluesky’s AppView didn’t return this post’s thread. The post may have been deleted, or the AppView may be
+                having trouble; try again in a moment.
+              </p>
+            </div>
           ) : !layout ? (
             <p className="explore-placeholder fx-tx-msg" role="status">
               Reading the thread…
@@ -1547,7 +1740,7 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
             <svg
               width={width * zoom}
               height={height * zoom}
-              viewBox={`${-PAD} ${-PAD} ${width} ${height}`}
+              viewBox={`${-PAD_X} ${-PAD} ${width} ${height}`}
               className="fx-graph-svg"
               role="group"
               aria-label="The thread, its quotes, likes, reposts and links"
@@ -1649,6 +1842,36 @@ function Explorer({ uri, onClose }: { uri: string; onClose: () => void }) {
           </div>
         )}
       </div>
+      {/* On a phone the header's controls move down here, under the thumb,
+          and the search and filters open from it as a sheet (graph.css).
+          Inside the dialog, so a screen reader can reach it. */}
+      <PageToolbar
+        label="Thread"
+        start={[
+          {
+            id: 'tools',
+            label: 'Search and filters',
+            wide: true,
+            icon: searching ? <Search size={17} aria-hidden /> : <SlidersHorizontal size={17} aria-hidden />,
+            text: searching ? query : undefined,
+            status: searching ? (matches.length ? `${matchAt < 0 ? '–' : fmt(matchAt + 1)}/${fmt(matches.length)}` : '0') : undefined,
+            badge: pins.length,
+            expanded: sheet,
+            controls: SHEET_ID,
+            disabled: !thread,
+            onClick: () => setSheet((v) => !v),
+          },
+        ]}
+        end={[
+          ...(motion.moved
+            ? [{ id: 'tidy', label: 'Put the cards you moved back in place', icon: <RotateCcw size={17} aria-hidden />, onClick: motion.tidy }]
+            : []),
+          { id: 'out', group: 'Zoom', label: 'Zoom out', icon: <Minus size={18} aria-hidden />, onClick: () => zoomTo(zoom / 1.25), disabled: !layout || atMinZoom },
+          { id: 'in', group: 'Zoom', label: 'Zoom in', icon: <Plus size={18} aria-hidden />, onClick: () => zoomTo(zoom * 1.25), disabled: !layout || atMaxZoom },
+          { id: 'fit', label: 'Fit the thread to the screen', icon: <Scan size={17} aria-hidden />, onClick: fit, disabled: !layout },
+          { id: 'close', label: 'Close', icon: <X size={19} aria-hidden />, onClick: onClose },
+        ]}
+      />
     </div>
   );
 }

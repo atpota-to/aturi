@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, FilePenLine, X, Loader2, Search } from 'lucide-react';
+import { BookOpen, FilePenLine, X, Loader2, Search, SearchX } from 'lucide-react';
 import { listRecordsPage, type AtRecord } from '@/utils/atproto/pdsClient';
 import {
   msUntilBudget,
@@ -11,22 +11,23 @@ import {
   pointsAvailable,
 } from '@/utils/atproto/writeThrottle';
 import { encodeRepo, rkeyFromAtUri } from '@/utils/atproto/urls';
-import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
+import type { IdentityBundle } from '@/utils/atproto/identity';
 import {
   createJetstreamConnection,
   type JetstreamCommit,
 } from '@/utils/atproto/jetstream';
 import { appDomainFor, groupPrefix, lexiconPathFor } from '@/utils/ufos/nsid';
-import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
-import { usePreferences } from '@/components/PreferencesProvider';
 import AppearIn from './AppearIn';
 import Breadcrumb from './Breadcrumb';
 import ShareLinkChip from './ShareLinkChip';
-import { AccountCard, RepoNavCard } from './RepoExplorer';
-import AccountToolLinks from './AccountToolLinks';
+import { useRepoIdentity } from './useRepoIdentity';
+import { useRepoCollections } from './useRepoCollections';
 import CollectionEditBar from './CollectionEditBar';
 import CollectionRecordRow from './CollectionRecordRow';
-import RecordFile, { RecordFileSkeleton } from './workbench/RecordFile';
+import RecordFile, { RecordFileSkeleton } from './RecordFile';
+import { useCollectionsDisplay } from './useCollectionsDisplay';
+import { CollectionsDisplaySwitch } from './tabs/CollectionFolders';
+import { RecordInspector, useRecordInspector } from './CollectionInspector';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import { replay } from '@/lib/motion';
@@ -51,75 +52,8 @@ type Props = {
   collection: string;
 };
 
-/**
- * How the record list is hosted when it isn't the collection page: as a pane
- * of the workbench or the Files view (workbench/ExplorerShell.tsx), which
- * draw the frame, the breadcrumb and the sidebar themselves and show the open
- * record beside the list rather than on a page of its own.
- */
-export type CollectionPaneOptions = {
-  /** `rows` is the record table; `icons` draws each record as a file. */
-  display: 'rows' | 'icons';
-  /** The record open beside the list, which wears the selected fill. */
-  currentRkey?: string | null;
-  /**
-   * Called when the collection turns out to hold exactly one record, where
-   * the collection page leaves for that record's page.
-   */
-  onSingleton: (rkey: string) => void;
-  /**
-   * The records on screen, in order: the host steps through them, and shows
-   * one at once when it is opened rather than reading it again first.
-   */
-  onVisibleRecords?: (records: AtRecord[]) => void;
-  /** A record deleted beside the list: its row is dropped without a refetch. */
-  removedUri?: string | null;
-  /** A file double-clicked: the host gives the record the full width. */
-  onOpenWide?: () => void;
-  /**
-   * Where the Lexicon button goes. The host opens the lexicon beside the
-   * list, as it does a record, where the collection page leaves for the
-   * lexicon's own page.
-   */
-  lexiconHref?: string;
-  /**
-   * The host is showing something else over the list (what links to the
-   * open record) and keeps the list mounted under it, so coming back finds
-   * the same rows at the same scroll. Covered, the list gives up its place
-   * in the phone toolbar: the search and Edit there would act on rows that
-   * aren't on screen.
-   */
-  covered?: boolean;
-};
-
-/** The record list of one collection, as a pane. See {@link CollectionPaneOptions}. */
-export function CollectionPane({
-  identity,
-  collection,
-  ...pane
-}: { identity: IdentityBundle; collection: string } & CollectionPaneOptions) {
-  return <CollectionList identity={identity} collection={collection} pane={pane} />;
-}
-
 export default function CollectionExplorer({ repo, collection }: Props) {
-  const [identity, setIdentity] = useState<IdentityBundle | null>(null);
-  const [identityError, setIdentityError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIdentity(null);
-    setIdentityError(null);
-    resolveIdentifier(repo)
-      .then((id) => {
-        if (!cancelled) setIdentity(id);
-      })
-      .catch((err) => {
-        if (!cancelled) setIdentityError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo]);
+  const { identity, error: identityError } = useRepoIdentity(repo);
 
   if (identityError) {
     return (
@@ -139,26 +73,12 @@ export default function CollectionExplorer({ repo, collection }: Props) {
   );
 }
 
-function CollectionList({
-  identity,
-  collection,
-  pane,
-}: {
-  identity: IdentityBundle;
-  collection: string;
-  /** Set when hosted as a pane; the collection page leaves it out. */
-  pane?: CollectionPaneOptions;
-}) {
+function CollectionList({ identity, collection }: { identity: IdentityBundle; collection: string }) {
   const router = useRouter();
-  // Read by effects that must not re-run when the host re-renders with fresh
-  // callbacks.
-  const paneRef = useRef(pane);
-  paneRef.current = pane;
+  // The page draws its records as the visitor chose on the Collections tab:
+  // rows, or files in Files.
+  const display = useCollectionsDisplay() === 'files' ? 'icons' : 'rows';
   const { agent, did: signedInDid, session, loading: sessionLoading } = useAtprotoSession();
-  const { prefs, loading: prefsLoading } = usePreferences();
-  // The sidebar's account card honours the repo page's section prefs (the
-  // rich preview and identity rows can each be hidden there).
-  const repoSections = prefsLoading ? DEFAULT_REPO_SECTIONS : prefs.repoSections;
   const [records, setRecords] = useState<AtRecord[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [done, setDone] = useState(false);
@@ -191,8 +111,8 @@ function CollectionList({
   // Records can only be deleted from your own repository, so selection mode is
   // gated on the signed-in user owning this repo. The Edit button itself is
   // also offered to logged-out visitors though: pressing it reveals a sign-in
-  // prompt prefilled with this repo's handle (mirrors the record page) so the
-  // owner can sign in and start managing in two clicks. We hide it only from
+  // prompt naming this repo's account, with the field left for the visitor's
+  // own handle, so the owner can sign in and start managing. We hide it only from
   // someone signed in as a *different* account — they can't edit here.
   const canEdit = Boolean(agent && signedInDid && signedInDid === identity.did);
   const loggedOut = !session && !sessionLoading;
@@ -318,21 +238,8 @@ function CollectionList({
     if (records.length !== 1) return;
     const rkey = rkeyFromAtUri(records[0].uri);
     if (!rkey) return;
-    // As a pane there is no record page to leave for: the host opens the
-    // record beside the list instead.
-    if (paneRef.current) {
-      paneRef.current.onSingleton(rkey);
-      return;
-    }
     router.replace(`/explore/${repoSeg}/${collection}/${encodeURIComponent(rkey)}`);
   }, [done, loading, live, editing, records, repoSeg, collection, router]);
-
-  // A record deleted from the inspector beside the list: drop its row.
-  const removedUri = pane?.removedUri ?? null;
-  useEffect(() => {
-    if (!removedUri) return;
-    setRecords((prev) => prev.filter((r) => r.uri !== removedUri));
-  }, [removedUri]);
 
   // One lowercased haystack per record — its rkey plus its whole JSON body,
   // so a search finds records by content ("that post about mushrooms") and
@@ -360,22 +267,25 @@ function CollectionList({
     [records, haystacks, query],
   );
 
-  // The host steps through what's on screen (newer, older), so it is told
-  // the records in order whenever they change.
+  // The inspector steps through what's on screen (newer, older), in order.
   const visibleRkeys = useMemo(
     () => visibleRecords.map((r) => rkeyFromAtUri(r.uri) || ''),
     [visibleRecords],
   );
-  useEffect(() => {
-    paneRef.current?.onVisibleRecords?.(visibleRecords);
-  }, [visibleRecords]);
 
-  // Stepping can land on a row outside the pane's scroller: bring it in.
-  const paneScrollRef = useRef<HTMLDivElement>(null);
-  const currentRkey = pane?.currentRkey ?? null;
+  // A record opens beside the list on a wide screen (CollectionInspector.tsx).
+  const inspector = useRecordInspector({ collection, rkeys: visibleRkeys });
+  const inspectedSeed = useMemo(
+    () => (inspector.open ? visibleRecords[inspector.at] ?? null : null),
+    [inspector.open, inspector.at, visibleRecords],
+  );
+
+  // Stepping can land on a row below the page's fold: bring it in.
+  const currentRkey = inspector.open;
   useEffect(() => {
     if (!currentRkey) return;
-    paneScrollRef.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
+    const scope = document.getElementById(CHROME_RESULTS_ID);
+    scope?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' });
   }, [currentRkey]);
 
   // Show the row skeleton only while the collection could still turn out to
@@ -628,11 +538,17 @@ function CollectionList({
   // Clear the published snapshot when this list unmounts.
   useEffect(() => () => setBar(null), [setBar]);
 
+  // A collection the repository doesn't list (describeRepo), with no records
+  // to say otherwise: the page says so rather than drawing an empty list
+  // with Live, Edit and a search for records that aren't there.
+  const repoCollections = useRepoCollections(identity.did, identity.pds);
+  const missing = repoCollections !== null && !repoCollections.has(collection) && records.length === 0;
+
   // The way *into* selection mode, for when the in-page Edit button has
   // scrolled away. Only for the repo's owner: a logged-out visitor's Edit
   // reveals an in-page sign-in prompt, which is no use from down here.
   useChromeBarAction(
-    canEdit && !editing && controlsOffscreen && !pane?.covered
+    canEdit && !editing && controlsOffscreen && !missing
       ? {
           label: 'Edit',
           title: 'Select records to delete',
@@ -643,10 +559,10 @@ function CollectionList({
 
   // The collection page's find action: search the records you've fetched.
   useChromeBarField(
-    pane?.covered
+    missing
       ? null
       : {
-          placeholder: 'Search records…',
+          placeholder: 'Search…',
           label: 'Search records in this collection',
           value: filter,
           onChange: setFilter,
@@ -669,9 +585,6 @@ function CollectionList({
         ? `${formatCount(visibleRecords.length)} of ${formatCount(records.length)} loaded`
         : `${formatCount(records.length)} ${done ? `record${records.length === 1 ? '' : 's'}` : 'loaded'}`;
 
-  // The pieces below are shared by the two ways this list is hosted: as its
-  // own page, and as a pane of the workbench or the Files view, which draw
-  // their own frame around it.
   const titleRow = (
     <div className="fx-title-row">
       <h1 className="fx-h1">{collection}</h1>
@@ -696,7 +609,7 @@ function CollectionList({
         Live
       </button>
       <Link
-        href={pane?.lexiconHref ?? lexiconPathFor(collection)}
+        href={lexiconPathFor(collection)}
         prefetch={false}
         className="fx-btn"
         title="This collection's lexicon: usage across the network and its schema"
@@ -732,15 +645,8 @@ function CollectionList({
       )}
       {/* No universal link route for collections — share the explorer URL.
           Hidden on phones, where the bottom bar's copy-link is on
-          screen at the same time (explorer.css). As a pane the host's
-          toolbar carries the copy-link for wherever you are. */}
-      {!pane && (
-        <ShareLinkChip
-          url={`/explore/${repoSeg}/${collection}`}
-          iconOnly
-          className="fx-title-share"
-        />
-      )}
+          screen at the same time (explorer.css). */}
+      <ShareLinkChip url={`/explore/${repoSeg}/${collection}`} iconOnly className="fx-title-share" />
     </div>
   );
 
@@ -773,7 +679,7 @@ function CollectionList({
             <strong>{identity.handle ? `@${identity.handle}` : identity.did}</strong> to
             select and delete your own records.
           </p>
-          <SignInPanel defaultInput={identity.handle || identity.did} />
+          <SignInPanel />
         </div>
       )}
       {editing && deleteError && (
@@ -803,17 +709,11 @@ function CollectionList({
             }
           }}
         />
-        {/* A pane too narrow for the count beside the field drops it
-            (workbench.css); a search keeps its tally here instead. */}
-        {pane && query && (
-          <span className="fx-field-status">
-            {formatCount(visibleRecords.length)}/{formatCount(records.length)}
-          </span>
-        )}
       </label>
       <span className="fx-records-tools-meta" aria-live="polite">
         {countLabel}
       </span>
+      <CollectionsDisplaySwitch />
     </div>
   );
 
@@ -845,8 +745,8 @@ function CollectionList({
   );
 
   const list =
-    pane?.display === 'icons' ? (
-      // The Files view: each record a file, named by its key.
+    display === 'icons' ? (
+      // Files: each record a file, named by its key.
       <SkeletonSwap loading={awaitingFirstPage} skeleton={<RecordFileSkeleton />}>
         {visibleRecords.length > 0 && (
           <ul className="fx-fd-grid" data-editing={editing || undefined}>
@@ -860,7 +760,6 @@ function CollectionList({
                 collection={collection}
                 onToggleSelect={toggleSelect}
                 current={currentRkey !== null && visibleRkeys[i] === currentRkey}
-                onOpenWide={pane.onOpenWide}
               />
             ))}
           </ul>
@@ -922,29 +821,32 @@ function CollectionList({
     </div>
   );
 
-  // As a pane: the title and actions stay put, the records scroll under
-  // them, and the foot stays in reach at the bottom. The host supplies the
-  // breadcrumb and the sidebar.
-  if (pane) {
+  // Not in the repository: the trail and the name, then a card saying so
+  // where the records would be. Nothing to stream, edit or search.
+  if (missing) {
     return (
-      <div className="fx-wb-pane" data-display={pane.display}>
-        {/* `data-crumbed`: the host's breadcrumb ends on this collection, so
-            a phone, where the two would stack, shows the name once. */}
-        <div ref={setControlsNode} className="fx-wb-pane-head" data-crumbed>
-          <div className="fx-titlebar">
-            {titleRow}
-            {actions}
-          </div>
-          {editBlock}
+      <div className="fx-explorer" data-page="collection">
+        <div className="fx-head">
+          <AppearIn rise>
+            <div className="fx-titlebar">
+              <div className="fx-titlebar-text">
+                <Breadcrumb
+                  handle={identity.handle}
+                  did={identity.did}
+                  pds={identity.pds}
+                  collection={collection}
+                  titled
+                />
+                {titleRow}
+              </div>
+            </div>
+          </AppearIn>
         </div>
-        <section aria-label="Records" className="fx-records fx-wb-records" id={CHROME_RESULTS_ID}>
-          {tools}
-          <div ref={paneScrollRef} className="fx-wb-scroll">
-            {messages}
-            {list}
-          </div>
-          {foot}
-        </section>
+        <div className="fx-main">
+          <AppearIn delay={0.05}>
+            <MissingCollection identity={identity} collection={collection} count={repoCollections?.size ?? 0} />
+          </AppearIn>
+        </div>
       </div>
     );
   }
@@ -975,32 +877,73 @@ function CollectionList({
         {editBlock}
       </div>
 
-      <aside className="fx-side" aria-label="Account and repository">
-        <AppearIn delay={0.08}>
-          <AccountCard
-            identity={identity}
-            profileHidden={sectionHidden(repoSections, 'profile')}
-            identityHidden={sectionHidden(repoSections, 'identity')}
-          />
-        </AppearIn>
-        <AppearIn delay={0.1}>
-          <AccountToolLinks did={identity.did} />
-        </AppearIn>
-        <AppearIn delay={0.12}>
-          <RepoNavCard identity={identity} collection={collection} />
-        </AppearIn>
-      </aside>
-
-      <div className="fx-main">
+      <div className="fx-main" data-inspect={inspector.open ? '' : undefined}>
         <AppearIn delay={0.05} id={CHROME_RESULTS_ID}>
-          <section aria-label="Records" className="fx-card fx-records">
+          <section aria-label="Records" className="fx-card fx-records" onClickCapture={inspector.onClickCapture}>
             {tools}
             {messages}
             {list}
             {foot}
           </section>
         </AppearIn>
+        {inspector.open && (
+          <RecordInspector
+            identity={identity}
+            collection={collection}
+            rkey={inspector.open}
+            at={inspector.at}
+            count={inspector.count}
+            step={inspector.step}
+            close={inspector.close}
+            seed={inspectedSeed}
+            onDeleted={() => {
+              const uri = `at://${identity.did}/${collection}/${inspector.open}`;
+              setRecords((prev) => prev.filter((r) => r.uri !== uri));
+              inspector.close();
+            }}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A collection the repository doesn't list, said as the record page says a
+ * record isn't there (RecordExplorer, RecordErrorPanel), in the same card:
+ * the account's other collections are one way on, and the lexicon's use
+ * across the network the other.
+ */
+function MissingCollection({
+  identity,
+  collection,
+  count,
+}: {
+  identity: IdentityBundle;
+  collection: string;
+  /** How many collections the repository does list. */
+  count: number;
+}) {
+  const who = identity.handle ? `@${identity.handle}` : identity.did;
+  const repoHref = `/explore/${encodeRepo(identity.handle || identity.did)}`;
+  return (
+    <div className="fn-rec-card fn-rec-error">
+      <div className="fn-rec-error-kicker">
+        <SearchX size={14} aria-hidden />
+        Not found
+      </div>
+      <h2>This account has no such collection</h2>
+      <p>
+        <strong>{who}</strong>&rsquo;s repository lists {formatCount(count)}{' '}
+        {count === 1 ? 'collection' : 'collections'}, and <code>{collection}</code> isn&rsquo;t one of
+        them. The link may be wrong, or the account has never written a record of this kind.
+      </p>
+      <Link href={repoHref} prefetch={false} className="fn-rec-error-link">
+        See {who}&rsquo;s collections →
+      </Link>
+      <Link href={lexiconPathFor(collection)} prefetch={false} className="fn-rec-error-link">
+        See how {collection} is used across the atmosphere →
+      </Link>
     </div>
   );
 }

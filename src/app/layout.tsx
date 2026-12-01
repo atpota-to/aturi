@@ -14,6 +14,7 @@ import FontScaleSync from "@/components/FontScaleSync";
 import A11ySync from "@/components/A11ySync";
 import KeyChipPress from "@/components/KeyChipPress";
 import PhoneSearchHost from "@/components/explore/PhoneSearchSheet";
+import RelationshipHost from "@/components/explore/relationship/RelationshipHost";
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme";
 import {
   COLOR_SCHEME_INIT_SCRIPT,
@@ -22,6 +23,7 @@ import {
 import { FONT_SCALE_INIT_SCRIPT } from "@/lib/fontScale";
 import { A11Y_INIT_SCRIPT } from "@/lib/a11y";
 import { getSiteUrl } from "@/lib/config";
+import { APP_STORE_ID } from "@/lib/appStore";
 import { buildSiteJsonLd } from "@/lib/structuredData";
 import { serializeJsonLd } from "@/utils/sanitize";
 import "./globals.css";
@@ -39,11 +41,9 @@ import "@/styles/fieldnotes/content.css";
 import "@/styles/fieldnotes/landing.css";
 import "@/styles/fieldnotes/account.css";
 import "@/styles/fieldnotes/graph.css";
+import "@/styles/fieldnotes/relationship.css";
 import "@/styles/fieldnotes/tools.css";
 import "@/styles/fieldnotes/tool-pages.css";
-import "@/styles/fieldnotes/workbench.css";
-import "@/styles/fieldnotes/lexicon-workbench.css";
-import "@/styles/fieldnotes/pds-workbench.css";
 // Motion shared across surfaces, last so it can restate their transitions.
 import "@/styles/fieldnotes/motion.css";
 
@@ -70,7 +70,7 @@ export const metadata: Metadata = {
       {
         url: '/og-images/aturi-home.png',
         width: 1200,
-        height: 672,
+        height: 630,
         alt: 'aturi.to: jump between clients, share universal links, browse any PDS',
       },
     ],
@@ -81,6 +81,12 @@ export const metadata: Metadata = {
     description: "Travel between clients with the browser extension, share universal Atmosphere links, and explore any account's PDS data.",
     images: ['/og-images/aturi-home.png'],
   },
+  // Safari's Smart App Banner on iPhone and iPad: a strip at the top of the
+  // page that offers the Aturi app with one tap, or Open once it is
+  // installed (Safari works out which). Safari draws and dismisses it itself;
+  // other browsers ignore the tag. Only once the App Store listing's id is
+  // configured (src/lib/appStore.ts).
+  ...(APP_STORE_ID ? { itunes: { appId: APP_STORE_ID } } : {}),
 };
 
 /**
@@ -117,10 +123,17 @@ export default function RootLayout({
     >
       <head>
         {/* Apple TN3156 requires an `application/activity+json` link element
-            on social-network post pages for rich previews in Messages.
-            Bluesky's bskyweb base template emits this with an empty href on
-            EVERY page; we mirror that exactly. */}
-        <link type="application/activity+json" href="" />
+            on social-network post pages for rich previews in Messages. It
+            asks only for a link with that type, "as described in" the
+            ActivityPub spec, whose own example is rel="alternate". Bluesky's
+            bskyweb template emits one with no rel and an empty href, as did
+            this one, but React 19 never matched a rel-less <link> in <head>
+            to the server's copy, with or without the href (checked against
+            the dev server's diff), so it threw the whole page away and
+            rendered it again in the browser on every load (error #418).
+            With a rel it hydrates. No href: React drops an empty one on the
+            server anyway. */}
+        <link rel="alternate" type="application/activity+json" />
         {/* Apply the saved theme before first paint to avoid a dark/light
             flash on cold loads. The script reads from localStorage and sets
             data-theme on <html> synchronously. */}
@@ -143,6 +156,12 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
       <body>
+        {/* The first stop for keyboard users: past the bar's links and
+            fields to the page itself. Off screen until focused (chrome.css);
+            the target is drawn at the end of <Header>. */}
+        <a href="#main-content" className="fn-skip-link">
+          Skip to content
+        </a>
         {/* Site-level identity for machine readers: who runs this, what the
             site is, what the software does. Record and profile pages add
             their own more specific JSON-LD alongside it. */}
@@ -180,6 +199,9 @@ export default function RootLayout({
                     toolbar, which belongs to a page: the sheet stays up through
                     a navigation it started and fades out over the next page. */}
                 <PhoneSearchHost />
+                {/* The relationship explorer, which any page can open by its
+                    hash (components/explore/relationship/open.ts). */}
+                <RelationshipHost />
               </KeyboardShortcutsProvider>
             </PreferredClientsProvider>
           </PreferencesProvider>

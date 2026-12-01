@@ -17,19 +17,21 @@
  * handed to the caller as they land, so the drawing fills in rather than
  * waiting on the slowest read. For a typical account the whole thing is a
  * few hundred requests, which is why the explorer only starts it when the
- * Graph tab is opened, and keeps the result for ten minutes.
+ * Graph tab is opened or the account card is asked for its relationships,
+ * shares one read between them, and keeps the result for ten minutes.
  */
 
 import { withIdentification } from '../requestDeadline';
 import { appForCollection } from './backlinkRelations';
 import { TTLMap } from './cache';
+import { forgetStoredGraph, isFresh, readStoredGraph, storeGraph } from './graphStore';
 import { APPVIEW, CONSTELLATION } from './config';
 import { backlinksFromPage, flattenSources, getBacklinkSources, getBacklinks } from './constellation';
 import {
   DAY_MS,
   WINDOW_DAYS,
   buildThread,
-  didOfUri,
+  dailyReach,
   tally,
   tidToMs,
   type EngagementEvent,
@@ -38,6 +40,7 @@ import {
   type ThreadPost,
   type ThreadPostInput,
 } from '@/lib/socialGraph';
+import { actsFromRecord } from '@/lib/relationship';
 
 /**
  * Bluesky writes a mention facet with its `$type` and Constellation indexes
@@ -69,10 +72,20 @@ export const LIMITS = {
   likes: 1000,
   reposts: 300,
   posts: 500,
-  /** Author-feed pages scanned to choose whose engagement to read. */
-  feedPages: 3,
-  /** Own posts whose likes, reposts, replies and quotes are read. */
-  inboundPosts: 40,
+  /**
+   * Author-feed pages scanned, at 100 a page, to choose whose engagement to
+   * read. The scan stops on its own at the start of the window, so this only
+   * bounds it for accounts that post far more than most. It was 3, which on
+   * a busy account reached back about 12 of the 30 days and left the rest of
+   * the window unread.
+   */
+  feedPages: 20,
+  /**
+   * Own posts whose likes, reposts, replies and quotes are read, the most
+   * engaged first. Sized for the whole window: it was 40 when the scan above
+   * stopped at 12 days or so.
+   */
+  inboundPosts: 100,
   /** Constellation answers at most 100 per page; one page per post and kind. */
   perList: 100,
   /** Engaged accounts outside the follow graph counted for follows in common. */
@@ -164,9 +177,9 @@ async function relationshipsWith(
   return ok || !parts.length ? out : null;
 }
 
-type Profile = { did: string; handle?: string; displayName?: string; avatar?: string; followsCount?: number; followersCount?: number };
+export type Profile = { did: string; handle?: string; displayName?: string; avatar?: string; followsCount?: number; followersCount?: number };
 
-async function profilesFor(dids: readonly string[], ctx: Ctx): Promise<Map<string, Profile>> {
+export async function profilesFor(dids: readonly string[], ctx: Ctx): Promise<Map<string, Profile>> {
   const out = new Map<string, Profile>();
   await pool(chunk(dids, 25), 4, async (part) => {
     const params = new URLSearchParams();
@@ -186,7 +199,7 @@ type GraphListPage = { follows?: Profile[]; followers?: Profile[]; cursor?: stri
 const followsCache = new TTLMap<string, { list: Profile[]; capped: boolean }>(10 * 60_000);
 
 /** Everyone `did` follows, up to `max`, newest follow first. */
-async function readFollows(did: string, ctx: Ctx, max: number = LIMITS.follows) {
+export async function readFollows(did: string, ctx: Ctx, max: number = LIMITS.follows) {
   const hit = followsCache.get(did);
   if (hit && (hit.list.length >= max || !hit.capped)) return hit;
   const list: Profile[] = [];
@@ -244,17 +257,64 @@ export type Neighbourhood = {
   stageDone: number;
   /** The subject's own likes, reposts and posts read from the window. */
   records: number;
+  /** How many of the subject's posts their inbound engagement was read from. */
+  inboundPosts: number;
+  /**
+   * The oldest of the subject's posts scanned for those, in ms, or
+   * `windowStart` when the scan reached the start of the window. A busy
+   * poster's feed pages (LIMITS.feedPages) can run out first, and engagement
+   * on posts older than this went unread.
+   */
+  inboundSince: number;
+  /** Distinct accounts engaging each way, per day of the window, oldest first. */
+  days: { in: number[]; out: number[] };
   requests: number;
   windowStart: number;
   windowEnd: number;
 };
 
-const neighbourhoodCache = new TTLMap<string, Neighbourhood>(10 * 60_000);
+/**
+ * Finished reads, by DID, served until they are a day old (graphStore.ts).
+ * Kept here for this page's lifetime and in IndexedDB across reloads and
+ * tabs; a read's age runs from `windowEnd`, the moment it started.
+ */
+const neighbourhoodCache = new Map<string, Neighbourhood>();
+
+/**
+ * What a stored read must match to be served: the shape of a Neighbourhood
+ * and the limits it was read under. Bump the leading number when the shape
+ * changes; a change to LIMITS or the window retires old reads by itself.
+ */
+const STORE_SCHEMA = `neighbourhood/1/${WINDOW_DAYS}/${JSON.stringify(LIMITS)}`;
+
+/** A finished read of `did` young enough to show, from this page's memory. */
+function cachedNeighbourhood(did: string): Neighbourhood | undefined {
+  const n = neighbourhoodCache.get(did);
+  if (n && isFresh(n.windowEnd)) return n;
+  if (n) neighbourhoodCache.delete(did);
+  return undefined;
+}
+
+/** Remember a finished read here and in the browser's store. */
+function keepNeighbourhood(n: Neighbourhood, store: boolean) {
+  neighbourhoodCache.set(n.subject.did, n);
+  if (store) void storeGraph(n.subject.did, STORE_SCHEMA, n, n.windowEnd);
+}
+
+/**
+ * Forget the finished read of `did`, here and in the browser's store, so the
+ * next loadNeighbourhood reads it fresh. A read already under way is left to
+ * finish. Resolves once the stored copy is gone.
+ */
+export function forgetNeighbourhood(did: string): Promise<void> {
+  neighbourhoodCache.delete(did);
+  return forgetStoredGraph(did);
+}
 
 type ListRecordsPage = { records?: { uri: string; value: Record<string, unknown> }[]; cursor?: string };
 
 /** One collection's records from the window, newest first, up to `max`. */
-async function recentRecords(pds: string, did: string, collection: string, max: number, since: number, ctx: Ctx) {
+export async function recentRecords(pds: string, did: string, collection: string, max: number, since: number, ctx: Ctx) {
   const out: { uri: string; value: Record<string, unknown>; at: number }[] = [];
   let cursor: string | undefined;
   let failed = false;
@@ -287,39 +347,6 @@ async function recentRecords(pds: string, did: string, collection: string, max: 
   return { records: out, failed, capped: !reachedWindow && out.length >= max };
 }
 
-function strongRefUri(v: unknown): string | null {
-  return v && typeof v === 'object' && typeof (v as { uri?: unknown }).uri === 'string' ? (v as { uri: string }).uri : null;
-}
-
-/** What one of the subject's own posts says about who they engaged with. */
-function outboundFromPost(value: Record<string, unknown>, at: number): EngagementEvent[] {
-  const out: EngagementEvent[] = [];
-  const reply = value.reply as { parent?: unknown } | undefined;
-  const parent = didOfUri(strongRefUri(reply?.parent));
-  if (parent) out.push({ did: parent, kind: 'reply', at });
-  const embed = value.embed as { $type?: string; record?: unknown } | undefined;
-  const quoted =
-    embed?.$type === 'app.bsky.embed.record'
-      ? strongRefUri(embed.record)
-      : embed?.$type === 'app.bsky.embed.recordWithMedia'
-        ? strongRefUri((embed.record as { record?: unknown } | undefined)?.record)
-        : null;
-  if (quoted && quoted.includes('/app.bsky.feed.post/')) {
-    const did = didOfUri(quoted);
-    if (did) out.push({ did, kind: 'quote', at });
-  }
-  const facets = Array.isArray(value.facets) ? value.facets : [];
-  for (const f of facets) {
-    for (const feat of (f as { features?: unknown[] })?.features ?? []) {
-      const ft = feat as { $type?: string; did?: unknown };
-      if (ft?.$type === 'app.bsky.richtext.facet#mention' && typeof ft.did === 'string') {
-        out.push({ did: ft.did, kind: 'mention', at });
-      }
-    }
-  }
-  return out;
-}
-
 type FeedItem = {
   post: {
     uri: string;
@@ -334,20 +361,110 @@ type FeedItem = {
 };
 
 /**
+ * A read in progress, shared by everyone who asked for it: the Graph tab and
+ * the account card's summary can both want the same account at once, and the
+ * read is a few hundred requests. It stops when the last of them lets go.
+ */
+type Flight = {
+  latest: Neighbourhood | null;
+  listeners: Set<(n: Neighbourhood) => void>;
+  ac: AbortController;
+  done: Promise<Neighbourhood | null>;
+};
+const flights = new Map<string, Flight>();
+
+/** Anyone following an account's graph without having asked for a read. */
+const watchers = new Map<string, Set<(n: Neighbourhood) => void>>();
+
+/**
  * The social graph around `subject`, in stages. `onUpdate` receives each
  * stage's state as it lands (the same object shape every time, never
- * mutated afterwards), and the promise resolves with the finished one.
+ * mutated afterwards), and the promise resolves with the finished one, or
+ * null if the read failed or `signal` gave up on it.
  */
-export async function loadNeighbourhood(
+export function loadNeighbourhood(
   subject: { did: string; pds: string },
   onUpdate: (n: Neighbourhood) => void,
   signal?: AbortSignal,
 ): Promise<Neighbourhood | null> {
-  const cached = neighbourhoodCache.get(subject.did);
+  const cached = cachedNeighbourhood(subject.did);
   if (cached) {
     onUpdate(cached);
-    return cached;
+    return Promise.resolve(cached);
   }
+  let flight = flights.get(subject.did);
+  if (!flight) {
+    const ac = new AbortController();
+    const f: Flight = { latest: null, listeners: new Set(), ac, done: Promise.resolve(null) };
+    const emit = (n: Neighbourhood) => {
+      f.latest = n;
+      f.listeners.forEach((l) => l(n));
+      watchers.get(subject.did)?.forEach((w) => w(n));
+    };
+    // A read stored in the last day is served as it is; otherwise read.
+    f.done = readStoredGraph<Neighbourhood>(subject.did, STORE_SCHEMA)
+      .then((stored) => {
+        if (ac.signal.aborted) return null;
+        if (stored) {
+          keepNeighbourhood(stored.value, false);
+          emit(stored.value);
+          return stored.value;
+        }
+        return readNeighbourhood(subject, emit, ac.signal);
+      })
+      .finally(() => {
+      if (flights.get(subject.did) === f) flights.delete(subject.did);
+    });
+    flights.set(subject.did, f);
+    flight = f;
+  }
+  const f = flight;
+  f.listeners.add(onUpdate);
+  if (f.latest) onUpdate(f.latest);
+  const leave = () => {
+    if (!f.listeners.delete(onUpdate) || f.listeners.size) return;
+    f.ac.abort();
+    if (flights.get(subject.did) === f) flights.delete(subject.did);
+  };
+  if (signal?.aborted) leave();
+  else signal?.addEventListener('abort', leave, { once: true });
+  return f.done.then((n) => {
+    f.listeners.delete(onUpdate);
+    return signal?.aborted ? null : n;
+  });
+}
+
+/**
+ * Follow an account's graph without starting a read: `onUpdate` hears the
+ * cached read at once if there is one, a read in progress as it lands, and
+ * any read someone starts later. Returns the unsubscribe.
+ */
+export function watchNeighbourhood(did: string, onUpdate: (n: Neighbourhood) => void): () => void {
+  let set = watchers.get(did);
+  if (!set) watchers.set(did, (set = new Set()));
+  set.add(onUpdate);
+  const now = cachedNeighbourhood(did) ?? flights.get(did)?.latest;
+  if (now) onUpdate(now);
+  // Nothing here yet: a read stored in an earlier visit is shown without
+  // starting a new one, unless a read starts first.
+  else
+    void readStoredGraph<Neighbourhood>(did, STORE_SCHEMA).then((stored) => {
+      if (!stored || !set.has(onUpdate) || cachedNeighbourhood(did) || flights.get(did)?.latest) return;
+      keepNeighbourhood(stored.value, false);
+      onUpdate(stored.value);
+    });
+  return () => {
+    set.delete(onUpdate);
+    if (!set.size && watchers.get(did) === set) watchers.delete(did);
+  };
+}
+
+/** One read, start to finish; loadNeighbourhood shares it and caches it. */
+async function readNeighbourhood(
+  subject: { did: string; pds: string },
+  onUpdate: (n: Neighbourhood) => void,
+  signal?: AbortSignal,
+): Promise<Neighbourhood | null> {
   const ctx: Ctx = { calls: 0, signal };
   const windowEnd = Date.now();
   const windowStart = windowEnd - WINDOW_DAYS * DAY_MS;
@@ -373,6 +490,11 @@ export async function loadNeighbourhood(
   let stage: GraphStage = 'follows';
   let stageDone = 0;
   let records = 0;
+  let inboundPosts = 0;
+  let inboundSince = windowStart;
+  // Every act of engagement read, each way, for the per-day counts.
+  const outbound: EngagementEvent[] = [];
+  const inbound: EngagementEvent[] = [];
   let lastEmit = 0;
   const follows: string[] = [];
   // Who may be drawn, in the order they became drawable: an account joins
@@ -415,6 +537,9 @@ export async function loadNeighbourhood(
     stage,
     stageDone,
     records,
+    inboundPosts,
+    inboundSince,
+    days: dailyReach(inbound, outbound, { t0: windowStart, exclude: subject.did }),
     requests: ctx.calls,
     windowStart,
     windowEnd,
@@ -486,21 +611,25 @@ export async function loadNeighbourhood(
 
   // 3. Outbound: the subject's own records.
   emit('outbound');
-  const outbound: EngagementEvent[] = [];
   const [likes, reposts, posts] = await Promise.all([
     recentRecords(subject.pds, subject.did, 'app.bsky.feed.like', LIMITS.likes, windowStart, ctx),
     recentRecords(subject.pds, subject.did, 'app.bsky.feed.repost', LIMITS.reposts, windowStart, ctx),
     recentRecords(subject.pds, subject.did, 'app.bsky.feed.post', LIMITS.posts, windowStart, ctx),
   ]);
-  for (const r of likes.records) {
-    const did = didOfUri(strongRefUri(r.value.subject));
-    if (did) outbound.push({ did, kind: 'like', at: r.at });
+  // The same reading of a record as the relationship explorer's
+  // (lib/relationship.ts), which also keeps where each act is.
+  const reads = [
+    ['app.bsky.feed.like', likes],
+    ['app.bsky.feed.repost', reposts],
+    ['app.bsky.feed.post', posts],
+  ] as const;
+  for (const [collection, got] of reads) {
+    for (const r of got.records) {
+      for (const a of actsFromRecord(subject.did, collection, r.uri, r.value, r.at)) {
+        outbound.push({ did: a.to, kind: a.kind, at: a.at });
+      }
+    }
   }
-  for (const r of reposts.records) {
-    const did = didOfUri(strongRefUri(r.value.subject));
-    if (did) outbound.push({ did, kind: 'repost', at: r.at });
-  }
-  for (const r of posts.records) outbound.push(...outboundFromPost(r.value, r.at));
   records = likes.records.length + reposts.records.length + posts.records.length;
 
   const applyTally = (inbound: EngagementEvent[]) => {
@@ -515,9 +644,14 @@ export async function loadNeighbourhood(
   enqueue();
 
   // 4. Inbound: who engaged with the subject's most-engaged recent posts.
+  // Finding them is the feed scan, then reading them is the backlinks; the
+  // scan gets the first quarter of the stage's progress.
   emit('inbound');
+  const SCAN_SHARE = 0.25;
   const feed: FeedItem['post'][] = [];
   let cursor: string | undefined;
+  let scannedAll = false;
+  let reached = windowEnd;
   for (let i = 0; i < LIMITS.feedPages; i++) {
     const params = new URLSearchParams({ actor: subject.did, filter: 'posts_with_replies', limit: '100' });
     if (cursor) params.set('cursor', cursor);
@@ -525,7 +659,11 @@ export async function loadNeighbourhood(
       `${APPVIEW}/xrpc/app.bsky.feed.getAuthorFeed?${params}`,
       ctx,
     );
-    if (!page?.feed?.length) break;
+    if (!page) break;
+    if (!page.feed?.length) {
+      scannedAll = true;
+      break;
+    }
     let old = false;
     for (const item of page.feed) {
       if (item.reason || item.post.author.did !== subject.did) continue;
@@ -534,15 +672,25 @@ export async function loadNeighbourhood(
         old = true;
         continue;
       }
+      if (at < reached) reached = at;
       feed.push(item.post);
     }
-    if (old || !page.cursor) break;
+    // The scan is the first part of the stage: how far back it has got.
+    tick((SCAN_SHARE * (windowEnd - reached)) / (windowEnd - windowStart));
+    if (old || !page.cursor) {
+      scannedAll = true;
+      break;
+    }
     cursor = page.cursor;
+  }
+  if (!scannedAll) {
+    const oldest = Math.min(...feed.map((p) => Date.parse(p.record?.createdAt ?? '')).filter(Number.isFinite));
+    inboundSince = Number.isFinite(oldest) ? Math.max(windowStart, oldest) : windowEnd;
   }
   const score = (p: FeedItem['post']) => (p.likeCount ?? 0) + (p.repostCount ?? 0) + (p.replyCount ?? 0) + (p.quoteCount ?? 0);
   const picked = [...feed].sort((a, b) => score(b) - score(a)).slice(0, LIMITS.inboundPosts).filter((p) => score(p) > 0);
+  inboundPosts = picked.length;
 
-  const inbound: EngagementEvent[] = [];
   const seen = new Set<string>();
   const jobs: { subject: string; kind: EngagementKind; source: string; fallback: number }[] = [];
   for (const p of picked) {
@@ -573,7 +721,7 @@ export async function loadNeighbourhood(
     }
     applyTally(inbound);
     enqueue();
-    tick(finished / jobs.length);
+    tick(SCAN_SHARE + ((1 - SCAN_SHARE) * finished) / jobs.length);
   });
   applyTally(inbound);
   enqueue(true);
@@ -601,7 +749,7 @@ export async function loadNeighbourhood(
   if (signal?.aborted) return null;
   stage = 'done';
   const done = snapshot();
-  neighbourhoodCache.set(subject.did, done);
+  keepNeighbourhood(done, true);
   onUpdate(done);
   return done;
 }

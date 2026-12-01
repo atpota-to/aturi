@@ -6,11 +6,10 @@ import SegmentThumb from '@/components/SegmentThumb';
 import {
   applyTheme,
   getStoredTheme,
-  isTheme,
+  getThemeChoice,
   setStoredTheme,
   THEME_STORAGE_KEY,
-  type Theme,
-  DEFAULT_THEME,
+  type ThemeChoice,
 } from '@/lib/theme';
 import {
   applyColorScheme,
@@ -445,14 +444,16 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener('storage', handler);
 }
 
-function getSnapshot(): Theme {
-  const attr = document.documentElement.dataset.theme;
-  if (isTheme(attr)) return attr;
-  return getStoredTheme();
+/**
+ * The picker shows the choice, not the theme on screen: a visitor on
+ * `system` sees System lit whichever way the device is set.
+ */
+function getSnapshot(): ThemeChoice {
+  return getThemeChoice();
 }
 
-function getServerSnapshot(): Theme {
-  return DEFAULT_THEME;
+function getServerSnapshot(): ThemeChoice {
+  return 'system';
 }
 
 /**
@@ -533,11 +534,14 @@ function ColorSchemePicker() {
 function ThemePicker() {
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  function pick(next: Theme) {
+  function pick(next: ThemeChoice) {
     setStoredTheme(next);
-    applyTheme(next);
+    applyTheme(getStoredTheme());
     window.dispatchEvent(
-      new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: next }),
+      new StorageEvent('storage', {
+        key: THEME_STORAGE_KEY,
+        newValue: next === 'system' ? null : next,
+      }),
     );
   }
 
@@ -546,7 +550,7 @@ function ThemePicker() {
       <div className="settings-toggle-label">
         <span className="settings-toggle-label-text">Dark or light</span>
         <span className="settings-toggle-label-sub">
-          Saved in this browser.
+          System follows your device. Saved in this browser.
         </span>
       </div>
       <div
@@ -555,7 +559,7 @@ function ThemePicker() {
         className="settings-seg"
       >
         <SegmentThumb active={theme} />
-        {(['dark', 'light'] as const).map((value) => {
+        {(['system', 'light', 'dark'] as const).map((value) => {
           const active = theme === value;
           return (
             <button

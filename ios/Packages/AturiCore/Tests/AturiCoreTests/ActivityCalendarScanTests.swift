@@ -252,7 +252,7 @@ final class ActivityCalendarScanTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 AccountCheckError.describe(error),
-                "\(ActivityFixture.did) could not be resolved. Check the spelling, or try its DID."
+                "\u{201C}\(ActivityFixture.did)\u{201D} does not resolve to an account. Check that the DID is complete."
             )
         }
     }

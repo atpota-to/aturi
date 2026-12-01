@@ -12,6 +12,8 @@ import { archiveChecks, type HashProgress } from '@/lib/tools/carChecks';
 import { MAX_ARCHIVE_BYTES, formatBytes } from '@/lib/tools/carFormat';
 import { openArchive, type OpenProgress, type RepoArchive } from '@/lib/tools/carRepo';
 import { toolHref } from '@/lib/tools/catalog';
+import { FinalError, accountNotFound, asSentence, notAHandleOrDid } from '@/lib/tools/messages';
+import { parseAccountToken } from '@/lib/streamMonitor';
 import CarInspectorBrowser from './CarInspectorBrowser';
 import { CheckList } from './Checks';
 import { ToolCard, ToolError, ToolFact, ToolFacts, ToolForm, ToolIntro, ToolSection, ToolShell, ToolSkeleton } from './ToolFrame';
@@ -42,6 +44,23 @@ function actorFromInput(raw: string): string {
   return text.replace(/^at:\/\//i, '').replace(/^@/, '').split('/')[0];
 }
 
+/**
+ * The account to look up, or why what was typed cannot be one. Checked
+ * before anything is asked, so text that could never be a handle or a DID
+ * is answered here rather than sent to a resolver to fail.
+ */
+function readActor(raw: string): { ok: true; actor: string } | { ok: false; reason: string } {
+  let actor: string;
+  try {
+    actor = actorFromInput(raw);
+  } catch {
+    return { ok: false, reason: notAHandleOrDid(raw.trim()) };
+  }
+  const token = parseAccountToken(actor);
+  if (!token) return { ok: false, reason: notAHandleOrDid(actor || raw.trim()) };
+  return { ok: true, actor: token.kind === 'did' ? token.did : token.handle };
+}
+
 const TOO_LARGE = `Exports over ${formatBytes(MAX_ARCHIVE_BYTES)} are not opened here. The file is held whole in this page’s memory, and a larger one would exhaust it.`;
 
 /**
@@ -62,10 +81,10 @@ async function download(
       `The PDS would not send the export${reason ? `: ${reason}` : ''} (HTTP ${res.status}).`,
     );
   }
-  if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVE_BYTES) throw new Error(TOO_LARGE);
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVE_BYTES) throw new FinalError(TOO_LARGE);
   if (!res.body) {
     const whole = new Uint8Array(await res.arrayBuffer());
-    if (whole.length > MAX_ARCHIVE_BYTES) throw new Error(TOO_LARGE);
+    if (whole.length > MAX_ARCHIVE_BYTES) throw new FinalError(TOO_LARGE);
     return whole;
   }
 
@@ -80,7 +99,7 @@ async function download(
     received += value.length;
     if (received > MAX_ARCHIVE_BYTES) {
       await reader.cancel().catch(() => undefined);
-      throw new Error(TOO_LARGE);
+      throw new FinalError(TOO_LARGE);
     }
     // Often enough to read as live, not so often that every chunk is a render.
     const now = performance.now();
@@ -106,7 +125,7 @@ async function load(
   let bytes: Uint8Array;
   let name: string;
   if (source.kind === 'file') {
-    if (source.file.size > MAX_ARCHIVE_BYTES) throw new Error(TOO_LARGE);
+    if (source.file.size > MAX_ARCHIVE_BYTES) throw new FinalError(TOO_LARGE);
     publish({ phase: 'open', progress: null, size: source.file.size });
     bytes = new Uint8Array(await source.file.arrayBuffer());
     name = source.file.name;
@@ -271,7 +290,8 @@ function Archive({ archive, name, sourceId }: { archive: RepoArchive; name: stri
  */
 export default function CarInspector() {
   const [{ actor: rawActor }, setQuery] = useToolQuery(['actor'] as const);
-  const actor = rawActor ? actorFromInput(rawActor) : '';
+  const input = rawActor ? readActor(rawActor) : null;
+  const actor = input?.ok ? input.actor : '';
   const [source, setSource] = useState<Source | null>(null);
   const [over, setOver] = useState(false);
   const nextId = useRef(1);
@@ -350,12 +370,10 @@ export default function CarInspector() {
         </>
       }
     >
+      {!active && input && !input.ok && <ToolError>{input.reason}</ToolError>}
       {!active && actor && account.status === 'loading' && <ToolSkeleton rows={2} />}
-      {!active && actor && account.status === 'error' && (
-        <ToolError onRetry={account.rerun}>
-          {actor} could not be found. Check the handle or DID, or try again in a moment.
-        </ToolError>
-      )}
+      {/* The resolver says only that it found nothing, which a second ask will not change. */}
+      {!active && actor && account.status === 'error' && <ToolError>{accountNotFound(actor)}</ToolError>}
       {!active && account.status === 'done' && (
         <ToolSection title="Account">
           <ToolCard>
@@ -401,11 +419,11 @@ export default function CarInspector() {
         <LoadingCard state={loading.data} onStop={() => setSource(null)} />
       )}
       {active && loading.status === 'error' && (
-        <ToolError onRetry={loading.rerun}>{loading.error}</ToolError>
+        <ToolError onRetry={loading.retryable ? loading.rerun : undefined}>{asSentence(loading.error)}</ToolError>
       )}
       {active && ready && <Archive key={active.id} archive={ready.archive} name={ready.name} sourceId={active.id} />}
 
-      {!active && !actor && (
+      {!active && !rawActor && (
         <ToolIntro
           title="What it shows"
           items={[

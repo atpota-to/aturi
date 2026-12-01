@@ -196,7 +196,7 @@ export default function LexiconChecker() {
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
-      {run.status === 'error' && <ToolError onRetry={run.rerun}>The check could not be finished: {run.error}</ToolError>}
+      {run.status === 'error' && <ToolError onRetry={run.retryable ? run.rerun : undefined}>The check could not be finished: {run.error}</ToolError>}
 
       {verdict && evidence && (
         <>

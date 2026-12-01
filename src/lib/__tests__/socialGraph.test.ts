@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  backAndForth,
   breakdown,
   buildThread,
+  dailyReach,
+  exchangeTotals,
+  kindReach,
   defaultFolds,
   didOfUri,
   flattenThread,
@@ -72,6 +76,59 @@ test('breakdown sums to the total', () => {
     person('d'),
   ]);
   assert.deepEqual(b, { mutual: 1, following: 1, follower: 0, second: 1, further: 1, total: 4 });
+});
+
+test('exchange totals count each account once per side, and both inside each', () => {
+  const t = exchangeTotals([
+    person('a', { in: 3 }),
+    person('b', { in: 1, out: 2 }),
+    person('c', { out: 5 }),
+    person('d', { following: true }),
+  ]);
+  assert.deepEqual(t, { in: 2, out: 2, both: 1, reach: 3 });
+  assert.deepEqual(exchangeTotals([]), { in: 0, out: 0, both: 0, reach: 0 });
+});
+
+test('kind reach counts accounts, not acts', () => {
+  const k = kindReach([
+    person('a', { inKinds: { like: 9, reply: 1 }, outKinds: { like: 2 } }),
+    person('b', { inKinds: { like: 1 }, outKinds: { quote: 1, mention: 0 } }),
+  ]);
+  assert.deepEqual(k.in, { like: 2, repost: 0, reply: 1, quote: 0, mention: 0 });
+  assert.deepEqual(k.out, { like: 1, repost: 0, reply: 0, quote: 1, mention: 0 });
+});
+
+test('back and forth ranks by the smaller side, then the total', () => {
+  const ranked = backAndForth([
+    person('lopsided', { in: 40, out: 1 }),
+    person('even', { in: 10, out: 10 }),
+    person('close', { in: 12, out: 9 }),
+    person('one-way', { in: 50 }),
+    person('tie-b', { in: 2, out: 3 }),
+    person('tie-a', { in: 3, out: 2 }),
+  ]);
+  assert.deepEqual(
+    ranked.map((p) => p.did),
+    ['even', 'close', 'tie-a', 'tie-b', 'lopsided'],
+  );
+  assert.equal(backAndForth(ranked, 2).length, 2);
+});
+
+test('daily reach counts distinct accounts per 24 hours and drops the rest', () => {
+  const day = 86_400_000;
+  const d = dailyReach(
+    [
+      { did: 'did:a', kind: 'like', at: 10 },
+      { did: 'did:a', kind: 'reply', at: 20 },
+      { did: 'did:b', kind: 'like', at: day + 5 },
+      { did: 'did:me', kind: 'like', at: 30 },
+      { did: 'did:c', kind: 'like', at: -1 },
+      { did: 'did:c', kind: 'like', at: 3 * day },
+    ],
+    [{ did: 'did:a', kind: 'quote', at: 2 * day + 1 }],
+    { t0: 0, days: 3, exclude: 'did:me' },
+  );
+  assert.deepEqual(d, { in: [1, 1, 0], out: [0, 0, 1] });
 });
 
 test('orbit puts closer relations nearer the centre', () => {
@@ -153,7 +210,7 @@ test('icicle widths share the parent by replies under each child', () => {
   assert.equal(cells.find((c) => c.post.uri === 'a2x')!.y, 120);
 });
 
-test('flow tree folds, pages replies and centres parents', () => {
+test('flow tree folds, pages replies and lines parents up with their first reply', () => {
   const root = buildThread(FLAT, 'root')!;
   const open = flowLayout(root, { folded: new Set(), expanded: new Set(), perNode: 6, colWidth: 100, rowHeight: 10 });
   assert.equal(open.cards.length, 6);
@@ -161,7 +218,8 @@ test('flow tree folds, pages replies and centres parents', () => {
   // Most-discussed first: a (4) above b (1).
   const y = (uri: string) => open.cards.find((c) => c.post.uri === uri)!.y;
   assert.ok(y('a') < y('b'));
-  assert.equal(y('root'), (y('a') + y('b')) / 2);
+  assert.equal(y('root'), y('a'));
+  assert.equal(y('root'), 0);
 
   const folded = flowLayout(root, { folded: new Set(['a']), expanded: new Set(), colWidth: 100, rowHeight: 10 });
   assert.equal(folded.cards.find((c) => c.post.uri === 'a')!.folded, 3);
@@ -200,7 +258,7 @@ test('small helpers', () => {
   assert.deepEqual(stackAround(100, 3, 60, 50), [15, 75, 135]);
 });
 
-test('tree layout keeps cards apart and parents level with their children', () => {
+test('tree layout keeps cards apart and parents level with their first child', () => {
   const leaf = (key: string, h = 40): TreeNode => ({ key, w: 100, h, children: [] });
   const root: TreeNode = {
     key: 'root',
@@ -218,11 +276,17 @@ test('tree layout keeps cards apart and parents level with their children', () =
   assert.equal(width, 550);
   // Leaves never overlap, in order.
   for (const [u, v] of [['a1', 'a2'], ['a2', 'a3']]) assert.ok(at(u).y + at(u).h + 10 <= at(v).y);
-  // A parent is centred on its children.
-  const mid = (k: string) => at(k).y + at(k).h / 2;
-  assert.equal(mid('a'), (mid('a1') + mid('a3')) / 2);
-  // A parent taller than its children pushes them down rather than poking out above.
-  assert.ok(at('root').y >= 0);
+  // A parent is level with its first child, so the root is top left.
+  assert.equal(at('a').y, at('a1').y);
+  assert.equal(at('root').y, 0);
+  assert.equal(at('root').y, at('a').y);
   assert.ok(height >= at('root').y + at('root').h);
   assert.equal(at('a2').parent, 'a');
+  // A parent taller than its children holds the next subtree down below it.
+  const tall = treeLayout(
+    { key: 'r', w: 100, h: 40, children: [{ key: 'p', w: 100, h: 120, children: [leaf('c')] }, leaf('q')] },
+    { colGap: 50, rowGap: 10 },
+  ).nodes;
+  const t = (k: string) => tall.find((n) => n.key === k)!;
+  assert.ok(t('q').y >= t('p').y + t('p').h + 10);
 });

@@ -48,6 +48,7 @@ export function toolLinksForAccount(did: string): ToolLink[] {
     link('memberships', 'account', did, 'Lists and verifications', 'Lists this account is on, and who has verified it'),
     link('activity', 'actor', did, 'Activity calendar', 'A year of this account’s writes across every app'),
     link('mutuals', 'account', did, 'Mutuals’ blocks', 'The accounts this account’s mutuals block most'),
+    link('relationships', 'accounts', did, 'Relationships', 'Compare this account with you or others: follows, shared follows, the last 30 days'),
     link('car', 'actor', did, 'Repo archive', 'Browse this account’s repository export'),
   ];
 }

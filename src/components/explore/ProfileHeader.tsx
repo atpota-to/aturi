@@ -105,15 +105,24 @@ export default function ProfileHeader({
 
   // No profile to show (hidden, still loading, a non-Bluesky DID, or an
   // account with no profile record): the card is just its children, when the
-  // caller gave it any.
-  const bare = children ? (
-    <section aria-label="Account" className="fx-card fx-acct">
-      {children}
-      {shareUrl && actions}
-    </section>
-  ) : null;
+  // caller gave it any. Hidden by the visitor, or known to be missing, it is
+  // headed by the handle, so the card still says whose account it is; while
+  // the profile loads it waits for the profile's own head instead.
+  const bare = (named: boolean) =>
+    children ? (
+      <section aria-label="Account" className="fx-card fx-acct">
+        {named && (
+          <h2 className="fx-acct-name fx-acct-line" title={handle ? `@${handle}` : identity.did}>
+            {handle ? `@${handle}` : identity.did}
+          </h2>
+        )}
+        {children}
+        {shareUrl && actions}
+      </section>
+    ) : null;
 
-  if (!showProfile || profile === undefined || profile === null) return bare;
+  if (!showProfile || profile === null) return bare(true);
+  if (profile === undefined) return bare(false);
 
   const displayName = profile.displayName?.trim();
   const description = profile.description?.trim();
@@ -134,7 +143,7 @@ export default function ProfileHeader({
   // Bail entirely if there's nothing interesting to show — this is the
   // signal that this DID isn't a Bluesky-style account.
   if (!displayName && !description && !profile.avatar && !pronouns && !website) {
-    return bare;
+    return bare(true);
   }
 
   const initial = (displayName || handle || '?').replace(/^@/, '').charAt(0);

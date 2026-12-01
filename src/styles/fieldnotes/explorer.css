@@ -59,6 +59,237 @@
   }
 }
 
+/* --- the account frame --------------------------------------------------- */
+
+/* The account's sidebar beside every page of its repository: the repo page,
+   a collection, a record (AccountFrame). The frame is a layout Next keeps
+   mounted across those pages, so the sidebar stays put while the page beside
+   it changes; the pages inside draw only their head and main column.
+
+   The doubled class outranks the narrower containers the record page and
+   the one-column pages set on the same element. */
+.container-narrow.container-narrow:has(.fx-frame) {
+  max-width: 1600px;
+}
+@media (min-width: 769px) {
+  .container-narrow.container-narrow:has(.fx-frame) {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+}
+
+.fx-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  font-family: var(--font-sans);
+  /* The tree in the sidebar is outside the page's .fx-explorer, so the
+     stripes it reads are set here too (see .fx-explorer below). */
+  --fx-stripe: color-mix(in srgb, var(--bg-tertiary) 70%, var(--bg-secondary));
+  --fx-stripe-hover: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 6%);
+  /* The folder and file tones, for the collections and records drawn as
+     folders and files (FileIcons.tsx, the Files glyphs at the end). */
+  --fx-fd-folder: color-mix(in srgb, var(--text-accent) 24%, var(--bg-secondary));
+  --fx-fd-folder-back: color-mix(in srgb, var(--text-accent) 52%, var(--bg-secondary));
+  --fx-fd-page: var(--bg-secondary);
+}
+:root:not([data-theme='light']) .fx-frame {
+  --fx-fd-page: color-mix(in srgb, var(--text-primary) 9%, var(--bg-secondary));
+}
+/* Stacked, the page comes first: the trail stays the top of the screen, as
+   it is in every view on a phone, and a phone shouldn't scroll past a tree
+   to reach the list or the record it asked for. The repo page carries the
+   account card itself while stacked (RepoView). */
+.fx-frame {
+  grid-template-areas:
+    'page'
+    'rail';
+}
+.fx-stacked-only {
+  display: contents;
+}
+@media (min-width: 960px) {
+  .fx-stacked-only {
+    display: none;
+  }
+}
+.fx-frame-main {
+  grid-area: page;
+  min-width: 0;
+}
+/* The pages drop their own sidebar column inside the frame. */
+.fx-frame-main .fx-explorer[data-page] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  grid-template-areas:
+    'head'
+    'main';
+}
+
+/* One panel, with the sidebar's rows on it (the sidebar rows, at the end):
+   the account laid flat, its views, the tools, then the collections tree.
+   `.fx-side` is on it for the classic sidebar's rules about the tree's
+   compact rows; the doubled selector keeps that class's grid area off it. */
+.fx-frame > .fx-rail {
+  grid-area: rail;
+}
+.fx-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+}
+.fx-rail > :last-child {
+  border-bottom: 0;
+}
+.fx-rail .fx-wb-tree {
+  padding-bottom: 8px;
+}
+.fx-wb-acct-foot {
+  display: flex;
+  margin: 0 16px 14px;
+}
+.fx-wb-acct-foot .fx-textlink {
+  margin: -4px 0 0 -8px;
+}
+.fx-rail code.fx-mono,
+.fx-rail code.fx-row-text {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.fx-rail code.fx-row-text {
+  font-size: inherit;
+  color: inherit;
+}
+.fx-rail code.fx-mono {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+/* Stacked on the repo page, the views would sit right over the tab strip
+   that names the same views. */
+@media (max-width: 959px) {
+  .fx-frame[data-level='repo'] .fx-rail-views {
+    display: none;
+  }
+}
+
+/* Where what sticks under the site header stops: the header's 57px and the
+   page's own top margin, or the condensed breadcrumb's 32px strip as well
+   once it has dropped out of the header (`data-crumbs`). */
+.fx-frame {
+  --fx-sticky-top: calc(57px + 1.5rem);
+}
+.fx-frame[data-crumbs] {
+  --fx-sticky-top: calc(57px + 32px + 16px);
+}
+
+/* Beside the page, the sidebar holds still under the site header while the
+   page scrolls, and scrolls on its own if it runs longer than the window:
+   one scroll for all of it. Its rows keep their own height, so the tree,
+   the pinned lexicons and a PDS's groups run on inside that scroll rather
+   than each scrolling in a box of its own, which cut a collection's group
+   off above the collection it scrolled to.
+   Beside a page shorter than the sidebar there is no room to hold still in,
+   and the page's first scroll carried it up under the header with its foot
+   still cut off. There it flows with the page at its full height instead
+   (`data-rail-flows`, useRailFlow). */
+@media (min-width: 960px) {
+  .fx-frame {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas: 'rail page';
+    gap: 24px;
+  }
+  .fx-rail {
+    position: sticky;
+    top: var(--fx-sticky-top);
+    max-height: calc(100dvh - var(--fx-sticky-top) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transition:
+      top 0.2s ease-out,
+      max-height 0.2s ease-out;
+  }
+  .fx-frame[data-rail-flows] > .fx-rail {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  /* `.fx-frame >` outranks the rows' own rules, which come later. */
+  .fx-frame > .fx-rail > *,
+  .fx-frame > .fx-rail .fx-wb-tree > .fx-tree-pane {
+    flex: none;
+  }
+  .fx-frame > .fx-rail .fx-tree-scroll,
+  .fx-frame > .fx-rail .fx-lx-tree > .fx-lx-pins,
+  .fx-frame > .fx-rail .fx-pd-groups {
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .fx-frame > .fx-rail .fx-tree-scroll {
+    padding-bottom: 0;
+  }
+}
+
+/* A record open beside the collection's list (CollectionInspector), from
+   1200px: the list keeps the larger share, and the record holds still under
+   the site header as the sidebar does, its sections scrolling inside it.
+   The record pane's rules (the inspector, at the end) draw what's in it,
+   sized by this container. */
+.fx-main[data-inspect] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 44%);
+  align-items: start;
+  gap: 16px;
+}
+.fx-insp {
+  position: sticky;
+  top: var(--fx-sticky-top, 80px);
+  height: calc(100dvh - var(--fx-sticky-top, 80px) - 16px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container: fx-wb-insp / inline-size;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  transition: top 0.2s ease-out, height 0.2s ease-out;
+}
+.fx-insp > .fx-wb-rec {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  padding-top: 0;
+}
+/* The Backlinks tab with a linking record open beside its list
+   (PeekableBacklinks): the same split, inside the tab's sheet. */
+.fx-peekable[data-peek] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 46%);
+  align-items: start;
+  gap: 16px;
+}
+.fx-peekable-list {
+  min-width: 0;
+}
+
+/* Stepping brings the open row into view: clear of the header above and of
+   the phone toolbar's height below. */
+.fx-records [data-current] {
+  scroll-margin-top: 120px;
+  scroll-margin-bottom: 24px;
+}
+
 .fx-head {
   grid-area: head;
   min-width: 0;
@@ -425,6 +656,18 @@
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
+/* The card's head without a profile (ProfileHeader): the handle alone, as
+   the identity rows spell it, on one line. */
+.fx-acct-line {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .fx-acct-pronouns {
   font-size: 12.5px;
   color: var(--text-tertiary);
@@ -478,6 +721,95 @@
 .fx-stat-label {
   font-size: 12px;
   color: var(--text-tertiary);
+}
+
+/* The card's relationships (ExchangeCard.tsx): a quiet offer to read them,
+   the read under way, then the Exchange summary (graph.css). Ruled off from
+   the profile above as the identity list is. */
+.fx-acct-x {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-acct > .fx-acct-x:not(:first-child) {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.fx-acct-x-read {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.fx-acct-x-read:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+.fx-acct-x-read:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+.fx-acct-x-read > svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+.fx-acct-x-go {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+.fx-acct-x-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.fx-acct-x-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+.fx-acct-x-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+.fx-acct-x-link:hover {
+  color: var(--accent-forest);
+}
+.fx-acct-x-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-tertiary);
+}
+.fx-acct-x-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-accent);
+  transition: width 0.3s ease;
 }
 
 /* The identity list: DID / handle / PDS / Joined, label column + value. */
@@ -1024,7 +1356,8 @@
     padding: 14px;
     gap: 12px;
   }
-  .fx-acct > .fx-dl:not(:first-child) {
+  .fx-acct > .fx-dl:not(:first-child),
+  .fx-acct > .fx-acct-x:not(:first-child) {
     padding-top: 12px;
   }
 }
@@ -1066,8 +1399,58 @@
     padding: 12px;
   }
 }
+/* Stacked, the account page's strip runs wider than the screen, and a tab
+   scrolled past the card's edge was cut off in the page's own gutter. The
+   strip reaches into that gutter on both sides and pads itself back by the
+   same amount, so at rest the first tab sits where it did, and a scrolled tab
+   runs on to the screen's edge. The padding is scroll padding too, so a tab
+   brought into view by the keyboard stops clear of the edge. */
+@media (max-width: 959px) {
+  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs {
+    margin-inline: calc(-1 * var(--page-edge));
+    padding-inline: calc(var(--page-edge) + var(--tab-inset));
+    scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
+  }
+}
 
 /* --- collections tree ---------------------------------------------------- */
+
+/* The List / Files switch (CollectionsDisplaySwitch) at the end of the
+   tree's tools and of a collection's: a deeper track than the site's
+   segmented control, so it reads as a control on the card's fill. */
+.fx-tree-tools > .fn-segmented,
+.fx-records-tools > .fn-segmented {
+  flex: none;
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+.fx-tree-tools > .fn-segmented {
+  margin-left: auto;
+}
+.fx-tree-tools > .fn-segmented + .fx-btn-icon {
+  margin-left: 0;
+}
+
+/* The collections as folders (CollectionFolders): the path to the open
+   folder, then its folders as tiles. */
+.fx-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-folders .fx-fd-path {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+.fx-folders .fx-fd-grid {
+  padding: 0 0 8px;
+}
+.fx-explorer code.fx-fd-name {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
 
 .fx-tree-tools {
   display: flex;
@@ -2001,15 +2384,20 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  container: fx-bl / inline-size;
 }
 .fx-bl-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
-/* Two across on a phone, and between 960 and 1100 where the sidebar leaves
-   the column narrow: the glance grid's breakpoints. */
-@media (max-width: 640px), (min-width: 960px) and (max-width: 1099px) {
+/* Two across when the panel is narrow: on a phone, beside the sidebar
+   between 960 and 1100, and beside a linking record opened from the list
+   (PeekableBacklinks), where four across left each tile 130px, cut every
+   subtitle short and wrapped "Embedded copies" so its count dropped below
+   its neighbours'. Measured by the panel, not the window, since what is
+   open beside it decides its width. */
+@container fx-bl (max-width: 720px) {
   .fx-bl-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2036,11 +2424,6 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
 .fx-bl-tile:focus-visible {
   outline: 2px solid var(--text-accent);
   outline-offset: 2px;
-}
-/* A tile is a link where its host keeps the open relationship in the
-   address, and marks the open one as current rather than pressed. */
-a.fx-bl-tile {
-  text-decoration: none;
 }
 .fx-bl-tile[aria-pressed='true'],
 .fx-bl-tile[aria-current='true'] {
@@ -2210,7 +2593,7 @@ a.fx-bl-tile {
   outline: 2px solid var(--text-accent);
   outline-offset: -2px;
 }
-/* The linking record open beside the list (the workbench's peek), in the
+/* The linking record open beside the list (PeekableBacklinks), in the
    record list's own selected fill. */
 .fx-bl-row-link[data-current],
 .fx-bl-row-link[data-current]:hover {
@@ -3794,5 +4177,1623 @@ a.fx-sp-row:focus-visible {
     width: max(100%, 40px);
     height: max(100%, 40px);
     transform: translate(-50%, -50%);
+  }
+}
+
+/* --- sidebar rows, a record beside a list, files, the PDS page's rows ---- */
+
+/* What the explorer's pages share beyond the frame above: the rows of the
+   sidebar (account, lexicons, PDS), a record open beside a list, the Files
+   display of collections and records, and the PDS page's account rows.
+   These were written for a full-window Workbench and a Files view, tried
+   beside this layout and since removed, which is where the `fx-wb-`,
+   `fx-fd-`, `fx-lx-` and `fx-pd-` prefixes come from. Kept after everything
+   above, in the order they used to load, so the cascade is as it was. */
+
+/* ---------- Icon buttons ----------
+   The account card's fold, and the stepping and closing controls over a
+   record open beside a list. */
+
+.fx-wb-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fx-wb-icon:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.fx-wb-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.fx-wb-icon:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 1px;
+}
+
+/* ---------- Sidebar rows ----------
+   What the sidebar (.fx-rail) holds: on an account's pages the account, its
+   own views and tools, then the collections tree (AccountFrame); the
+   lexicons' and a PDS's head, find field and groups use the same rows
+   (LexiconRail, PdsRail). The account is its card on the repo page, and a
+   line while a collection is open below it (RailAccount). */
+
+.fx-wb-acct {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px 12px 16px;
+}
+
+.fx-wb-acct .fx-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+
+.fx-wb-acct-names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fx-wb-acct-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-wb-acct-name:hover {
+  color: var(--accent-forest);
+}
+
+.fx-wb-acct-handle {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-wb-views {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 8px 10px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+/* The account card, the repo page's own, laid flat in the sidebar rather
+   than framed in it, with the fold button in its corner. Whatever comes first in
+   the card (the avatar and names, or the identity rows when there's no
+   profile) stops short of the button. */
+.fx-wb-acct-card {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-wb-acct-card .fx-acct {
+  padding: 16px 16px 14px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.fx-wb-acct-card .fx-acct > :first-child {
+  padding-right: 26px;
+}
+
+.fx-wb-fold {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 1;
+}
+
+.fx-wb-acct-strip {
+  margin: 0 12px 12px;
+}
+
+/* The strip suppresses itself for a visitor who isn't signed in, or who is
+   looking at their own account. */
+.fx-wb-acct-strip:empty {
+  display: none;
+}
+
+.fx-wb-view {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.fx-wb-view:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.fx-wb-view[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-weight: 600;
+}
+
+/* What sits at the end of a view's row: a check's badge (AccountChecks.tsx),
+   or the mark of a tool that opens its own page. */
+.fx-wb-view-end {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+svg.fx-wb-view-end {
+  color: var(--text-tertiary);
+}
+
+/* The tools that read the account, under its views: quieter rows, headed
+   like the collections below them. */
+.fx-wb-tools {
+  padding-top: 0;
+}
+
+.fx-wb-tools .fx-wb-label {
+  padding: 10px 8px 4px;
+}
+
+.fx-wb-tools .fx-wb-view {
+  min-height: 28px;
+  font-size: 13px;
+}
+
+.fx-wb-view:focus-visible,
+.fx-wb-acct-name:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.fx-wb-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 16px 6px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fx-wb-note {
+  margin: 2px 16px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+/* The tree under its heading, its filter staying put above it. */
+.fx-wb-tree {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-wb-tree > .fx-tree-pane {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px;
+}
+
+.fx-wb-tree > :not(.fx-tree-pane):not(.fx-wb-label) {
+  margin: 0 16px;
+}
+
+/* One line whatever the sidebar's width: the field gives way, so the
+   collapse-all button never drops under it. */
+.fx-wb-tree .fx-tree-tools {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0 4px 6px;
+}
+
+.fx-wb-tree .fx-tree-tools .fx-field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Placeholders inside the real rows, so the sidebar's skeleton has the
+   sidebar's own shape. */
+.fx-wb-view[data-skeleton],
+.fx-fd-place[data-skeleton] {
+  pointer-events: none;
+}
+
+/* ---------- Inspector: a linking record ----------
+   A record opened from the Backlinks tab's list (PeekPane). The bar over it
+   says whose it is, since it is rarely this account's, and is the way to
+   it; under the bar it is the inspector's record pane. */
+
+.fx-wb-peek {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-wb-peek > .fx-wb-rec {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  padding-top: 0;
+}
+
+.fx-wb-peek-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px 0 16px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent-soft-border);
+  font-size: 12.5px;
+  color: var(--accent-soft-fg);
+}
+
+.fx-wb-peek-what {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fx-wb-peek-who {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+
+.fx-wb-peek-who img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.fx-wb-peek-who span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-wb-peek-who:hover span {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.fx-wb-peek-who:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.fx-wb-peek-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* ---------- Inspector ----------
+   A record open beside a list (RecordPane, in .fx-insp): its key and the
+   stepping controls, the tabs and actions, then the record's sections,
+   which scroll. The sections are the record page's own cards. */
+
+.fx-wb-rec > * {
+  flex: none;
+}
+
+.fx-wb-insp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 51px;
+  padding: 8px 8px 6px 16px;
+  box-sizing: border-box;
+  background: var(--bg-secondary);
+}
+
+.fx-wb-insp-rkey {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-wb-insp-head .fn-rec-pill {
+  flex: none;
+}
+
+.fx-wb-insp-ctl {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* With no tabs to sit beside (an error, a record with one section), the
+   actions join the head rather than hold a row of their own. */
+.fx-wb-insp-head .fn-rec-actions {
+  flex: none;
+  margin-left: auto;
+}
+
+.fx-wb-insp-head .fn-rec-actions + .fx-wb-insp-ctl {
+  margin-left: 4px;
+}
+
+.fx-wb-insp-head .fn-rec-btn {
+  height: 32px;
+  font-size: 13px;
+}
+
+.fx-wb-rec > .fx-wb-insp-head + .fx-wb-insp-body {
+  border-top: 1px solid var(--border-medium);
+}
+
+.fx-wb-insp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 12px 10px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-medium);
+}
+
+/* The record page stretches its actions across a phone's width; here they
+   stay beside the tabs. */
+.fx-wb-rec .fn-rec-actions {
+  width: auto;
+}
+
+.fx-wb-insp-bar .fn-rec-actions {
+  margin-left: auto;
+}
+
+.fx-wb-insp-bar .fn-rec-btn {
+  height: 32px;
+  font-size: 13px;
+}
+
+.fx-wb-rec > .fx-wb-insp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+
+/* A narrow inspector keeps the tabs and the actions on one line: the
+   actions fold to their glyphs (each keeps its name for a screen reader and
+   as its tooltip). The label is a bare text node, so it is the font size
+   that puts it away. */
+@container fx-wb-insp (max-width: 560px) {
+  .fx-wb-rec .fn-rec-actions .fn-rec-btn {
+    width: 32px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+/* Narrower than its key, kind and controls together (a small phone's
+   sheet): the kind steps aside before the key is cut short. The breadcrumb
+   above still names the collection, which is what the kind says in words. */
+@container fx-wb-insp (max-width: 400px) {
+  .fx-wb-insp-head .fn-rec-pill {
+    display: none;
+  }
+}
+
+/* ---------- Places ----------
+   The PDS sidebar's groups of accounts (PdsRail), each a row with its
+   count. */
+
+.fx-fd-places {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fx-fd-place {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+a.fx-fd-place:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* Open: the selected fill. */
+.fx-fd-place[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-weight: 600;
+}
+
+.fx-fd-place:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+
+.fx-fd-place-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-fd-place-count {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+/* ---------- Files: glyphs ----------
+   When collections are shown as Files (CollectionFolders, RecordFile): a
+   folder and a file (FileIcons.tsx), at whatever width their place gives
+   them: text size in the path bar, large in the icon grid. */
+
+.fx-fd-glyph {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  line-height: 0;
+}
+
+.fx-fd-glyph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.fx-fd-glyph[data-kind='file'] {
+  width: 13px;
+}
+
+.fx-fd-folder-back {
+  fill: var(--fx-fd-folder-back);
+}
+
+.fx-fd-folder-front {
+  fill: var(--fx-fd-folder);
+  stroke: var(--fx-fd-folder-back);
+  stroke-width: 1;
+}
+
+.fx-fd-page {
+  fill: var(--fx-fd-page);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.fx-fd-fold {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* At text size the strokes are scaled down with the drawing; weigh them
+   back up so the outline still reads. */
+.fx-fd-glyph[data-kind='file'] .fx-fd-page,
+.fx-fd-glyph[data-kind='file'] .fx-fd-fold {
+  stroke-width: 4;
+  stroke: var(--text-tertiary);
+}
+
+/* The site icon a namespace's folder wears, and the kind a file wears: only
+   where the glyph is large enough to carry them. */
+.fx-fd-badge,
+.fx-fd-ext {
+  display: none;
+}
+
+/* ---------- Files: the icon grid ---------- */
+
+.fx-fd-grid {
+  list-style: none;
+  margin: 0;
+  padding: 12px 12px 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 4px;
+}
+
+.fx-fd-item {
+  min-width: 0;
+}
+
+.fx-fd-tile {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  /* A size container, so the kind label on a file can be as wide as its
+     tile rather than as its icon. */
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--text-primary);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+a.fx-fd-tile:hover,
+label.fx-fd-tile:hover {
+  background: var(--fx-stripe-hover);
+}
+
+a.fx-fd-tile[data-current],
+a.fx-fd-tile[data-current]:hover,
+label.fx-fd-tile[data-selected],
+label.fx-fd-tile[data-selected]:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+}
+
+.fx-fd-tile:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+
+.fx-fd-tile[data-skeleton] {
+  cursor: default;
+}
+
+.fx-fd-tile .fx-fd-glyph {
+  margin-bottom: 3px;
+}
+
+.fx-fd-tile .fx-fd-glyph[data-kind='folder'] {
+  width: 64px;
+}
+
+.fx-fd-tile .fx-fd-glyph[data-kind='file'] {
+  width: 46px;
+}
+
+.fx-fd-tile .fx-fd-glyph[data-kind='file'] .fx-fd-page,
+.fx-fd-tile .fx-fd-glyph[data-kind='file'] .fx-fd-fold {
+  stroke-width: 1.5;
+  stroke: var(--border-strong);
+}
+
+.fx-fd-tile .fx-fd-badge {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -50%) scale(1.45);
+}
+
+/* A file's kind is the last segment of its lexicon, and those run long
+   (`threadgate`, `agentAssignment`). The label is stuck across the foot of
+   the page like a tag and may be as wide as the tile, not just the page, so
+   it is only cut short when the tile itself can't hold it. */
+.fx-fd-tile .fx-fd-ext {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  width: max-content;
+  max-width: 100cqw;
+  box-sizing: border-box;
+  padding: 1px 4px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-fd-name {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fx-fd-cap {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fx-fd-cap:empty {
+  display: none;
+}
+
+.fx-fd-meta {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-fd-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent-moss);
+}
+
+/* ---------- Files: the path bar ----------
+   Every folder from the PDS to the open one, above the folders. Scrolls
+   sideways rather than wrapping: it is one line by nature. */
+
+.fx-fd-path {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 31px;
+  padding: 3px 12px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--border-medium);
+  background: var(--surface-subtle);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.fx-fd-path::-webkit-scrollbar {
+  display: none;
+}
+
+.fx-fd-crumb {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+a.fx-fd-crumb:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.fx-fd-crumb[aria-current='page'] {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.fx-fd-crumb:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -1px;
+}
+
+.fx-fd-crumb .fx-fd-glyph {
+  width: 15px;
+}
+
+.fx-fd-path-sep {
+  flex: none;
+  color: var(--text-faint);
+}
+
+/* ---------- Phones ----------
+   The sidebar sits under the page here (explorer.css, .fx-frame). */
+@media (max-width: 640px) {
+  /* As tall as what's in it: the tree and its pane take their own height
+     rather than share out the sidebar's. */
+  .fx-wb-tree,
+  .fx-wb-tree > .fx-tree-pane {
+    flex: 0 1 auto;
+  }
+
+  .fx-wb-acct {
+    padding-top: 8px;
+  }
+
+  /* The tools' quieter rows too: on a phone every row is a tap. */
+  .fx-wb-view,
+  .fx-wb-tools .fx-wb-view,
+  .fx-fd-place {
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  .fx-fd-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    padding: 8px 8px 16px;
+  }
+
+  .fx-fd-path {
+    display: none;
+  }
+
+  .fx-wb-insp-body {
+    padding: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .fx-wb-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .fx-wb-view,
+  .fx-wb-tools .fx-wb-view,
+  .fx-fd-place {
+    min-height: 40px;
+  }
+
+  /* The site's segmented control is 28px, sized for a pointer. These are
+     the way between a record's sections, so on touch they grow to a
+     comfortable tap. */
+  .fx-wb-insp-bar .fn-segmented-option {
+    height: 34px;
+  }
+
+  .fx-fd-crumb {
+    min-height: 32px;
+  }
+
+  .fx-wb-rec .fn-rec-actions .fn-rec-btn {
+    min-width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- Lexicons and PDS: the sidebar's head and find ----------
+   Lexicon pages (LexiconRail) and a PDS's (PdsRail) head their sidebar with
+   a mark and a name where an account's has its card. */
+
+.fx-lx-railhead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px 10px 16px;
+}
+
+.fx-lx-railmark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+}
+
+.fx-lx-railsub {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-lx-find {
+  position: relative;
+  flex: none;
+  padding: 0 12px 10px;
+}
+
+.fx-lx-find .fx-field {
+  width: 100%;
+}
+
+.fx-lx-find input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.fx-lx-find-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% - 6px);
+  left: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: min(60vh, 360px);
+  overflow-y: auto;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-overlay);
+}
+
+.fx-lx-find-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.fx-lx-find-item[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+}
+
+.fx-lx-find-nsid {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-lx-find-count {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* The lexicon sidebar's pinned lexicons, over its tree of namespaces. */
+.fx-lx-tree > .fx-lx-pins {
+  flex: none;
+  margin: 0;
+  padding: 0 8px 4px;
+  max-height: 30%;
+  overflow-y: auto;
+}
+
+/* Each level a step in; the chevron's slot is kept on a leaf so names line
+   up under their namespace. */
+.fx-lx-tree .fx-row .fx-row-main {
+  padding-left: 4px;
+}
+
+.fx-lx-tree .fx-row {
+  padding-left: calc(var(--depth, 0) * 14px);
+}
+
+.fx-lx-chev {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  padding: 0;
+  margin-left: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+button.fx-lx-chev:hover {
+  color: var(--text-primary);
+}
+
+button.fx-lx-chev:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+
+.fx-lx-chev[aria-expanded='true'] .fx-row-chev {
+  transform: rotate(90deg);
+}
+
+.fx-lx-pins .fx-lx-chev {
+  display: none;
+}
+
+.fx-lx-glyph {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.fx-lx-glyph[data-kind='namespace'] {
+  color: var(--text-accent);
+}
+
+.fx-lx-tree-wait,
+.fx-lx-tree-empty {
+  display: flex;
+  align-items: center;
+  min-height: 27px;
+  padding-left: calc(var(--depth, 0) * 14px + 30px);
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.fx-lx-skel-row {
+  pointer-events: none;
+}
+
+/* ---------- A table of rows ----------
+   A sticky head with sortable columns over banded rows: the PDS page's
+   accounts (AccountsList), sized by its card (.fx-pd-classic). */
+
+.fx-lx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fx-lx-head,
+.fx-lx-row {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+.fx-lx-list > .fx-lx-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 32px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fx-lx-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fx-lx-sort:hover,
+.fx-lx-sort[data-active] {
+  color: var(--text-primary);
+}
+
+.fx-lx-sort:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.fx-lx-row {
+  min-height: 42px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background 0.12s ease;
+}
+
+.fx-lx-item:nth-child(odd) > .fx-lx-row {
+  background: var(--fx-stripe);
+}
+
+a.fx-lx-row:hover,
+.fx-lx-item:nth-child(odd) > a.fx-lx-row:hover {
+  background: var(--fx-stripe-hover);
+}
+
+a.fx-lx-row[data-current],
+.fx-lx-item > a.fx-lx-row[data-current]:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent-moss);
+}
+
+a.fx-lx-row:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+
+.fx-lx-row[data-skeleton] {
+  pointer-events: none;
+}
+
+.fx-lx-rank {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* In a narrow card the head goes and the rows tighten; each keeps what its
+   columns give it room for (below, Accounts). */
+@container fx-wb-main (max-width: 560px) {
+  .fx-lx-list[data-cols] > .fx-lx-head {
+    display: none;
+  }
+
+  .fx-lx-row {
+    gap: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
+/* Narrower still: one column, and no rank. */
+@container fx-wb-main (max-width: 300px) {
+  .fx-lx-list[data-cols] > .fx-lx-item > * {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fx-lx-list .fx-lx-rank {
+    display: none;
+  }
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 640px) {
+  .fx-lx-railhead {
+    padding-top: 8px;
+  }
+
+  .fx-lx-find {
+    padding: 0 14px 10px;
+  }
+
+  .fx-lx-find .fx-field {
+    height: 40px;
+  }
+
+  .fx-lx-tree > .fx-lx-pins {
+    max-height: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .fx-lx-chev {
+    width: 30px;
+  }
+
+  .fx-lx-find-item {
+    min-height: 40px;
+  }
+
+  .fx-lx-row {
+    min-height: 48px;
+  }
+}
+
+/* ---------- Standing ----------
+   A status in words with a mark beside it (parts.tsx, StatusMark). The tone
+   follows the site's own: the accent for active, the caution amber for a
+   status the account holder chose, danger for one imposed on them. */
+
+.fx-pd-standing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.fx-pd-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.fx-pd-standing[data-tone='good'] .fx-pd-dot {
+  background: var(--status-live);
+}
+
+.fx-pd-standing[data-tone='warn'] {
+  color: var(--tool-warn);
+}
+
+.fx-pd-standing[data-tone='warn'] .fx-pd-dot {
+  background: var(--tool-warn);
+}
+
+.fx-pd-standing[data-tone='bad'] {
+  color: var(--danger);
+}
+
+.fx-pd-standing[data-tone='bad'] .fx-pd-dot {
+  background: var(--danger);
+}
+
+/* In a list most accounts are active: theirs is the quiet line. */
+.fx-pd-standing[data-quiet] {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+/* ---------- The PDS sidebar ---------- */
+
+.fx-pd-railhost {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.fx-pd-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
+}
+
+/* Words, not identifiers, unlike a place's mono default. */
+.fx-pd-group {
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.fx-pd-group[data-depth='1'] {
+  padding-left: 26px;
+}
+
+.fx-pd-group[data-empty]:not([aria-current]) {
+  color: var(--text-tertiary);
+}
+
+.fx-pd-group .fx-fd-place-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-pd-group[aria-current='page'] .fx-fd-place-count {
+  color: inherit;
+}
+
+.fx-pd-group-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.fx-pd-group-icon[data-quiet] {
+  opacity: 0.7;
+}
+
+.fx-pd-group-dot {
+  justify-content: center;
+  width: 13px;
+}
+
+.fx-pd-rail-note {
+  margin: 12px 16px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ---------- The PDS page: its accounts ---------- */
+
+.fx-pd-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+  font-size: 13px;
+  transition: border-color 0.15s ease;
+}
+
+.fx-pd-select:focus-within {
+  border-color: var(--text-accent);
+}
+
+.fx-pd-select-label {
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.fx-pd-select select {
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-primary);
+  outline: none;
+  cursor: pointer;
+}
+
+.fx-pd-foot-error {
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+/* The rows: where it is in the listing, who it is, its DID, how it stands
+   and when it last committed. */
+.fx-lx-list[data-cols='accounts'] > .fx-lx-head,
+.fx-lx-list[data-cols='accounts'] > .fx-lx-item > * {
+  grid-template-columns: 3.25rem minmax(0, 1.35fr) minmax(0, 1fr) 7rem 7rem;
+}
+
+.fx-pd-list > .fx-lx-head > * {
+  white-space: nowrap;
+}
+
+.fx-pd-list > .fx-lx-head > .fx-pd-col-time {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.fx-pd-rank {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-pd-who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fx-pd-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-tertiary);
+}
+
+.fx-pd-avatar[data-empty] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: lowercase;
+}
+
+.fx-pd-names {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fx-pd-handle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-pd-handle[data-pending] {
+  color: var(--text-secondary);
+}
+
+a.fx-lx-row[data-current] .fx-pd-handle {
+  color: var(--accent-soft-fg);
+  font-weight: 600;
+}
+
+.fx-pd-display {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-pd-did {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-pd-status {
+  min-width: 0;
+}
+
+.fx-pd-time {
+  text-align: right;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fx-pd-time[data-old],
+.fx-pd-time[data-unknown] {
+  color: var(--text-tertiary);
+}
+
+/* An account the host won't serve keeps its row, quieter. */
+.fx-pd-row:not([data-standing='active']) .fx-pd-avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.fx-pd-sentinel {
+  height: 1px;
+  list-style: none;
+}
+
+/* A tablet's width: the DID gives its column to the name. */
+@container fx-wb-main (max-width: 760px) {
+  .fx-lx-list[data-cols='accounts'] > .fx-lx-head,
+  .fx-lx-list[data-cols='accounts'] > .fx-lx-item > * {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 6.75rem 6.75rem;
+  }
+
+  .fx-pd-list .fx-pd-did,
+  .fx-pd-list .fx-pd-col-did {
+    display: none;
+  }
+}
+
+/* A phone's width: two lines, who and when, then the DID and the standing. */
+@container fx-wb-main (max-width: 560px) {
+  .fx-lx-list[data-cols='accounts'] > .fx-lx-head {
+    display: none;
+  }
+
+  .fx-lx-list[data-cols='accounts'] > .fx-lx-item > * {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'who time'
+      'did status';
+    gap: 3px 12px;
+  }
+
+  .fx-pd-list .fx-pd-rank {
+    display: none;
+  }
+
+  .fx-pd-list .fx-pd-who {
+    grid-area: who;
+  }
+
+  .fx-pd-list .fx-pd-did {
+    display: block;
+    grid-area: did;
+    padding-left: 31px;
+    font-size: 11.5px;
+  }
+
+  .fx-pd-list .fx-pd-status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  .fx-pd-list .fx-pd-time {
+    grid-area: time;
+  }
+
+  .fx-pd-display {
+    display: none;
+  }
+}
+
+/* Narrowest: who, and how they stand. */
+@container fx-wb-main (max-width: 300px) {
+  .fx-lx-list[data-cols='accounts'] > .fx-lx-item > * {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'who status';
+  }
+
+  .fx-pd-list .fx-pd-did,
+  .fx-pd-list .fx-pd-time {
+    display: none;
+  }
+
+  .fx-pd-list .fx-pd-status .fx-pd-standing {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* The mark beside a version (VersionBadge.tsx) is a link to the version
+   check. It keeps the standing's colour rather than a link's, on the PDS
+   page's header. */
+a.fx-pd-version {
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+a.fx-pd-version[data-tone='warn'] {
+  color: var(--tool-warn);
+}
+
+/* A version that cannot be compared: quieter than any answer, with a ring
+   where an answer has a dot, so it never reads as one. */
+a.fx-pd-version[data-tone='unknown'] {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.fx-pd-version[data-tone='unknown'] .fx-pd-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+}
+
+a.fx-pd-version:hover {
+  text-decoration: underline;
+}
+
+/* ---------- The PDS page: the accounts card ----------
+   The rows in a card on the scrolling page, which carries their zebra bands
+   and is the container the rows above size themselves by. */
+
+.fx-pd-classic {
+  --fx-stripe: color-mix(in srgb, var(--bg-tertiary) 70%, var(--bg-secondary));
+  --fx-stripe-hover: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 6%);
+  container: fx-wb-main / inline-size;
+}
+
+.fx-pd-classic-card {
+  overflow: hidden;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+}
+
+.fx-pd-classic .fx-records-tools {
+  border-bottom-color: var(--border-subtle);
+}
+
+/* The page scrolls under the site header, so the column heads stay put. */
+.fx-pd-classic .fx-lx-list > .fx-lx-head {
+  position: static;
+}
+
+.fx-pd-classic .fx-lx-item:last-child > .fx-lx-row {
+  border-bottom: 0;
+}
+
+.fx-pd-classic .fx-records-foot {
+  border-top-color: var(--border-medium);
+  background: var(--surface-subtle);
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 640px) {
+
+  .fx-pd-select {
+    height: 36px;
+  }
+}
+
+@media (pointer: coarse) {
+  .fx-pd-group {
+    min-height: 40px;
   }
 }

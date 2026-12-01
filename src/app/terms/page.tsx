@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/pageMetadata';
 import Link from 'next/link';
 import Header from '@/components/Header';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Terms & Privacy Policy - aturi.to',
   description:
     'Terms of service and privacy policy for aturi.to and its associated products, including the web app, Atmosphere Explorer, Record Editor, OAuth sign-in, preference sync, and the Aturi browser extension.',
-};
+});
 
 const CONTACT_EMAIL = 'contact@aturi.to';
 // GitHub is the primary repository; tangled.org/atpota.to/aturi mirrors it.
@@ -27,7 +28,7 @@ export default function TermsPage() {
       <div className="fn-c-wrap" data-width="article">
         <header className="fn-c-head">
           <h1 className="fn-c-title">Terms of Service &amp; Privacy Policy</h1>
-          <p className="fn-c-meta">Last updated: October 27, 2026</p>
+          <p className="fn-c-meta">Last updated: November 30, 2026</p>
         </header>
 
         <article className="fn-c-sheet fn-prose">
@@ -451,6 +452,46 @@ export default function TermsPage() {
                 <strong>cred.blue</strong> (<code>api.cred.blue</code>): a
                 third-party reputation/score API queried to display a
                 cached score badge on certain profile pages.
+              </li>
+              <li>
+                <strong>Slingshot</strong> (
+                <code>slingshot.microcosm.blue</code>): a third-party
+                cache of public records and identities, queried to read
+                records and resolve handles without asking each PDS.
+              </li>
+              <li>
+                <strong>UFOs</strong> (<code>ufos-api.microcosm.blue</code>):
+                a third-party index of lexicon activity across the network,
+                queried for the lexicon explorer&rsquo;s counts and trends.
+              </li>
+              <li>
+                <strong>atpota.to</strong>: the maintainer&rsquo;s weather
+                station for the network, queried for the atmospheric
+                conditions shown on the Explore page.
+              </li>
+              <li>
+                <strong>Other AppViews and relays</strong>, when a tool asks
+                them: Blacksky&rsquo;s AppView (
+                <code>api.blacksky.community</code>) or any host you enter in
+                the shadowban checker, and the relays the relay and PDS
+                checks ask about a host.
+              </li>
+              <li>
+                <strong>Google Public DNS</strong> (<code>dns.google</code>):
+                DNS-over-HTTPS lookups of the <code>_atproto</code> TXT
+                records that prove a handle or name a lexicon&rsquo;s
+                authority.
+              </li>
+              <li>
+                <strong>Google Fonts</strong> (
+                <code>fonts.googleapis.com</code>,{' '}
+                <code>fonts.gstatic.com</code>): the site&rsquo;s typefaces,
+                which your browser loads from Google with each page.
+              </li>
+              <li>
+                <strong>The npm registry, GitHub and Tangled</strong>: release
+                versions for the PDS version check, read by our server. These
+                requests carry nothing about you.
               </li>
               <li>
                 A public <strong>Jetstream relay</strong> WebSocket (e.g.,{' '}

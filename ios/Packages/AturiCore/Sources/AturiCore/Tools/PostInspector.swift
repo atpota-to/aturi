@@ -62,10 +62,10 @@ public enum PostInspector {
             return .problem("A post\u{2019}s address needs an account and a record key.")
         }
         if rkey.wholeMatch(of: postRkeyPattern) == nil {
-            return .problem("\"\(rkey)\" is not a valid record key.")
+            return .problem("\(ToolMessages.quoted(rkey)) is not a valid record key.")
         }
         if clean.wholeMatch(of: postDidPattern) == nil && clean.wholeMatch(of: postHandlePattern) == nil {
-            return .problem("\"\(clean)\" is not a handle or a DID.")
+            return .problem(ToolMessages.notAHandleOrDid(clean))
         }
         return .post(authority: clean.hasPrefix("did:") ? clean : clean.lowercased(), rkey: rkey)
     }

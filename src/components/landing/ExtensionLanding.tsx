@@ -168,7 +168,7 @@ export default function ExtensionLanding() {
               </p>
               <p>
                 The same waypoint can live in more than one group, so
-                Anisota can sit in both Reading and Favorites without
+                Leaflet can sit in both Reading and Long-form without
                 duplicating preferences. Anything you leave out of every
                 group stays hidden from the popup: your groups <em>are</em>{' '}
                 your visibility settings.
@@ -187,7 +187,7 @@ export default function ExtensionLanding() {
           <h2 className="fl-h2">No account, no telemetry, no background network calls.</h2>
           <div className="fl-body">
             <p>
-              The extension is read-only and never uploads anything. Preferences live in your browser&rsquo;s local storage.
+              The extension is read-only and never uploads anything. Preferences stay in your browser&rsquo;s extension storage, which Chrome and Firefox sync between your devices only if you have extension sync turned on. Safari keeps them on the device.
             </p>
           </div>
           <DownloadButton variant="outline" align="start" />
