@@ -116,7 +116,12 @@ export function PeekPane({
           tab={tab}
           onTab={onTab}
           onDeleted={onClose}
-          links={{ href: (relation) => `${recordHref}?links=${relation}`, current: null }}
+          // Backlinks listed in the pane, as the record page's own aside
+          // lists them. The pane used to link each relationship to
+          // `?links=` on the record page, an address only the removed
+          // Workbench read, so those links opened the record with nothing
+          // selected.
+          links={null}
         />
       ) : (
         // The pane's own frame, so the key and the way out are there while
