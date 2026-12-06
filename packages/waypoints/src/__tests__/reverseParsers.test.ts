@@ -41,6 +41,37 @@ describe('matchSupportedUrl - Bluesky family', () => {
     expect(match('https://anisota.net.evil.com/profile/alice')).toBeNull();
   });
 
+  it('parses a bsky.app feed as its generator record', () => {
+    const m = match('https://bsky.app/profile/alice.bsky.social/feed/abc');
+    expect(m?.source).toBe('bluesky');
+    expect(m?.parsed.type).toBe('record');
+    expect(m?.parsed.collection).toBe('app.bsky.feed.generator');
+    expect(m?.parsed.rkey).toBe('abc');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.feed.generator/abc');
+  });
+
+  it.each(['starter-pack', 'start'])('parses a starter pack at /%s/', (prefix) => {
+    const m = match(`https://bsky.app/${prefix}/alice.bsky.social/abc`);
+    expect(m?.source).toBe('bluesky');
+    expect(m?.parsed.type).toBe('record');
+    expect(m?.parsed.collection).toBe('app.bsky.graph.starterpack');
+    expect(m?.parsed.handle).toBe('alice.bsky.social');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.graph.starterpack/abc');
+  });
+
+  it('parses a starter pack keyed by DID', () => {
+    const m = match('https://deer.social/starter-pack/did:plc:xyz/abc');
+    expect(m?.source).toBe('deer');
+    expect(m?.parsed.did).toBe('did:plc:xyz');
+    expect(m?.parsed.uri).toBe('at://did:plc:xyz/app.bsky.graph.starterpack/abc');
+  });
+
+  it('ignores the starter-pack pages that are not a pack', () => {
+    expect(match('https://bsky.app/starter-pack/create')).toBeNull();
+    expect(match('https://bsky.app/starter-pack/edit/abc')).toBeNull();
+    expect(match('https://bsky.app/starter-pack/alice.bsky.social')).toBeNull();
+  });
+
   it('parses blacksky', () => {
     const m = match('https://blacksky.community/profile/alice.bsky.social/post/abc');
     expect(m?.source).toBe('blacksky');
@@ -103,6 +134,27 @@ describe('matchSupportedUrl - Parfait', () => {
     expect(m?.parsed.uri).toBe('at://did:plc:xyz/app.bsky.feed.post/abc');
   });
 
+  it('parses a feed as its generator record', () => {
+    const m = match('https://parfait.social/alice.bsky.social/feed/abc');
+    expect(m?.source).toBe('parfait');
+    expect(m?.parsed.type).toBe('record');
+    expect(m?.parsed.collection).toBe('app.bsky.feed.generator');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.feed.generator/abc');
+  });
+
+  it.each(['starter-pack', 'start'])('parses a starter pack at /%s/', (prefix) => {
+    const m = match(`https://parfait.social/${prefix}/alice.bsky.social/abc`);
+    expect(m?.source).toBe('parfait');
+    expect(m?.parsed.type).toBe('record');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.graph.starterpack/abc');
+  });
+
+  it('decodes a spelled-out DID in a starter pack address', () => {
+    const m = match('https://parfait.social/starter-pack/did%3Aplc%3Axyz/abc');
+    expect(m?.parsed.did).toBe('did:plc:xyz');
+    expect(m?.parsed.uri).toBe('at://did:plc:xyz/app.bsky.graph.starterpack/abc');
+  });
+
   it('treats an account subpage as the account', () => {
     const m = match('https://parfait.social/alice.bsky.social/followers');
     expect(m?.parsed.type).toBe('profile');
@@ -110,7 +162,7 @@ describe('matchSupportedUrl - Parfait', () => {
   });
 
   it('ignores the app\'s own pages', () => {
-    for (const path of ['', 'settings', 'search?q=hi', 'notifications', 'chat/abc', 'starter-pack/alice.bsky.social/abc']) {
+    for (const path of ['', 'settings', 'search?q=hi', 'notifications', 'chat/abc', 'starter-pack/alice.bsky.social']) {
       expect(match(`https://parfait.social/${path}`)).toBeNull();
     }
   });

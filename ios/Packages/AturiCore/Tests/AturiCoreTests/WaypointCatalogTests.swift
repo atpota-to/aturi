@@ -140,6 +140,49 @@ final class WaypointCatalogTests: XCTestCase {
         )
     }
 
+    func testBuildsFeedAndStarterPackUrls() {
+        let socialApps: [(String, String)] = [
+            ("bluesky", "https://bsky.app"), ("blacksky", "https://blacksky.community"), ("witchsky", "https://witchsky.app"),
+            ("deer", "https://deer.social"), ("mu", "https://mu.social"), ("northsky", "https://northsky.app"),
+            ("impro", "https://impro.social"),
+        ]
+        for (id, origin) in socialApps {
+            XCTAssertEqual(
+                waypoint(id).url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+                "\(origin)/profile/alice.bsky.social/feed/abc", id
+            )
+            XCTAssertEqual(
+                waypoint(id).url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+                "\(origin)/starter-pack/alice.bsky.social/abc", id
+            )
+        }
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+            "https://parfait.social/alice.bsky.social/feed/abc"
+        )
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+            "https://parfait.social/starter-pack/alice.bsky.social/abc"
+        )
+        XCTAssertEqual(
+            waypoint("reddwarf").url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+            "https://reddwarf.app/profile/alice.bsky.social/feed/abc"
+        )
+        // No starter-pack page on Red Dwarf, and neither page on Anisota or Lea.
+        XCTAssertEqual(
+            waypoint("reddwarf").url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+            "https://reddwarf.app/profile/alice.bsky.social"
+        )
+        for id in ["anisota", "lea"] {
+            for collection in ["app.bsky.feed.generator", "app.bsky.graph.starterpack"] {
+                XCTAssertEqual(
+                    waypoint(id).url(handle: "alice.bsky.social", collection: collection, rkey: "abc"),
+                    waypoint(id).url(handle: "alice.bsky.social"), "\(id) \(collection)"
+                )
+            }
+        }
+    }
+
     func testBuildsLeaPostUrl() {
         XCTAssertEqual(
             waypoint("lea").url(handle: "alice.bsky.social", collection: "app.bsky.feed.post", rkey: "abc"),
@@ -368,9 +411,13 @@ final class WaypointCatalogTests: XCTestCase {
         for (id, host) in socialApps {
             XCTAssertEqual(waypoint(id).describe(collection: post), "View post on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: list), "View list on \(host)", id)
+            XCTAssertEqual(waypoint(id).describe(collection: "app.bsky.feed.generator"), "View feed on \(host)", id)
+            XCTAssertEqual(waypoint(id).describe(collection: "app.bsky.graph.starterpack"), "View starter pack on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: nil), "View profile on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: "com.example.x"), "View profile on \(host)", id)
         }
+        XCTAssertEqual(waypoint("reddwarf").describe(collection: "app.bsky.feed.generator"), "View feed on reddwarf.app")
+        XCTAssertEqual(waypoint("reddwarf").describe(collection: "app.bsky.graph.starterpack"), "View profile on reddwarf.app")
         for (id, host) in [("reddwarf", "reddwarf.app"), ("lea", "lea.ac"), ("pinksky", "pinkleap.app")] {
             XCTAssertEqual(waypoint(id).describe(collection: post), "View post on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: list), "View profile on \(host)", id)

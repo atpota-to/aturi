@@ -71,7 +71,7 @@ private struct ReverseHostConfig {
     var matchSubdomains = false
 }
 
-/// Hosts that share the Bluesky-style `/profile/:handle[/(post|lists)/:rkey]`
+/// Hosts that share the Bluesky-style `/profile/:handle[/(post|lists|feed)/:rkey]`
 /// layout.
 private let reverseBlueskyFamily: [ReverseHostConfig] = [
     ReverseHostConfig(source: .bluesky, hosts: ["bsky.app"]),
@@ -204,8 +204,29 @@ private func reverseRecordMatch(
 
 // MARK: - Per-host matchers
 
+/// True for a path segment that can only be an account: a handle has a dot
+/// and a DID starts with `did:`, while an app's own pages have neither.
+private func reverseLooksLikeActor(_ segment: String) -> Bool {
+    segment.contains(".") || segment.hasPrefix("did:")
+}
+
+/// A starter pack at `/starter-pack/:actor/:rkey`, or at `/start/:actor/:rkey`,
+/// social-app's sign-up entry for the same pack. The same level holds
+/// `/starter-pack/create` and `/starter-pack/edit/:rkey`, hence the actor test.
+private func matchReverseStarterPack(
+    _ source: SourceApp,
+    _ parts: ReversePathSegments,
+    readActor: (String) -> String? = { $0 }
+) -> ReverseMatch? {
+    guard parts[0] == "starter-pack" || parts[0] == "start",
+          let raw = parts[1], let rkey = parts[2],
+          let handle = readActor(raw), reverseLooksLikeActor(handle) else { return nil }
+    return reverseRecordMatch(source, handle: handle, collection: "app.bsky.graph.starterpack", rkey: rkey)
+}
+
 private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegments) -> ReverseMatch? {
     guard let entry = reverseBlueskyFamily.first(where: { reverseHostMatches(host, $0) }) else { return nil }
+    if let starterPack = matchReverseStarterPack(entry.source, parts) { return starterPack }
     guard parts[0] == "profile", let handle = parts[1] else { return nil }
 
     guard let kind = parts[2] else {
@@ -218,6 +239,10 @@ private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegme
 
     if kind == "lists" || kind == "list", let rkey = parts[3] {
         return reverseRecordMatch(entry.source, handle: handle, collection: "app.bsky.graph.list", rkey: rkey)
+    }
+
+    if kind == "feed", let rkey = parts[3] {
+        return reverseRecordMatch(entry.source, handle: handle, collection: "app.bsky.feed.generator", rkey: rkey)
     }
 
     // Anisota's reader addresses Standard Site / Leaflet documents at
@@ -233,14 +258,19 @@ private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegme
 
 /// Parfait keeps its pages at the top level, without the `/profile/` prefix:
 /// `/:actor`, `/:actor/post/:rkey` (with `/read` after it for the reading
-/// view) and `/:actor/lists/:rkey`. The app's own pages share that level, so a
-/// first segment is only an account when it is a handle (it has a dot) or a
-/// DID, the test Parfait itself applies. A browser that navigates to `/did:…`
-/// is redirected to the spelled-out `/did%3A…`, so the segment is decoded
-/// first; a malformed escape is no match, as on the web.
+/// view), `/:actor/lists/:rkey` and `/:actor/feed/:rkey`. The app's own pages
+/// share that level, so a first segment is only an account when it is a
+/// handle (it has a dot) or a DID, the test Parfait itself applies. A browser
+/// that navigates to `/did:…` is redirected to the spelled-out `/did%3A…`, so
+/// the segment is decoded first; a malformed escape is no match, as on the
+/// web. Starter packs keep social-app's addresses.
 private func matchReverseParfait(_ host: String, _ parts: ReversePathSegments) -> ReverseMatch? {
-    guard host == "parfait.social", let raw = parts[0], let handle = raw.removingPercentEncoding else { return nil }
-    guard handle.contains(".") || handle.hasPrefix("did:") else { return nil }
+    guard host == "parfait.social" else { return nil }
+    if let starterPack = matchReverseStarterPack(.parfait, parts, readActor: { $0.removingPercentEncoding }) {
+        return starterPack
+    }
+    guard let raw = parts[0], let handle = raw.removingPercentEncoding else { return nil }
+    guard reverseLooksLikeActor(handle) else { return nil }
 
     if parts[1] == "post", let rkey = parts[2] {
         return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.feed.post", rkey: rkey)
@@ -250,7 +280,11 @@ private func matchReverseParfait(_ host: String, _ parts: ReversePathSegments) -
         return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.graph.list", rkey: rkey)
     }
 
-    // The account itself, or one of its other pages (followers, a feed).
+    if parts[1] == "feed", let rkey = parts[2] {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.feed.generator", rkey: rkey)
+    }
+
+    // The account itself, or one of its other pages (followers, following).
     return reverseProfileMatch(.parfait, handle: handle)
 }
 

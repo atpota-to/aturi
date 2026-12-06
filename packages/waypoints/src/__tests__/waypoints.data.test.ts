@@ -54,11 +54,53 @@ describe('getUrl', () => {
     expect(url).toBe(`${origin}/profile/alice.bsky.social/lists/abc`);
   });
 
+  // Feeds sit under the creator's profile, starter packs at the top level.
+  // Red Dwarf has the feed page but no starter-pack page.
+  it.each([
+    ['bluesky', 'https://bsky.app'],
+    ['blacksky', 'https://blacksky.community'],
+    ['witchsky', 'https://witchsky.app'],
+    ['deer', 'https://deer.social'],
+    ['mu', 'https://mu.social'],
+    ['northsky', 'https://northsky.app'],
+    ['impro', 'https://impro.social'],
+  ])('builds %s feed and starter pack urls', (id, origin) => {
+    const waypoint = WAYPOINT_DESTINATIONS_DATA[id];
+    expect(waypoint.getUrl('alice.bsky.social', 'app.bsky.feed.generator', 'abc')).toBe(
+      `${origin}/profile/alice.bsky.social/feed/abc`,
+    );
+    expect(waypoint.getUrl('alice.bsky.social', 'app.bsky.graph.starterpack', 'abc')).toBe(
+      `${origin}/starter-pack/alice.bsky.social/abc`,
+    );
+  });
+
+  it('builds a reddwarf feed url and leaves a starter pack on its creator', () => {
+    const reddwarf = WAYPOINT_DESTINATIONS_DATA.reddwarf;
+    expect(reddwarf.getUrl('alice.bsky.social', 'app.bsky.feed.generator', 'abc')).toBe(
+      'https://reddwarf.app/profile/alice.bsky.social/feed/abc',
+    );
+    expect(reddwarf.getUrl('alice.bsky.social', 'app.bsky.graph.starterpack', 'abc')).toBe(
+      'https://reddwarf.app/profile/alice.bsky.social',
+    );
+  });
+
+  // No feed or starter-pack page on these, so both stay on the creator.
+  it.each([
+    ['anisota', 'https://anisota.net/profile/alice.bsky.social'],
+    ['lea', 'https://lea.ac/profile/alice.bsky.social'],
+  ])('leaves %s feeds and starter packs on the creator', (id, expected) => {
+    const waypoint = WAYPOINT_DESTINATIONS_DATA[id];
+    expect(waypoint.getUrl('alice.bsky.social', 'app.bsky.feed.generator', 'abc')).toBe(expected);
+    expect(waypoint.getUrl('alice.bsky.social', 'app.bsky.graph.starterpack', 'abc')).toBe(expected);
+  });
+
   // Parfait drops bsky.app's `/profile/` prefix: its accounts sit at the top
   // level, alongside its own pages.
   it.each([
     ['app.bsky.feed.post', 'abc', 'https://parfait.social/alice.bsky.social/post/abc'],
     ['app.bsky.graph.list', 'abc', 'https://parfait.social/alice.bsky.social/lists/abc'],
+    ['app.bsky.feed.generator', 'abc', 'https://parfait.social/alice.bsky.social/feed/abc'],
+    ['app.bsky.graph.starterpack', 'abc', 'https://parfait.social/starter-pack/alice.bsky.social/abc'],
     [undefined, undefined, 'https://parfait.social/alice.bsky.social'],
   ])('builds a parfait url for %s', (collection, rkey, expected) => {
     const url = WAYPOINT_DESTINATIONS_DATA.parfait.getUrl('alice.bsky.social', collection, rkey);
