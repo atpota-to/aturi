@@ -231,6 +231,90 @@ describe('buildRules', () => {
   });
 });
 
+describe('parfait redirects', () => {
+  /** The rule a URL would trip, and where it would land: DNR's behavior, in JS. */
+  function redirect(rules: ReturnType<typeof buildRules>, url: string): string | null {
+    for (const rule of rules) {
+      const filter = new RegExp(rule.condition.regexFilter!);
+      if (!filter.test(url)) continue;
+      const substitution = rule.action.redirect!.regexSubstitution!;
+      return url.replace(filter, substitution.replace(/\\(\d)/g, '$$$1'));
+    }
+    return null;
+  }
+
+  it('sends bsky.app links to parfait without the /profile/ prefix', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    }));
+    expect(redirect(rules, 'https://bsky.app/profile/alice.bsky.social/post/abc')).toBe(
+      'https://parfait.social/alice.bsky.social/post/abc'
+    );
+    expect(redirect(rules, 'https://bsky.app/profile/alice.bsky.social/lists/abc')).toBe(
+      'https://parfait.social/alice.bsky.social/lists/abc'
+    );
+    expect(redirect(rules, 'https://bsky.app/profile/did:plc:xyz')).toBe(
+      'https://parfait.social/did:plc:xyz'
+    );
+  });
+
+  it('sends parfait links to the favorite client', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(rules, 'https://parfait.social/alice.bsky.social/post/abc/read')).toBe(
+      'https://bsky.app/profile/alice.bsky.social/post/abc'
+    );
+    expect(redirect(rules, 'https://parfait.social/did:plc:xyz/lists/abc')).toBe(
+      'https://bsky.app/profile/did:plc:xyz/lists/abc'
+    );
+    expect(redirect(rules, 'https://parfait.social/alice.bsky.social')).toBe(
+      'https://bsky.app/profile/alice.bsky.social'
+    );
+  });
+
+  it('leaves parfait\'s own pages alone', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    for (const path of ['', 'settings', 'notifications', 'search?q=hi', 'saved', 'chat/abc', 'settings/moderation']) {
+      expect(redirect(rules, `https://parfait.social/${path}`)).toBeNull();
+    }
+  });
+
+  it('sends a did:web account, dots and all, through one rule', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const url = 'https://parfait.social/did:web:alice.example.com/post/abc';
+    const matching = rules.filter(r => new RegExp(r.condition.regexFilter!).test(url));
+    expect(matching.length).toBe(1);
+    expect(redirect(rules, url)).toBe('https://bsky.app/profile/did:web:alice.example.com/post/abc');
+  });
+
+  it('keeps alternation out of its filters, which Safari cannot compile', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const parfait = rules.filter(r => r.condition.regexFilter!.includes('parfait'));
+    expect(parfait.length).toBe(6);
+    for (const rule of parfait) expect(rule.condition.regexFilter).not.toContain('|');
+  });
+
+  it('leaves the spelled-out DID form alone rather than passing it on encoded', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(rules, 'https://parfait.social/did%3Aplc%3Axyz/post/abc')).toBeNull();
+  });
+});
+
 describe('explorer redirects (pdsls / atp.tools -> Aturi Explore)', () => {
   it('rewrites a pdsls record and profile to the aturi explorer', () => {
     const rules = buildRules(prefs({
