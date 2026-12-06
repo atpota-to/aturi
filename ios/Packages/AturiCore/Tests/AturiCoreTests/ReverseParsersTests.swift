@@ -118,6 +118,30 @@ final class ReverseParsersTests: XCTestCase {
         XCTAssertNil(try match("https://bsky.app/settings"))
     }
 
+    func testParsesBlueskyFamilyFeedsAndStarterPacks() throws {
+        let feed = try match("https://bsky.app/profile/alice.bsky.social/feed/abc")
+        XCTAssertEqual(feed?.source, .bluesky)
+        XCTAssertEqual(feed?.parsed.type, .record)
+        XCTAssertEqual(feed?.parsed.collection, "app.bsky.feed.generator")
+        XCTAssertEqual(feed?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.generator/abc")
+
+        for prefix in ["starter-pack", "start"] {
+            let pack = try match("https://bsky.app/\(prefix)/alice.bsky.social/abc")
+            XCTAssertEqual(pack?.source, .bluesky, prefix)
+            XCTAssertEqual(pack?.parsed.type, .record, prefix)
+            XCTAssertEqual(pack?.parsed.uri, "at://alice.bsky.social/app.bsky.graph.starterpack/abc", prefix)
+        }
+
+        let byDid = try match("https://deer.social/starter-pack/did:plc:xyz/abc")
+        XCTAssertEqual(byDid?.source, .deer)
+        XCTAssertEqual(byDid?.parsed.did, "did:plc:xyz")
+
+        // The starter-pack pages that are not a pack.
+        XCTAssertNil(try match("https://bsky.app/starter-pack/create"))
+        XCTAssertNil(try match("https://bsky.app/starter-pack/edit/abc"))
+        XCTAssertNil(try match("https://bsky.app/starter-pack/alice.bsky.social"))
+    }
+
     // MARK: matchSupportedUrl: Parfait
 
     func testParsesParfaitRoutesAtTheTopLevel() throws {
@@ -155,8 +179,25 @@ final class ReverseParsersTests: XCTestCase {
         XCTAssertEqual(encoded?.parsed.uri, "at://did:plc:xyz/app.bsky.feed.post/abc")
     }
 
+    func testParsesParfaitFeedsAndStarterPacks() throws {
+        let feed = try match("https://parfait.social/alice.bsky.social/feed/abc")
+        XCTAssertEqual(feed?.source, .parfait)
+        XCTAssertEqual(feed?.parsed.type, .record)
+        XCTAssertEqual(feed?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.generator/abc")
+
+        for prefix in ["starter-pack", "start"] {
+            let pack = try match("https://parfait.social/\(prefix)/alice.bsky.social/abc")
+            XCTAssertEqual(pack?.source, .parfait, prefix)
+            XCTAssertEqual(pack?.parsed.uri, "at://alice.bsky.social/app.bsky.graph.starterpack/abc", prefix)
+        }
+
+        let encoded = try match("https://parfait.social/starter-pack/did%3Aplc%3Axyz/abc")
+        XCTAssertEqual(encoded?.parsed.did, "did:plc:xyz")
+        XCTAssertEqual(encoded?.parsed.uri, "at://did:plc:xyz/app.bsky.graph.starterpack/abc")
+    }
+
     func testIgnoresParfaitsOwnPages() throws {
-        for path in ["", "settings", "search?q=hi", "notifications", "chat/abc", "starter-pack/alice.bsky.social/abc"] {
+        for path in ["", "settings", "search?q=hi", "notifications", "chat/abc", "starter-pack/alice.bsky.social"] {
             XCTAssertNil(try match("https://parfait.social/\(path)"), path)
         }
     }

@@ -49,7 +49,7 @@ type HostConfig = {
 };
 
 /**
- * Hosts that share the Bluesky-style `/profile/:handle[/(post|lists)/:rkey]` layout.
+ * Hosts that share the Bluesky-style `/profile/:handle[/(post|lists|feed)/:rkey]` layout.
  */
 const BLUESKY_FAMILY: HostConfig[] = [
   { source: 'bluesky', hosts: ['bsky.app'] },
@@ -88,9 +88,49 @@ function hostMatchesConfig(host: string, config: HostConfig): boolean {
   return config.hosts.some(h => isSubdomainOf(host, h));
 }
 
+/**
+ * True for a path segment that can only be an account: a handle has a dot and
+ * a DID starts with `did:`, while an app's own pages (`create`, `edit`,
+ * `settings`) have neither.
+ */
+function looksLikeActor(segment: string): boolean {
+  return segment.includes('.') || segment.startsWith('did:');
+}
+
+/**
+ * A starter pack at `/starter-pack/:actor/:rkey`, or at `/start/:actor/:rkey`,
+ * social-app's sign-up entry for the same pack. The same level holds
+ * `/starter-pack/create` and `/starter-pack/edit/:rkey`, hence the actor test.
+ */
+function matchStarterPack(
+  source: SourceApp,
+  parts: string[],
+  readActor: (segment: string) => string | null = s => s,
+): ReverseMatch | null {
+  if ((parts[0] !== 'starter-pack' && parts[0] !== 'start') || !parts[1] || !parts[2]) {
+    return null;
+  }
+  const handle = readActor(parts[1]);
+  if (!handle || !looksLikeActor(handle)) return null;
+  return {
+    source,
+    parsed: {
+      type: 'record',
+      uri: `at://${handle}/app.bsky.graph.starterpack/${parts[2]}`,
+      handle,
+      did: handle.startsWith('did:') ? handle : undefined,
+      collection: 'app.bsky.graph.starterpack',
+      rkey: parts[2],
+    },
+  };
+}
+
 function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null {
   const entry = BLUESKY_FAMILY.find(f => hostMatchesConfig(host, f));
   if (!entry) return null;
+
+  const starterPack = matchStarterPack(entry.source, parts);
+  if (starterPack) return starterPack;
 
   if (parts[0] !== 'profile' || !parts[1]) return null;
   const handle = parts[1];
@@ -136,6 +176,20 @@ function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null 
     };
   }
 
+  if (parts[2] === 'feed' && parts[3]) {
+    return {
+      source: entry.source,
+      parsed: {
+        type: 'record',
+        uri: `at://${handle}/app.bsky.feed.generator/${parts[3]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.generator',
+        rkey: parts[3],
+      },
+    };
+  }
+
   // Anisota's reader addresses Standard Site / Leaflet documents at
   // `/profile/:handle/document/:rkey` without the collection NSID in the URL.
   // Mirror Standard Reader's convention and reconstruct the canonical
@@ -168,24 +222,23 @@ function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null 
 /**
  * Parfait (parfait.social) keeps its pages at the top level, without the
  * `/profile/` prefix: `/:actor`, `/:actor/post/:rkey` (with `/read` after it
- * for the reading view) and `/:actor/lists/:rkey`. The app's own pages share
- * that level (`/settings`, `/search`, `/notifications`), so a first segment is
- * only an account when it is a handle, which has a dot, or a DID: the test
- * Parfait itself applies. A browser that navigates to `/did:…` is redirected to
- * the spelled-out `/did%3A…` before the app restores the colons, so the
- * segment is decoded first.
+ * for the reading view), `/:actor/lists/:rkey` and `/:actor/feed/:rkey`. The
+ * app's own pages share that level (`/settings`, `/search`, `/notifications`),
+ * so a first segment is only an account when it is a handle, which has a dot,
+ * or a DID: the test Parfait itself applies. A browser that navigates to
+ * `/did:…` is redirected to the spelled-out `/did%3A…` before the app restores
+ * the colons, so the segment is decoded first. Starter packs keep social-app's
+ * addresses.
  */
 function matchParfait(host: string, parts: string[]): ReverseMatch | null {
   if (host !== 'parfait.social') return null;
   if (!parts[0]) return null;
 
-  let handle: string;
-  try {
-    handle = decodeURIComponent(parts[0]);
-  } catch {
-    return null;
-  }
-  if (!handle.includes('.') && !handle.startsWith('did:')) return null;
+  const starterPack = matchStarterPack('parfait', parts, decodeParfaitSegment);
+  if (starterPack) return starterPack;
+
+  const handle = decodeParfaitSegment(parts[0]);
+  if (!handle || !looksLikeActor(handle)) return null;
   const did = handle.startsWith('did:') ? handle : undefined;
 
   if (parts[1] === 'post' && parts[2]) {
@@ -216,12 +269,35 @@ function matchParfait(host: string, parts: string[]): ReverseMatch | null {
     };
   }
 
-  // The account itself, or one of its other pages (followers, a feed): the
+  if (parts[1] === 'feed' && parts[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'record',
+        uri: `at://${handle}/app.bsky.feed.generator/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.generator',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  // The account itself, or one of its other pages (followers, following): the
   // profile is the closest record either way, as in matchBlueskyFamily.
   return {
     source: 'parfait',
     parsed: { type: 'profile', uri: `at://${handle}`, handle, did },
   };
+}
+
+/** A Parfait path segment with any `%3A` spelled back out, or null if malformed. */
+function decodeParfaitSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
 }
 
 function inferType(collection: string): 'post' | 'list' | 'record' {

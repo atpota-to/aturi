@@ -306,6 +306,23 @@ describe('parfait redirects', () => {
     for (const rule of parfait) expect(rule.condition.regexFilter).not.toContain('|');
   });
 
+  // Only posts, lists and profiles have redirect recipes. A feed or a starter
+  // pack stays where it was opened rather than landing on its creator.
+  it('leaves feed and starter-pack pages where they are', () => {
+    const toParfait = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    }));
+    expect(redirect(toParfait, 'https://bsky.app/profile/alice.bsky.social/feed/abc')).toBeNull();
+    expect(redirect(toParfait, 'https://bsky.app/starter-pack/alice.bsky.social/abc')).toBeNull();
+    const fromParfait = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(fromParfait, 'https://parfait.social/alice.bsky.social/feed/abc')).toBeNull();
+    expect(redirect(fromParfait, 'https://parfait.social/starter-pack/alice.bsky.social/abc')).toBeNull();
+  });
+
   it('leaves the spelled-out DID form alone rather than passing it on encoded', () => {
     const rules = buildRules(prefs({
       autoRedirect: true,
