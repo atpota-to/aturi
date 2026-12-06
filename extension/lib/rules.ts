@@ -75,34 +75,45 @@ function sourceRecipes(sourceId: SourceApp | string): SourceRecipe[] {
 
     case 'parfait': {
       // Parfait's pages have no `/profile/` prefix, and its own pages
-      // (`/settings`, `/search`, …) share the top level with accounts. The
+      // (`/settings`, `/search`, …) share the top level with accounts. A
       // capture only takes a handle (it has a dot) or a literal `did:`, the
       // test Parfait applies, so those pages are never sent to another
       // client as if they were a person. The `did%3A…` spelling Parfait
       // redirects a DID to is left alone rather than handed, still encoded,
       // to a destination that may not decode it.
-      const actor = '([^/?#]*\\.[^/?#]*|did:[^/?#]+)';
-      const base = `^https://${escapeHost(HOST_BY_SOURCE.parfait)}/${actor}`;
-      return [
-        {
-          regexFilter: `${base}/post/([^/?#]+).*`,
-          capturesLabel: 'parfait:post',
-          tokens: { handle: 1, rkey: 2 },
-          type: 'post',
-        },
-        {
-          regexFilter: `${base}/lists/([^/?#]+).*`,
-          capturesLabel: 'parfait:list',
-          tokens: { handle: 1, rkey: 2 },
-          type: 'list',
-        },
-        {
-          regexFilter: `${base}/?$`,
-          capturesLabel: 'parfait:profile',
-          tokens: { handle: 1 },
-          type: 'profile',
-        },
+      //
+      // Each shape gets its own recipes rather than one `(a|b)` capture:
+      // WebKit's content-blocker dialect, which Safari compiles these rules
+      // into, has no alternation. The handle capture excludes `:` so a
+      // `did:web:` with dots in it falls to the DID recipes alone.
+      const host = escapeHost(HOST_BY_SOURCE.parfait);
+      const actors = [
+        { shape: 'handle', capture: '([^/?#:]*\\.[^/?#:]*)' },
+        { shape: 'did', capture: '(did:[^/?#]+)' },
       ];
+      return actors.flatMap(({ shape, capture }): SourceRecipe[] => {
+        const base = `^https://${host}/${capture}`;
+        return [
+          {
+            regexFilter: `${base}/post/([^/?#]+).*`,
+            capturesLabel: `parfait:${shape}:post`,
+            tokens: { handle: 1, rkey: 2 },
+            type: 'post',
+          },
+          {
+            regexFilter: `${base}/lists/([^/?#]+).*`,
+            capturesLabel: `parfait:${shape}:list`,
+            tokens: { handle: 1, rkey: 2 },
+            type: 'list',
+          },
+          {
+            regexFilter: `${base}/?$`,
+            capturesLabel: `parfait:${shape}:profile`,
+            tokens: { handle: 1 },
+            type: 'profile',
+          },
+        ];
+      });
     }
 
     case 'bluepy': {

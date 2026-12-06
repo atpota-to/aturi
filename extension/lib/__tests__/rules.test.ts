@@ -277,6 +277,27 @@ describe('parfait redirects', () => {
     }
   });
 
+  it('sends a did:web account, dots and all, through one rule', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const url = 'https://parfait.social/did:web:alice.example.com/post/abc';
+    const matching = rules.filter(r => new RegExp(r.condition.regexFilter!).test(url));
+    expect(matching.length).toBe(1);
+    expect(redirect(rules, url)).toBe('https://bsky.app/profile/did:web:alice.example.com/post/abc');
+  });
+
+  it('keeps alternation out of its filters, which Safari cannot compile', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const parfait = rules.filter(r => r.condition.regexFilter!.includes('parfait'));
+    expect(parfait.length).toBe(6);
+    for (const rule of parfait) expect(rule.condition.regexFilter).not.toContain('|');
+  });
+
   it('leaves the spelled-out DID form alone rather than passing it on encoded', () => {
     const rules = buildRules(prefs({
       autoRedirect: true,
