@@ -182,12 +182,17 @@
 
 /* Where what sticks under the site header stops: the header's 57px and the
    page's own top margin, or the condensed breadcrumb's 32px strip as well
-   once it has dropped out of the header (`data-crumbs`). */
+   once it has dropped out of the header (`data-crumbs`).
+   --fx-chrome-bottom is the same edge with no margin, for what docks flush
+   against the header or the strip rather than floating below it (the
+   collections' filter row). */
 .fx-frame {
   --fx-sticky-top: calc(57px + 1.5rem);
+  --fx-chrome-bottom: 57px;
 }
 .fx-frame[data-crumbs] {
   --fx-sticky-top: calc(57px + 32px + 16px);
+  --fx-chrome-bottom: calc(57px + 32px);
 }
 
 /* Beside the page, the sidebar holds still under the site header while the
@@ -1727,9 +1732,13 @@
   .fx-main .fx-tree-tools .fx-btn-icon {
     margin-left: 0;
   }
+  /* Docked flush under the header, or under the condensed breadcrumb once
+     it drops in, following it down as it slides: a gap between the two let
+     the rows show through as they scrolled under. */
   .fx-main .fx-tree-pane .fx-tree-tools {
     position: sticky;
-    top: 92px;
+    top: var(--fx-chrome-bottom, 89px);
+    transition: top 0.2s ease-out;
     z-index: 2;
     margin: -16px -16px 0;
     padding: 16px 16px 10px;
