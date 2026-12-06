@@ -14,6 +14,7 @@ export type SourceApp =
   | 'northsky'
   | 'mu'
   | 'anisota'
+  | 'parfait'
   | 'pinksky'
   | 'leaflet'
   | 'tangled'
@@ -161,6 +162,65 @@ function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null 
       handle,
       did,
     },
+  };
+}
+
+/**
+ * Parfait (parfait.social) keeps its pages at the top level, without the
+ * `/profile/` prefix: `/:actor`, `/:actor/post/:rkey` (with `/read` after it
+ * for the reading view) and `/:actor/lists/:rkey`. The app's own pages share
+ * that level (`/settings`, `/search`, `/notifications`), so a first segment is
+ * only an account when it is a handle, which has a dot, or a DID: the test
+ * Parfait itself applies. A browser that navigates to `/did:…` is redirected to
+ * the spelled-out `/did%3A…` before the app restores the colons, so the
+ * segment is decoded first.
+ */
+function matchParfait(host: string, parts: string[]): ReverseMatch | null {
+  if (host !== 'parfait.social') return null;
+  if (!parts[0]) return null;
+
+  let handle: string;
+  try {
+    handle = decodeURIComponent(parts[0]);
+  } catch {
+    return null;
+  }
+  if (!handle.includes('.') && !handle.startsWith('did:')) return null;
+  const did = handle.startsWith('did:') ? handle : undefined;
+
+  if (parts[1] === 'post' && parts[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'post',
+        uri: `at://${handle}/app.bsky.feed.post/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.post',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  if (parts[1] === 'lists' && parts[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'list',
+        uri: `at://${handle}/app.bsky.graph.list/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.graph.list',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  // The account itself, or one of its other pages (followers, a feed): the
+  // profile is the closest record either way, as in matchBlueskyFamily.
+  return {
+    source: 'parfait',
+    parsed: { type: 'profile', uri: `at://${handle}`, handle, did },
   };
 }
 
@@ -703,6 +763,7 @@ export function matchSupportedUrl(url: URL): ReverseMatch | null {
   return (
     matchAturi(host, parts) ||
     matchBlueskyFamily(host, parts) ||
+    matchParfait(host, parts) ||
     matchPinksky(host, parts, search) ||
     matchLeaflet(host, parts) ||
     matchTangled(host, parts) ||
@@ -770,6 +831,7 @@ export function parseAtUri(uri: string): ReverseMatch | null {
 export const SUPPORTED_HOSTS: string[] = [
   'aturi.to',
   ...BLUESKY_FAMILY.flatMap(e => e.hosts),
+  'parfait.social',
   'pinkleap.app',
   'leaflet.pub',
   'tangled.org',

@@ -73,6 +73,38 @@ function sourceRecipes(sourceId: SourceApp | string): SourceRecipe[] {
       ];
     }
 
+    case 'parfait': {
+      // Parfait's pages have no `/profile/` prefix, and its own pages
+      // (`/settings`, `/search`, …) share the top level with accounts. The
+      // capture only takes a handle (it has a dot) or a literal `did:`, the
+      // test Parfait applies, so those pages are never sent to another
+      // client as if they were a person. The `did%3A…` spelling Parfait
+      // redirects a DID to is left alone rather than handed, still encoded,
+      // to a destination that may not decode it.
+      const actor = '([^/?#]*\\.[^/?#]*|did:[^/?#]+)';
+      const base = `^https://${escapeHost(HOST_BY_SOURCE.parfait)}/${actor}`;
+      return [
+        {
+          regexFilter: `${base}/post/([^/?#]+).*`,
+          capturesLabel: 'parfait:post',
+          tokens: { handle: 1, rkey: 2 },
+          type: 'post',
+        },
+        {
+          regexFilter: `${base}/lists/([^/?#]+).*`,
+          capturesLabel: 'parfait:list',
+          tokens: { handle: 1, rkey: 2 },
+          type: 'list',
+        },
+        {
+          regexFilter: `${base}/?$`,
+          capturesLabel: 'parfait:profile',
+          tokens: { handle: 1 },
+          type: 'profile',
+        },
+      ];
+    }
+
     case 'bluepy': {
       const host = HOST_BY_SOURCE.bluepy;
       const base = `^https://${escapeHost(host)}/at:/+([^/?#]+)`;
@@ -244,6 +276,7 @@ const HOST_BY_SOURCE: Record<SourceApp, string> = {
   northsky: 'northsky.app',
   mu: 'mu.social',
   anisota: 'anisota.net',
+  parfait: 'parfait.social',
   pinksky: 'pinkleap.app',
   leaflet: 'leaflet.pub',
   tangled: 'tangled.org',
@@ -559,6 +592,7 @@ const ALL_KNOWN_SOURCES: SourceApp[] = [
   'mu',
   'northsky',
   'anisota',
+  'parfait',
   'pinksky',
   'leaflet',
   'tangled',

@@ -24,6 +24,7 @@ public enum SourceApp: String, Codable, CaseIterable, Sendable, Hashable {
     case northsky
     case mu
     case anisota
+    case parfait
     case pinksky
     case leaflet
     case tangled
@@ -97,6 +98,7 @@ private let reverseSubdomainHosts: [String] = reverseBlueskyFamily
 public let supportedHosts: [String] = ["aturi.to"]
     + reverseBlueskyFamily.flatMap { $0.hosts }
     + [
+        "parfait.social",
         "pinkleap.app",
         "leaflet.pub",
         "tangled.org",
@@ -227,6 +229,29 @@ private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegme
     }
 
     return reverseProfileMatch(entry.source, handle: handle)
+}
+
+/// Parfait keeps its pages at the top level, without the `/profile/` prefix:
+/// `/:actor`, `/:actor/post/:rkey` (with `/read` after it for the reading
+/// view) and `/:actor/lists/:rkey`. The app's own pages share that level, so a
+/// first segment is only an account when it is a handle (it has a dot) or a
+/// DID, the test Parfait itself applies. A browser that navigates to `/did:…`
+/// is redirected to the spelled-out `/did%3A…`, so the segment is decoded
+/// first; a malformed escape is no match, as on the web.
+private func matchReverseParfait(_ host: String, _ parts: ReversePathSegments) -> ReverseMatch? {
+    guard host == "parfait.social", let raw = parts[0], let handle = raw.removingPercentEncoding else { return nil }
+    guard handle.contains(".") || handle.hasPrefix("did:") else { return nil }
+
+    if parts[1] == "post", let rkey = parts[2] {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.feed.post", rkey: rkey)
+    }
+
+    if parts[1] == "lists", let rkey = parts[2] {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.graph.list", rkey: rkey)
+    }
+
+    // The account itself, or one of its other pages (followers, a feed).
+    return reverseProfileMatch(.parfait, handle: handle)
 }
 
 /// `URLSearchParams.get`: the first value under `name`, decoded as a form
@@ -518,6 +543,7 @@ public func matchSupportedUrl(_ url: URL) -> ReverseMatch? {
     let matchers: [() -> ReverseMatch?] = [
         { matchReverseAturi(host, parts) },
         { matchReverseBlueskyFamily(host, parts) },
+        { matchReverseParfait(host, parts) },
         { matchReversePinksky(host, parts, url) },
         { matchReverseLeaflet(host, parts) },
         { matchReverseTangled(host, parts) },

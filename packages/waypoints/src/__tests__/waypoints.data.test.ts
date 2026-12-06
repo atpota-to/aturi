@@ -54,6 +54,26 @@ describe('getUrl', () => {
     expect(url).toBe(`${origin}/profile/alice.bsky.social/lists/abc`);
   });
 
+  // Parfait drops bsky.app's `/profile/` prefix: its accounts sit at the top
+  // level, alongside its own pages.
+  it.each([
+    ['app.bsky.feed.post', 'abc', 'https://parfait.social/alice.bsky.social/post/abc'],
+    ['app.bsky.graph.list', 'abc', 'https://parfait.social/alice.bsky.social/lists/abc'],
+    [undefined, undefined, 'https://parfait.social/alice.bsky.social'],
+  ])('builds a parfait url for %s', (collection, rkey, expected) => {
+    const url = WAYPOINT_DESTINATIONS_DATA.parfait.getUrl('alice.bsky.social', collection, rkey);
+    expect(url).toBe(expected);
+  });
+
+  it('builds a parfait post url keyed by DID', () => {
+    const url = WAYPOINT_DESTINATIONS_DATA.parfait.getUrl(
+      'did:plc:xyz',
+      'app.bsky.feed.post',
+      'abc',
+    );
+    expect(url).toBe('https://parfait.social/did:plc:xyz/post/abc');
+  });
+
   it('builds a lea post url', () => {
     const url = WAYPOINT_DESTINATIONS_DATA.lea.getUrl(
       'alice.bsky.social',
@@ -136,7 +156,7 @@ describe('compose intents', () => {
   });
 
   it('returns null for clients with no confirmed intent route', () => {
-    for (const id of ['bluepy', 'reddwarf', 'pinksky', 'pdsls', 'leaflet']) {
+    for (const id of ['bluepy', 'reddwarf', 'parfait', 'pinksky', 'pdsls', 'leaflet']) {
       const waypoint = WAYPOINT_DESTINATIONS_DATA[id];
       expect(supportsComposeIntent(waypoint)).toBe(false);
       expect(getComposeIntentUrl(waypoint, 'hi')).toBeNull();

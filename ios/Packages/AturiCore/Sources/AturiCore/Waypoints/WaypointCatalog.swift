@@ -374,6 +374,7 @@ public enum WaypointCatalog {
     /// Render order for the picker (`WAYPOINT_ORDER`).
     public static let order: [String] = [
         "anisota",
+        "parfait",
         "bluesky",
         "bluepy",
         "reddwarf",
@@ -781,6 +782,36 @@ public enum WaypointCatalog {
             // does not show the same site twice.
             redirectCompat: [.blueskySocial],
             expectedCollections: ["app.bsky.", "net.anisota."]
+        ),
+
+        Waypoint(
+            id: "parfait",
+            name: "Parfait",
+            describe: { collection in
+                if collection == "app.bsky.feed.post" { return "View post on parfait.social" }
+                if collection == "app.bsky.graph.list" { return "View list on parfait.social" }
+                return "View profile on parfait.social"
+            },
+            // Parfait is written from scratch rather than forked from
+            // social-app, and its pages sit at the top level without
+            // bsky.app's `/profile/` prefix.
+            url: { handle, collection, rkey, _ in
+                if let collection, let rkey {
+                    if collection == "app.bsky.feed.post" {
+                        return "https://parfait.social/\(handle)/post/\(rkey)"
+                    }
+                    if collection == "app.bsky.graph.list" {
+                        return "https://parfait.social/\(handle)/lists/\(rkey)"
+                    }
+                    return "https://parfait.social/\(handle)"
+                }
+                return "https://parfait.social/\(handle)"
+            },
+            supportedTypes: [.post, .profile, .list, .record],
+            category: "blueskyClients",
+            // No compose intent: `/intent/compose` is not one of its routes.
+            redirectCompat: [.blueskySocial],
+            expectedCollections: ["app.bsky.", "social.parfait."]
         ),
 
         Waypoint(

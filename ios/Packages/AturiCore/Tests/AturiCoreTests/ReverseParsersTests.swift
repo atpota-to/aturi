@@ -118,6 +118,49 @@ final class ReverseParsersTests: XCTestCase {
         XCTAssertNil(try match("https://bsky.app/settings"))
     }
 
+    // MARK: matchSupportedUrl: Parfait
+
+    func testParsesParfaitRoutesAtTheTopLevel() throws {
+        let profile = try match("https://parfait.social/alice.bsky.social")
+        XCTAssertEqual(profile?.source, .parfait)
+        XCTAssertEqual(profile?.parsed.type, .profile)
+        XCTAssertEqual(profile?.parsed.uri, "at://alice.bsky.social")
+
+        let post = try match("https://parfait.social/alice.bsky.social/post/abc")
+        XCTAssertEqual(post?.source, .parfait)
+        XCTAssertEqual(post?.parsed.type, .post)
+        XCTAssertEqual(post?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.post/abc")
+
+        let reading = try match("https://parfait.social/alice.bsky.social/post/abc/read")
+        XCTAssertEqual(reading?.parsed.type, .post)
+        XCTAssertEqual(reading?.parsed.rkey, "abc")
+
+        let list = try match("https://parfait.social/alice.bsky.social/lists/abc")
+        XCTAssertEqual(list?.parsed.type, .list)
+        XCTAssertEqual(list?.parsed.uri, "at://alice.bsky.social/app.bsky.graph.list/abc")
+
+        let followers = try match("https://parfait.social/alice.bsky.social/followers")
+        XCTAssertEqual(followers?.parsed.type, .profile)
+    }
+
+    func testParsesParfaitDidsPlainAndSpelledOut() throws {
+        let plain = try match("https://parfait.social/did:plc:xyz/post/abc")
+        XCTAssertEqual(plain?.parsed.did, "did:plc:xyz")
+        XCTAssertEqual(plain?.parsed.uri, "at://did:plc:xyz/app.bsky.feed.post/abc")
+
+        // The form a browser is redirected to before the app restores the colons.
+        let encoded = try match("https://parfait.social/did%3Aplc%3Axyz/post/abc")
+        XCTAssertEqual(encoded?.parsed.handle, "did:plc:xyz")
+        XCTAssertEqual(encoded?.parsed.did, "did:plc:xyz")
+        XCTAssertEqual(encoded?.parsed.uri, "at://did:plc:xyz/app.bsky.feed.post/abc")
+    }
+
+    func testIgnoresParfaitsOwnPages() throws {
+        for path in ["", "settings", "search?q=hi", "notifications", "chat/abc", "starter-pack/alice.bsky.social/abc"] {
+            XCTAssertNil(try match("https://parfait.social/\(path)"), path)
+        }
+    }
+
     // MARK: matchSupportedUrl: other apps
 
     func testParsesPdslsAtUri() throws {
@@ -511,6 +554,7 @@ final class ReverseParsersTests: XCTestCase {
             "northsky.app",
             "mu.social",
             "anisota.net",
+            "parfait.social",
             "pinkleap.app",
             "leaflet.pub",
             "tangled.org",
@@ -613,7 +657,7 @@ final class ReverseParsersTests: XCTestCase {
             XCTAssertEqual(source.waypointId, source.rawValue)
             XCTAssertNotNil(WaypointCatalog.all[source.rawValue], "\(source.rawValue) is not a WaypointCatalog id")
         }
-        XCTAssertEqual(SourceApp.allCases.count, 30)
+        XCTAssertEqual(SourceApp.allCases.count, 31)
     }
 
     func testReverseMatchEquality() throws {

@@ -278,6 +278,41 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     expectedCollections: ['app.bsky.', 'net.anisota.'],
   },
 
+  parfait: {
+    id: 'parfait',
+    name: 'Parfait',
+    description: (collection) => {
+      if (collection === 'app.bsky.feed.post') return 'View post on parfait.social';
+      if (collection === 'app.bsky.graph.list') return 'View list on parfait.social';
+      return 'View profile on parfait.social';
+    },
+    // Parfait is written from scratch rather than forked from social-app, and
+    // its pages sit at the top level without bsky.app's `/profile/` prefix:
+    // `/:actor`, `/:actor/post/:rkey`, `/:actor/lists/:rkey`. The app rewrites
+    // a `/profile/…` path to these, but only once its script has loaded, so
+    // link to the canonical form. An actor is a handle or a DID; Parfait tells
+    // them apart from its own pages by the dot or the `did:` prefix.
+    getUrl: (handle, collection, rkey) => {
+      if (collection && rkey) {
+        if (collection === 'app.bsky.feed.post') {
+          return `https://parfait.social/${handle}/post/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.list') {
+          return `https://parfait.social/${handle}/lists/${rkey}`;
+        }
+        return `https://parfait.social/${handle}`;
+      }
+      return `https://parfait.social/${handle}`;
+    },
+    supportedTypes: ['post', 'profile', 'list', 'record'],
+    category: 'blueskyClients',
+    // No composeIntent: `/intent/compose` is not one of Parfait's routes (it
+    // renders "Not found"), and its `/compose/:id` takes a local draft id, not
+    // text.
+    redirectCompat: ['bluesky-social'],
+    expectedCollections: ['app.bsky.', 'social.parfait.'],
+  },
+
   bluesky: {
     id: 'bluesky',
     name: 'Bluesky',
@@ -889,6 +924,7 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
 
 export const WAYPOINT_ORDER = [
   'anisota',
+  'parfait',
   'bluesky',
   'bluepy',
   'reddwarf',

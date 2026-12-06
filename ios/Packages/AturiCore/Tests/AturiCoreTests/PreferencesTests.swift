@@ -68,7 +68,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(d.updatedAt, "1970-01-01T00:00:00.000Z")
         XCTAssertEqual(d.waypointGroups.map(\.id), ["blueskyClients", "blueskyForks", "publications", "atmosphereApps", "devTools"])
         XCTAssertEqual(d.waypointGroups[0].name, "Bluesky Clients")
-        XCTAssertEqual(d.waypointGroups[0].waypointIds, ["anisota", "bluesky", "bluepy", "reddwarf", "impro", "lea"])
+        XCTAssertEqual(d.waypointGroups[0].waypointIds, ["anisota", "parfait", "bluesky", "bluepy", "reddwarf", "impro", "lea"])
         XCTAssertEqual(d.waypointGroups[1].waypointIds, ["blacksky", "witchsky", "mu", "deer", "northsky"])
         XCTAssertEqual(d.waypointGroups[4].waypointIds, ["aturiExplore", "pdsls", "atptools", "taproot"])
         XCTAssertEqual(Set(d.waypointGroups.flatMap(\.waypointIds)), Set(WaypointCatalog.order))
@@ -212,7 +212,7 @@ final class PreferencesTests: XCTestCase {
             waypointOrder: ["tangled", "anisota", "retiredWaypoint", "anisota"]
         )
         XCTAssertEqual(groups.map(\.id), ["blueskyClients", "blueskyForks", "publications", "atmosphereApps", "devTools", "custom"])
-        XCTAssertEqual(groups[0].waypointIds, ["anisota", "bluepy", "reddwarf", "impro", "lea"], "hidden bluesky skipped, stored order honoured")
+        XCTAssertEqual(groups[0].waypointIds, ["anisota", "parfait", "bluepy", "reddwarf", "impro", "lea"], "hidden bluesky skipped, stored order honoured")
         XCTAssertEqual(groups[3].waypointIds.first, "tangled", "stored order moves tangled to the front of its bucket")
         XCTAssertEqual(groups[4].waypointIds, ["aturiExplore", "atptools", "taproot"], "hidden pdsls skipped")
         XCTAssertEqual(groups[5], WaypointGroup(id: "custom", name: "My Waypoints", waypointIds: ["retiredWaypoint", "custom:one"]))

@@ -48,6 +48,26 @@ describe('matchSupportedUrl - Bluesky family', () => {
   });
 });
 
+describe('matchSupportedUrl - Parfait', () => {
+  it('parses a post at the top level, without /profile/', () => {
+    const m = match('https://parfait.social/alice.bsky.social/post/3k7abc');
+    expect(m?.source).toBe('parfait');
+    expect(m?.parsed.type).toBe('post');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.feed.post/3k7abc');
+  });
+
+  it('decodes the spelled-out DID a browser lands on', () => {
+    const m = match('https://parfait.social/did%3Aplc%3Axyz/lists/abc');
+    expect(m?.parsed.type).toBe('list');
+    expect(m?.parsed.did).toBe('did:plc:xyz');
+  });
+
+  it('does not mistake the app\'s own pages for accounts', () => {
+    expect(match('https://parfait.social/settings')).toBeNull();
+    expect(match('https://parfait.social/notifications')).toBeNull();
+  });
+});
+
 describe('matchSupportedUrl - other apps', () => {
   it('parses pdsls.dev at-uri', () => {
     const m = match('https://pdsls.dev/at://did:plc:xyz/app.bsky.feed.post/rk123');
