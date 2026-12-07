@@ -190,6 +190,17 @@
   min-width: 0;
 }
 
+/* Square where the tabs stand. The first tab sits an inset in from the
+   panel's top-left corner, and its foot, flared 4° wider at the base, came
+   down right where a rounded corner starts to curve: the outline stepped
+   from the tab's side onto the curve with no straight edge between, a notch
+   at every tab row (and at the sidebar's 8px inset, the foot sat on the
+   curve itself). Squared, the foot always lands on a straight edge, whatever
+   a context sets --tab-inset to. */
+.fx-tabs + .fx-tabpanel {
+  border-top-left-radius: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fx-tab,
   .fx-tab::before,

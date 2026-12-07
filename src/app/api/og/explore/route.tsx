@@ -11,11 +11,16 @@ import {
   loadOgFonts,
   OgFrame,
   OG_COLORS,
+  OG_RADIUS,
   PANEL_CONTENT_W,
+  sanitizeOgText,
   ServerGlyph,
 } from '@/lib/og-design';
+import { fetchUntrustedImageAsDataUrl, readCapped } from '@/lib/og-image';
 import { pdsHostname } from '@/utils/atproto/pdsServer';
-import { isBlockedFetchHost } from '@/utils/ssrfGuard';
+import { getBlobUrl } from '@/utils/recordImages';
+import { readRecordShareFields, SHARE_IMAGE_MAX_BYTES } from '@/utils/recordShareFields';
+import { isBlockedFetchHost, toPublicHttpUrl } from '@/utils/ssrfGuard';
 import type { ReactNode } from 'react';
 
 export const runtime = 'edge';
@@ -41,7 +46,13 @@ const CDN_MAX_AGE_DEGRADED = 60 * 60;
 // the app does (@handle, not a raw DID). Every step is guarded; we render with
 // whatever we managed to resolve and fall back to the raw repo.
 
-type Resolved = { did?: string; handle?: string; pdsHost?: string };
+type Resolved = {
+  did?: string;
+  handle?: string;
+  pdsHost?: string;
+  /** The PDS's full service URL, for reading the record itself. */
+  pdsEndpoint?: string;
+};
 
 async function resolveRepo(repo: string, signal: AbortSignal): Promise<Resolved> {
   const out: Resolved = {};
@@ -96,7 +107,10 @@ async function resolveRepo(repo: string, signal: AbortSignal): Promise<Resolved>
         const pds = (doc.service || []).find(
           (s) => s?.type === 'AtprotoPersonalDataServer' || s?.id?.endsWith('#atproto_pds'),
         );
-        if (pds?.serviceEndpoint) out.pdsHost = pdsHostname(pds.serviceEndpoint);
+        if (pds?.serviceEndpoint) {
+          out.pdsHost = pdsHostname(pds.serviceEndpoint);
+          out.pdsEndpoint = pds.serviceEndpoint;
+        }
       }
     }
   } catch {
@@ -112,6 +126,86 @@ function shortenDid(did: string): string {
   return `${did.slice(0, 20)}…`;
 }
 
+// ─── Record share fields ────────────────────────────────────────────────────
+// A record's own title, description and thumbnail, for collections aturi has
+// no special case for (the convention lives in utils/recordShareFields). The
+// record page only asks for them, with `cid`, when it found some, so most
+// record cards never make these requests.
+//
+// The card reads the record itself rather than taking its text from the
+// URL: a title in the query string would let anyone mint an aturi-branded
+// card saying something no record says.
+
+type ShareContent = {
+  title?: string;
+  description?: string;
+  /** The thumbnail as a data URI, when the record has one and it loaded. */
+  imageDataUrl?: string;
+  /** The record named a usable image, whether or not it loaded. */
+  imageWanted: boolean;
+};
+
+/** One budget for the record and its blob together, after identity. */
+const SHARE_FETCH_TIMEOUT_MS = 3500;
+/** A record is JSON well under this; past it, something is wrong. */
+const SHARE_RECORD_MAX_BYTES = 1_000_000;
+
+/**
+ * Read the record from its own PDS, then its share image. The PDS endpoint
+ * comes from the DID document, which the record's owner controls, so it is
+ * held to the same public-https guard as the image fetch, and getRecord is
+ * not allowed to redirect at all.
+ */
+async function fetchShareContent(
+  resolved: Resolved,
+  collection: string,
+  rkey: string,
+): Promise<ShareContent | null> {
+  const { did, pdsEndpoint } = resolved;
+  if (!did || !pdsEndpoint) return null;
+  const endpoint = toPublicHttpUrl(pdsEndpoint);
+  if (!endpoint || endpoint.protocol !== 'https:') return null;
+  const base = endpoint.toString().replace(/\/$/, '');
+
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), SHARE_FETCH_TIMEOUT_MS);
+  let value: unknown;
+  try {
+    const params = new URLSearchParams({ repo: did, collection, rkey });
+    const res = await fetch(`${base}/xrpc/com.atproto.repo.getRecord?${params}`, {
+      signal: controller.signal,
+      redirect: 'error',
+    });
+    if (!res.ok || !res.body) return null;
+    const bytes = await readCapped(res.body, SHARE_RECORD_MAX_BYTES);
+    if (!bytes) return null;
+    value = (JSON.parse(new TextDecoder().decode(bytes)) as { value?: unknown })?.value;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  const fields = readRecordShareFields(value);
+  const content: ShareContent = {
+    title: fields.title,
+    description: fields.description,
+    imageWanted: Boolean(fields.image),
+  };
+  if (fields.image) {
+    const remaining = SHARE_FETCH_TIMEOUT_MS - (Date.now() - startedAt);
+    if (remaining > 250) {
+      const dataUrl = await fetchUntrustedImageAsDataUrl(getBlobUrl(base, did, fields.image.cid), {
+        maxBytes: SHARE_IMAGE_MAX_BYTES,
+        timeoutMs: remaining,
+      });
+      if (dataUrl) content.imageDataUrl = dataUrl;
+    }
+  }
+  return content;
+}
+
 // ─── Card model ─────────────────────────────────────────────────────────────
 
 type Chip = { text: string; glyph?: boolean };
@@ -122,6 +216,8 @@ type Card = {
   /** The AT-URI trail, leaf last — the leaf is what the route points at. */
   chips: Chip[];
   pdsHost?: string;
+  /** What the record says about itself, when its page asked for it. */
+  share?: ShareContent;
 };
 
 /**
@@ -133,15 +229,18 @@ type Card = {
  * a long NSID below it and invert the hierarchy — @dame.is has room to be
  * enormous, com.atproto.lexicon.schema does not.
  */
-function chipSizes(chips: Chip[]): number[] {
+function chipSizes(
+  chips: Chip[],
+  { width: columnWidth = PANEL_CONTENT_W, leafCap: capOverride }: { width?: number; leafCap?: number } = {},
+): number[] {
   const leafIndex = chips.length - 1;
   // Lower caps the deeper the trail, so a three-chip record still fits the
   // sheet's height under the PDS line.
-  const leafCap = chips.length === 1 ? 92 : chips.length === 2 ? 78 : 64;
-  // Short of the sheet's full content width, leaving room for the trailing
-  // slash and a margin — a chip that lands exactly on the edge reads as
-  // clipped even when it technically fits.
-  const maxWidth = PANEL_CONTENT_W - 56;
+  const leafCap = capOverride ?? (chips.length === 1 ? 92 : chips.length === 2 ? 78 : 64);
+  // Short of the column's full width, leaving room for the trailing slash
+  // and a margin — a chip that lands exactly on the edge reads as clipped
+  // even when it technically fits.
+  const maxWidth = columnWidth - 56;
   const width = (c: Chip) => c.text.length + (c.glyph ? 2 : 0);
   const leafSize = fitMonoSize(width(chips[leafIndex]), leafCap, { maxWidth });
 
@@ -247,8 +346,17 @@ function PdsLine({ host }: { host: string }) {
   );
 }
 
-function HeadlineChips({ card }: { card: Card }) {
-  const sizes = chipSizes(card.chips);
+function HeadlineChips({
+  card,
+  width,
+  leafCap,
+}: {
+  card: Card;
+  /** Column the trail sits in, when it shares the row with a share image. */
+  width?: number;
+  leafCap?: number;
+}) {
+  const sizes = chipSizes(card.chips, { width, leafCap });
   const total = card.chips.length;
 
   return (
@@ -295,6 +403,211 @@ function HeadlineChips({ card }: { card: Card }) {
   );
 }
 
+// ─── Record share layout ────────────────────────────────────────────────────
+// The post card's arrangement, for a record that brings its own title and
+// picture: the trail and the title in a column on the left, the thumbnail on
+// a fixed rail to the right. Satori can't measure text or reflow when a block
+// overflows (it paints over its neighbours), so the column's height is
+// budgeted up front and the copy is cut to what fits.
+
+const SHARE_MEDIA_W = 420;
+const SHARE_MEDIA_H = 300;
+const SHARE_GAP = 28;
+const SHARE_TEXT_W = PANEL_CONTENT_W - SHARE_MEDIA_W - SHARE_GAP;
+/**
+ * Height the sheet leaves its body: the frame, tab, padding, and a footer
+ * whose tagline runs to two lines take the rest of the 630.
+ */
+const SHARE_BODY_H = 316;
+const SHARE_STACK_GAP = 22;
+/** PdsLine: a 21px mono line. */
+const PDS_LINE_H = 28;
+/**
+ * Average Figtree advance as a fraction of the size. Estimates, kept on the
+ * wide side, with a further tenth off each line for what word wrap wastes.
+ */
+const ADVANCE_BOLD = 0.56;
+const ADVANCE_REGULAR = 0.5;
+
+function charsPerLine(width: number, size: number, advance: number): number {
+  return Math.max(8, Math.floor((width / (size * advance)) * 0.9));
+}
+
+/**
+ * Trim to a word boundary near `max`, dropping trailing punctuation so the
+ * ellipsis doesn't land as "further.…".
+ */
+function clampText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const slice = text.slice(0, max);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace > max * 0.6 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[\s.,;:!?·|—-]+$/, '')}…`;
+}
+
+/** Height of an IdentityChip at `size`: its line, padding and hairlines. */
+function chipHeight(size: number): number {
+  return Math.ceil(size * 1.1) + 2 * Math.round(size * 0.2) + 2;
+}
+
+type ShareLayout = {
+  width: number;
+  showPds: boolean;
+  /** Small handle / collection trail above a title. */
+  trail?: { handleSize: number; collectionSize: number };
+  /** Without a title, the usual chips (ending on the rkey) lead instead. */
+  chipLeafCap?: number;
+  title?: { text: string; size: number };
+  description?: { text: string; size: number };
+};
+
+function planShareLayout(card: Card, share: ShareContent): ShareLayout {
+  const hasImage = Boolean(share.imageDataUrl);
+  const width = hasImage ? SHARE_TEXT_W : PANEL_CONTENT_W;
+  const showPds = !hasImage && Boolean(card.pdsHost);
+  let room = SHARE_BODY_H - (showPds ? PDS_LINE_H + SHARE_STACK_GAP : 0);
+  const layout: ShareLayout = { width, showPds };
+
+  const [handleChip, collectionChip] = card.chips;
+  if (share.title) {
+    const base = hasImage ? 22 : 26;
+    const fit = (text: string, cap: number) =>
+      fitMonoSize(text.length, cap, { maxWidth: width - 48, min: 14 });
+    const handleSize = fit(handleChip.text, base);
+    const collectionSize = fit(collectionChip.text, Math.round(base * 0.86));
+    layout.trail = { handleSize, collectionSize };
+    room -= chipHeight(handleSize) + 10 + chipHeight(collectionSize) + SHARE_STACK_GAP;
+
+    // Largest size that holds the whole title in the line budget, else the
+    // smallest size with the title cut to fit.
+    const sizes = hasImage ? [56, 48, 40, 34] : [72, 60, 48, 40];
+    const maxLines = hasImage ? 3 : 2;
+    let fitted: { text: string; size: number; lines: number } | null = null;
+    for (const size of sizes) {
+      const lines = Math.ceil(share.title.length / charsPerLine(width, size, ADVANCE_BOLD));
+      if (lines <= maxLines) {
+        fitted = { text: share.title, size, lines };
+        break;
+      }
+    }
+    if (!fitted) {
+      const size = sizes[sizes.length - 1];
+      const max = charsPerLine(width, size, ADVANCE_BOLD) * maxLines;
+      fitted = { text: clampText(share.title, max), size, lines: maxLines };
+    }
+    layout.title = { text: fitted.text, size: fitted.size };
+    room -= Math.ceil(fitted.lines * fitted.size * 1.08);
+  } else {
+    // No title to lead with: the usual handle / collection / rkey trail,
+    // smaller when a description has to fit beneath it.
+    const leafCap = share.description ? 44 : undefined;
+    const sizes = chipSizes(card.chips, { width, leafCap });
+    layout.chipLeafCap = leafCap;
+    room -= sizes.reduce((sum, size) => sum + chipHeight(size), 0) + 14 * (sizes.length - 1);
+  }
+
+  if (share.description) {
+    const size = hasImage ? 22 : 25;
+    const lineH = size * 1.45;
+    const lines = Math.min(3, Math.floor((room - SHARE_STACK_GAP) / lineH));
+    if (lines >= 1) {
+      const max = charsPerLine(width, size, ADVANCE_REGULAR) * lines;
+      layout.description = { text: clampText(share.description, max), size };
+    }
+  }
+  return layout;
+}
+
+function ShareBody({ card, share }: { card: Card; share: ShareContent }) {
+  const layout = planShareLayout(card, share);
+  const [handleChip, collectionChip] = card.chips;
+
+  return (
+    <div style={{ display: 'flex', flex: 1, gap: `${SHARE_GAP}px`, alignItems: 'center' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          gap: `${SHARE_STACK_GAP}px`,
+          width: `${layout.width}px`,
+        }}
+      >
+        {layout.showPds && card.pdsHost && <PdsLine host={card.pdsHost} />}
+        {layout.trail ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: `${Math.round(layout.trail.handleSize * 0.28)}px`,
+              }}
+            >
+              <IdentityChip text={handleChip.text} size={layout.trail.handleSize} tone="accent" />
+              <ChipSlash size={layout.trail.handleSize} />
+            </div>
+            <IdentityChip text={collectionChip.text} size={layout.trail.collectionSize} tone="muted" />
+          </div>
+        ) : (
+          <HeadlineChips card={card} width={layout.width} leafCap={layout.chipLeafCap} />
+        )}
+        {layout.title && (
+          <div
+            style={{
+              display: 'flex',
+              fontSize: `${layout.title.size}px`,
+              fontWeight: 800,
+              letterSpacing: '-0.03em',
+              lineHeight: 1.08,
+              color: OG_COLORS.textPrimary,
+              wordBreak: 'break-word',
+              // Even lines rather than a full first line and a stray word.
+              textWrap: 'balance',
+            }}
+          >
+            {layout.title.text}
+          </div>
+        )}
+        {layout.description && (
+          <div
+            style={{
+              display: 'flex',
+              fontSize: `${layout.description.size}px`,
+              lineHeight: 1.45,
+              color: OG_COLORS.textSecondary,
+              wordBreak: 'break-word',
+            }}
+          >
+            {layout.description.text}
+          </div>
+        )}
+      </div>
+      {share.imageDataUrl && (
+        <div
+          style={{
+            display: 'flex',
+            flexShrink: 0,
+            width: `${SHARE_MEDIA_W}px`,
+            height: `${SHARE_MEDIA_H}px`,
+            overflow: 'hidden',
+            background: OG_COLORS.bgTertiary,
+            border: `1px solid ${OG_COLORS.borderMedium}`,
+            borderRadius: `${OG_RADIUS.control}px`,
+          }}
+        >
+          <img
+            src={share.imageDataUrl}
+            alt=""
+            width={SHARE_MEDIA_W}
+            height={SHARE_MEDIA_H}
+            style={{ width: `${SHARE_MEDIA_W}px`, height: `${SHARE_MEDIA_H}px`, objectFit: 'cover' }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Route ────────────────────────────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
@@ -309,6 +622,10 @@ export async function GET(request: NextRequest) {
     // Universal-link pages share this layout but sell a different action:
     // "open this anywhere" rather than "inspect this here".
     const isLink = searchParams.get('context') === 'link';
+    // Set by the record page when the record follows the share convention:
+    // the record's CID, so an edited record gets a fresh card rather than a
+    // day-old one. The card trusts it for nothing else.
+    const wantsShare = isLink && Boolean(searchParams.get('cid'));
 
     let card: Card | null = null;
     // How long Vercel's CDN may keep the rendered card. See the response
@@ -361,6 +678,20 @@ export async function GET(request: NextRequest) {
           chips: [{ text: handle }, { text: collection }, { text: rkey }],
           pdsHost: resolved.pdsHost,
         };
+
+        if (wantsShare) {
+          const share = await fetchShareContent(resolved, collection, rkey);
+          if (share) {
+            share.title = sanitizeOgText(share.title ?? '').trim() || undefined;
+            share.description = sanitizeOgText(share.description ?? '').trim() || undefined;
+            if (share.title || share.description || share.imageDataUrl) card.share = share;
+          }
+          // A record that couldn't be read, or an image that didn't load,
+          // may well work on the next try: keep that card briefly.
+          if (!share || (share.imageWanted && !share.imageDataUrl)) {
+            cdnMaxAge = CDN_MAX_AGE_DEGRADED;
+          }
+        }
       } else if (collection) {
         card = {
           label: 'Collection',
@@ -385,7 +716,8 @@ export async function GET(request: NextRequest) {
       'Browse the records, identity history, and backlinks for any account in the Atmosphere.';
 
     const fonts = await loadOgFonts(
-      `${tab} ${card?.tagline ?? fallbackTagline} Browse every PDS. Open in any Atmosphere client`,
+      `${tab} ${card?.tagline ?? fallbackTagline} Browse every PDS. Open in any Atmosphere client ` +
+        `${card?.share?.title ?? ''} ${card?.share?.description ?? ''}`,
       `${card?.chips.map((c) => c.text).join(' ') ?? ''} ${card?.pdsHost ?? ''} aturi.to/explore`,
     );
 
@@ -444,8 +776,9 @@ export async function GET(request: NextRequest) {
             {/* Rendered as flat siblings, never wrapped in a fragment: Satori
                 treats a fragment as a layout node, which collapses the parent
                 column back into a row. */}
-            {card?.pdsHost && <PdsLine host={card.pdsHost} />}
-            {card && <HeadlineChips card={card} />}
+            {card?.share && <ShareBody card={card} share={card.share} />}
+            {!card?.share && card?.pdsHost && <PdsLine host={card.pdsHost} />}
+            {card && !card.share && <HeadlineChips card={card} />}
             {!card && <Headline title={'Browse\n*every PDS.*'} tagline={fallbackTagline} size={68} />}
           </div>
         </Folder>

@@ -1471,6 +1471,11 @@
     padding-inline: calc(var(--page-edge) + var(--tab-inset));
     scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
   }
+  /* Scrolled, tabs stand over the card's top-right corner as well, so it
+     goes square like the left one (tabs.css). */
+  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs + .fx-tabpanel {
+    border-top-right-radius: 0;
+  }
 }
 
 /* --- collections tree ---------------------------------------------------- */
