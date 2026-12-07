@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Loader2, Plus, User } from 'lucide-react';
+import { Loader2, Plus, User } from 'lucide-react';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import { encodeRepo, shortDid } from '@/utils/atproto/urls';
 import { formatSpaceRef, isValidDid, isValidNsid, isValidRecordKey } from '@/utils/atproto/spaceUri';
@@ -51,7 +51,7 @@ export default function SpaceCollectionExplorer({
       <NotFoundPanel
         eyebrow="Not a space address"
         headline="That isn’t a space address."
-        body="A permissioned record is addressed as at://{authority}/space/{type}/{key}/{did}/{collection}/{rkey}. One of those parts isn’t valid here."
+        body="A permissioned record is addressed as at:space/{authority}/{type}/{key}/{did}/{collection}/{rkey}. One of those parts isn’t valid here."
         initialQuery={collection}
       />
     );
@@ -117,10 +117,9 @@ function SpaceCollectionList({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [filter, setFilter] = useState('');
-  // The wire default walks record keys downwards, newest-looking first for a
-  // TID-keyed collection. The toggle asks the host to walk the other way rather
-  // than reversing what has already been fetched, so paging stays coherent.
-  const [ascending, setAscending] = useState(false);
+  // No sort toggle: the beta's `listRecords` has no `reverse` parameter, and
+  // reversing what has been fetched so far would make paging incoherent. The
+  // host's own order is shown as is.
 
   const loadPage = useCallback(
     async (after: string | undefined) => {
@@ -134,7 +133,6 @@ function SpaceCollectionList({
           collection,
           limit: RECORDS_PER_PAGE,
           cursor: after || undefined,
-          reverse: ascending || undefined,
         });
         const batch = page.records || [];
         setRecords((prev) => (after ? [...prev, ...batch] : batch));
@@ -148,7 +146,7 @@ function SpaceCollectionList({
         setLoading(false);
       }
     },
-    [transport, repoHost, space, authorIdentity.did, collection, ascending],
+    [transport, repoHost, space, authorIdentity.did, collection],
   );
 
   useEffect(() => {
@@ -243,23 +241,6 @@ function SpaceCollectionList({
           <AppearIn delay={0.05} id={CHROME_RESULTS_ID}>
             <section className="fx-card fx-records">
               <div className="fx-records-tools fx-sp-recs-tools">
-                <button
-                  type="button"
-                  onClick={() => setAscending((v) => !v)}
-                  className="fx-btn fx-btn-sm"
-                  title={
-                    ascending
-                      ? 'Listing lowest record key first; switch back'
-                      : 'Listing highest record key first; switch'
-                  }
-                >
-                  {ascending ? (
-                    <ArrowUpNarrowWide size={13} />
-                  ) : (
-                    <ArrowDownWideNarrow size={13} />
-                  )}
-                  {ascending ? 'Oldest first' : 'Newest first'}
-                </button>
                 {!done && records.length > 0 && (
                   <button
                     type="button"

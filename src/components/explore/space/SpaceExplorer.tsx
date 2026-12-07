@@ -11,13 +11,13 @@ import { resolveDidHandle, type IdentityBundle } from '@/utils/atproto/identity'
 import { resolveSpaceAuthority, type SpaceAuthority } from '@/utils/atproto/spaceIdentity';
 import {
   collectSpacePages,
-  getSimpleSpace,
-  listSimpleSpaceMembers,
-  listSpaceRepos,
-  SIMPLESPACE_APP_ACCESS,
-  SIMPLESPACE_POLICY,
+  getSpace,
+  listSpaceMembers,
+  listSpaceWriters,
+  SPACE_POLICY,
+  SPACE_REPO_WRITE,
   spaceErrorCode,
-  type SimpleSpaceConfig,
+  type SpacePolicy,
   type SpaceTransport,
 } from '@/utils/atproto/spaceClient';
 import AppearIn from '../AppearIn';
@@ -37,7 +37,7 @@ import SpaceTitleBar from './SpaceTitleBar';
 import SpaceTypeCard from './SpaceTypeCard';
 import YourSpaceRecordsSection from './YourSpaceRecordsSection';
 import {
-  AdoptSpaceButton,
+  CreateSpaceHereButton,
   DeleteSpaceButton,
   ManageSpaceButton,
 } from './SpaceManageSection';
@@ -62,8 +62,9 @@ const MEMBERS_PER_PAGE = 100;
  *
  * Everything above the fold is Tier 0 and renders for anyone: the address, the
  * authority's DID document, the type declaration. Everything below it needs a
- * space credential, and which of the two member-enumeration methods is even
- * available depends on who is asking — see MembersSection.
+ * space credential (or, for a publicly readable space, an anonymous one), and
+ * which of the two member-enumeration methods is even available depends on
+ * who is asking — see MembersSection.
  */
 export default function SpaceExplorer({
   repo,
@@ -81,7 +82,7 @@ export default function SpaceExplorer({
       <NotFoundPanel
         eyebrow="Not a space address"
         headline="That isn’t a space address."
-        body={`A space is addressed as at://{did}/space/{type}/{key}, where the type is a lexicon NSID and the key is a record key. "${spaceType}/${skey}" isn’t one.`}
+        body={`A space is addressed as at:space/{did}/{type}/{key}, where the type is a lexicon NSID and the key is a record key. "${spaceType}/${skey}" isn’t one.`}
         initialQuery={spaceType}
       />
     );
@@ -166,14 +167,13 @@ function SpaceView({
   const spacePath = `/explore/${repoSeg}/space/${spaceType}/${encodeURIComponent(skey)}`;
   const spaceHost = authority?.spaceHost ?? null;
 
-  // The OAuth path exists but asserts the caller *is* the authority, so it is
-  // only worth trying for them; everyone else needs the credential.
-  const configTransport =
-    access.status === 'ready' ? access.transport : isAuthority ? ownTransport : null;
+  // `getSpace` is OAuth-only and answers only the authority: a space's policy
+  // is the authority's own state. Nobody else can read it here.
+  const configTransport = isAuthority ? ownTransport : null;
   // Read once here rather than inside each section: the members list needs the
-  // policy to say whether its own list is consulted, and two fetches of the
-  // same config would be two answers that can disagree.
-  const configState = useSimpleSpaceConfig(space, spaceHost, configTransport);
+  // policy to know whether there is a member list to read, and two fetches of
+  // the same policy would be two answers that can disagree.
+  const configState = useSpacePolicy(space, configTransport);
 
   // Every access state that got as far as identifying the visitor carries
   // their DID; the rest (anonymous, no-grant, resolving, the terminal
@@ -258,10 +258,18 @@ function SpaceView({
           ownTransport={ownTransport}
           spacePath={spacePath}
           adminTransport={canUpdate ? adminTransport : null}
-          config={configState.config}
+          policy={configState.policy}
+          policySettled={!configState.loading && (configState.policy !== null || configState.error != null)}
           configVersion={configState.version}
         />
 
+        {access.status === 'ready' && access.anonymous && (
+          <AppearIn delay={0.12}>
+            <p className="fx-sp-note">
+              This space is publicly readable, so you’re seeing it without signing in.
+            </p>
+          </AppearIn>
+        )}
         {access.status !== 'ready' && access.status !== 'self-only' && (
           <AppearIn delay={0.12}>
             <SpaceAccessPanel state={access} what="this space" />
@@ -282,13 +290,13 @@ function SpaceView({
 }
 
 type SpaceConfigState = {
-  config: SimpleSpaceConfig | null;
+  policy: SpacePolicy | null;
   error: unknown;
   loading: boolean;
   reload: () => void;
   /**
    * Bumped by `reload` and by nothing else. The members list keys its own fetch
-   * off this rather than off the config object, whose identity also changes on
+   * off this rather than off the policy object, whose identity also changes on
    * the first load — which would cost every visitor a second member fetch to
    * catch a case only the authority can reach.
    */
@@ -296,24 +304,20 @@ type SpaceConfigState = {
 };
 
 /**
- * The space's simplespace configuration, or the reason there isn't one.
+ * The space's policy, or the reason there isn't one.
  *
  * Lifted out of the section that renders it because the members list needs the
- * policy too: whether the member list is consulted at all is a property of the
- * policy, and a members section that fetched its own copy could be describing a
- * different one after an update lands.
+ * policy too: only a memberspace has a member list, and a members section that
+ * fetched its own copy could be describing a different policy after an update
+ * lands.
  *
  * `reload` is what an administrative write calls when it succeeds. The methods
- * answer with no body, so re-reading is the only way to learn what the config
+ * answer with no body, so re-reading is the only way to learn what the policy
  * became — and re-reading rather than patching local state means the screen
  * shows what the host stored, not what we asked it to store.
  */
-function useSimpleSpaceConfig(
-  space: string,
-  spaceHost: string | null,
-  transport: SpaceTransport | null,
-): SpaceConfigState {
-  const [config, setConfig] = useState<SimpleSpaceConfig | null>(null);
+function useSpacePolicy(space: string, transport: SpaceTransport | null): SpaceConfigState {
+  const [policy, setPolicy] = useState<SpacePolicy | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -321,13 +325,13 @@ function useSimpleSpaceConfig(
 
   useEffect(() => {
     let cancelled = false;
-    setConfig(null);
+    setPolicy(null);
     setError(null);
-    if (!transport || !spaceHost) return undefined;
+    if (!transport) return undefined;
     setLoading(true);
-    getSimpleSpace(transport, spaceHost, { space })
+    getSpace(transport, { space })
       .then((result) => {
-        if (!cancelled) setConfig(result);
+        if (!cancelled) setPolicy(result.policy);
       })
       .catch((err) => {
         if (!cancelled) setError(err);
@@ -338,24 +342,20 @@ function useSimpleSpaceConfig(
     return () => {
       cancelled = true;
     };
-  }, [transport, spaceHost, space, nonce]);
+  }, [transport, space, nonce]);
 
-  return { config, error, loading, reload, version: nonce };
+  return { policy, error, loading, reload, version: nonce };
 }
 
 /**
- * The space's own configuration, when the visitor can see it, and the controls
- * for changing it when the visitor owns it.
+ * The space's policy, for its authority, and the controls for changing it.
  *
- * `getSpace` is a simplespace method, and it fails in two quite different ways
- * that this section keeps apart:
+ * `getSpace` fails in two quite different ways that this section keeps apart:
  *
- *   - An authority running some other space implementation answers with an
- *     error. That is not a failure of the page and nothing here can fix it.
- *   - `SpaceNotFound` from an authority that *is* running simplespace means the
- *     address has data but no configuration — writing to a space address
- *     materializes a repo without creating a space to govern it. For the owner
- *     that is a thing to offer, not an error to report.
+ *   - `SpaceNotFound` means nobody has created a space at this address. In the
+ *     beta a space must exist before anything is written to it, so for the
+ *     would-be authority this is a thing to offer, not an error to report.
+ *   - Anything else is a host problem this page can't fix, and is said once.
  */
 function ConfigSection({
   space,
@@ -385,24 +385,24 @@ function ConfigSection({
   /** The visitor owns this space but their grant carries no `manage` op. */
   manageGrantMissing: boolean;
 }) {
-  const { config, error, loading, reload } = state;
+  const { policy, error, loading, reload } = state;
   const unconfigured = spaceErrorCode(error) === 'SpaceNotFound';
 
-  // The whole section, not just its buttons: an owner whose space has no
-  // configuration has nothing to read here and something to do about it.
+  // Only the authority can read a policy, so for everyone else the section is
+  // skipped entirely rather than shown empty.
   if (!hasTransport) return null;
 
   return (
     <section className="fx-card fx-sp-section">
       <div className="fx-sp-head">
-        <h2 className="fx-sp-h2">Space configuration</h2>
-        {config && adminTransport && (canUpdate || canDelete) && (
+        <h2 className="fx-sp-h2">Space policy</h2>
+        {policy && adminTransport && (canUpdate || canDelete) && (
           <span className="fx-sp-head-end">
             {canUpdate && (
               <ManageSpaceButton
                 space={space}
                 transport={adminTransport}
-                config={config}
+                policy={policy}
                 onUpdated={reload}
               />
             )}
@@ -417,22 +417,21 @@ function ConfigSection({
         )}
       </div>
       <div className="fx-sp-body">
-        {loading && <p className="fx-sp-msg">Reading the space configuration…</p>}
+        {loading && <p className="fx-sp-msg">Reading the space policy…</p>}
         {!loading && error != null && !unconfigured && (
           <p className="fx-sp-note">
-            This space host didn’t return a <code>com.atproto.simplespace</code>{' '}
-            configuration. The authority may run a different implementation.
+            Your server didn’t return this space’s policy
+            {spaceErrorCode(error) ? ` (${spaceErrorCode(error)})` : ''}.
           </p>
         )}
         {!loading && unconfigured && (
           <>
             <p className="fx-sp-note">
-              This address has no <code>com.atproto.simplespace</code>{' '}
-              configuration, so there are no access rules or member list.
+              There is no space at this address yet.
             </p>
             {canCreate && adminTransport && (
               <span className="fx-sp-self-start">
-                <AdoptSpaceButton
+                <CreateSpaceHereButton
                   spaceType={spaceType}
                   skey={skey}
                   transport={adminTransport}
@@ -446,8 +445,8 @@ function ConfigSection({
           <>
             <p className="fx-sp-note">
               This is your space, but this session was authorized without the
-              space-management permission, so its rules and its member list are
-              read-only here. Authorize again to change them.
+              space-management permission, so its policy and its member list
+              are read-only here. Authorize again to change them.
             </p>
             <SpaceReauthorizeButton
               preselect={['spacesManage']}
@@ -455,16 +454,18 @@ function ConfigSection({
             />
           </>
         )}
-        {config && (
+        {policy && (
           <dl className="fx-sp-fields">
             <div>
-              <dt>Membership policy</dt>
-              <dd className="fx-sp-prose">{describePolicy(config.policy)}</dd>
+              <dt>Who has access</dt>
+              <dd className="fx-sp-prose">{describePolicy(policy)}</dd>
             </div>
-            <div>
-              <dt>Application access</dt>
-              <dd className="fx-sp-prose">{describeAppAccess(config.appAccess)}</dd>
-            </div>
+            {policy.$type === SPACE_POLICY.member && (
+              <div>
+                <dt>Application access</dt>
+                <dd className="fx-sp-prose">{describeAllowedApps(policy.allowedApps)}</dd>
+              </div>
+            )}
           </dl>
         )}
       </div>
@@ -476,50 +477,49 @@ function ConfigSection({
  * An unrecognised `$type` is an implementation this build doesn't know, and the
  * safe reading of an unknown rule is "unknown" — never the permissive one.
  */
-function describePolicy(policy: SimpleSpaceConfig['policy']): string {
-  switch (policy?.$type) {
-    case SIMPLESPACE_POLICY.public:
-      return 'Public: any account may join and write.';
-    case SIMPLESPACE_POLICY.memberList:
-      return 'Member list: the authority keeps an explicit list of who belongs.';
-    case SIMPLESPACE_POLICY.managingApp:
+function describePolicy(policy: SpacePolicy): string {
+  switch (policy.$type) {
+    case SPACE_POLICY.personal:
+      return 'Personal: only you can read or write it.';
+    case SPACE_POLICY.member: {
+      const read = policy.publicRead ? 'anyone can read' : 'members can read';
+      const write = policy.publicWrite
+        ? 'any account can write'
+        : 'members with write access can write';
+      return `Member list: ${read}, and ${write}.`;
+    }
+    case SPACE_POLICY.managed:
       return policy.managingApp
-        ? `Managed by an application (${policy.managingApp}), which decides membership.`
-        : 'Managed by an application, which decides membership.';
+        ? `Managed by an application (${policy.managingApp}), which decides who has access.`
+        : 'Managed by an application, which decides who has access.';
     default:
-      return `Unknown policy${policy?.$type ? ` (${policy.$type})` : ''}. This build doesn’t recognise it and makes no assumption about what it allows.`;
+      return `Unknown policy${policy.$type ? ` (${policy.$type})` : ''}. This build doesn’t recognise it and makes no assumption about what it allows.`;
   }
 }
 
-function describeAppAccess(appAccess: SimpleSpaceConfig['appAccess']): string {
-  switch (appAccess?.$type) {
-    case SIMPLESPACE_APP_ACCESS.open:
-      return 'Open: any application a member authorizes may read the space.';
-    case SIMPLESPACE_APP_ACCESS.allowList:
-      return `Allow list: only named applications may read${
-        appAccess.allowed?.length ? ` (${appAccess.allowed.length} listed)` : ''
-      }. A public client like aturi.to can never be one of them.`;
-    default:
-      return `Unknown application-access rule${appAccess?.$type ? ` (${appAccess.$type})` : ''}. This build doesn’t recognise it and makes no assumption about what it allows.`;
+function describeAllowedApps(allowed: string[] | undefined): string {
+  if (!allowed || allowed.length === 0) {
+    return 'Any application a member authorizes may read the space.';
   }
+  return `Only ${allowed.length} named application${allowed.length === 1 ? '' : 's'} may read the space.`;
 }
 
-type MemberRowData = { did: string; rev?: string };
+type MemberRowData = { did: string; rev?: string; access?: string };
 
 /**
  * Who is in the space, by whichever of the two methods the visitor can reach.
  *
  * They are not interchangeable and neither is a general-purpose member list:
  *
- *   - `listMembers` is the authority's own membership state. It takes OAuth and
- *     refuses a space credential outright, and the wire additionally requires
- *     the caller to *be* the authority. Nobody else can call it, ever.
- *   - `listRepos` is the space host's writer set, reachable only with a
+ *   - `listMembers` is the authority's own membership state. It takes OAuth,
+ *     requires the caller to *be* the authority, and exists only for a
+ *     memberspace (any other policy answers `PolicyMismatch`).
+ *   - `listWriters` is the space host's writer set, reachable only with a
  *     credential. It enumerates accounts that have written, so a member who has
  *     never posted is missing from it.
  *
- * So the authority sees membership and everyone else sees writers, and the
- * section says which of the two it is showing.
+ * So the authority of a memberspace sees membership and everyone else sees
+ * writers, and the section says which of the two it is showing.
  */
 function MembersSection({
   space,
@@ -529,7 +529,8 @@ function MembersSection({
   ownTransport,
   spacePath,
   adminTransport,
-  config,
+  policy,
+  policySettled,
   configVersion,
 }: {
   space: string;
@@ -544,12 +545,14 @@ function MembersSection({
    * whose grant covers reading and writing records but not administration.
    */
   adminTransport: SpaceTransport | null;
-  /** The space's configuration, to say whether the list is consulted at all. */
-  config: SimpleSpaceConfig | null;
+  /** The space's policy, when the visitor is its authority. */
+  policy: SpacePolicy | null;
+  /** Whether the policy read has finished (either way). */
+  policySettled: boolean;
   /**
-   * Bumped when the configuration is re-read. Configuring an address that had
-   * none turns `listMembers` from `SpaceNotFound` into a real answer, and this
-   * is what makes the list ask again instead of holding the stale error.
+   * Bumped when the policy is re-read. Creating a space or changing its policy
+   * changes what `listMembers` answers, and this is what makes the list ask
+   * again instead of holding the stale answer.
    */
   configVersion: number;
 }) {
@@ -561,8 +564,14 @@ function MembersSection({
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
-  const useAuthorityList = isAuthority && ownTransport !== null;
+  const authorityCanList = isAuthority && ownTransport !== null;
+  // The authority's own list exists only for a memberspace. Until the policy
+  // has been read, neither list is fetched, so the section doesn't flash the
+  // writer set before swapping to the member list.
+  const policyPending = authorityCanList && !policySettled;
+  const useAuthorityList = authorityCanList && policy?.$type === SPACE_POLICY.member;
   const credentialTransportForSpace = access.status === 'ready' ? access.transport : null;
+  const authorityDid = access.status === 'ready' ? access.authority.did : null;
   // Only against the authority's own list. The writer set is derived from what
   // has been written and is not a list anything can be added to or removed
   // from, so offering the controls beside it would be offering a lie.
@@ -573,7 +582,7 @@ function MembersSection({
     setRows([]);
     setComplete(false);
     setError(null);
-    if (!spaceHost) return undefined;
+    if (!spaceHost || policyPending) return undefined;
     const transport = useAuthorityList ? ownTransport : credentialTransportForSpace;
     if (!transport) return undefined;
 
@@ -581,21 +590,33 @@ function MembersSection({
     collectSpacePages<MemberRowData>(
       async (cursor) => {
         if (useAuthorityList) {
-          const page = await listSimpleSpaceMembers(transport, spaceHost, {
+          const page = await listSpaceMembers(transport, {
             space,
             limit: MEMBERS_PER_PAGE,
             cursor,
           });
-          return { cursor: page.cursor, items: page.members.map((m) => ({ did: m.did })) };
+          return {
+            cursor: page.cursor,
+            items: page.members.map((m) => ({
+              did: m.did,
+              access: m.read && m.write ? 'read, write' : m.write ? 'write' : 'read',
+            })),
+          };
         }
-        const page = await listSpaceRepos(transport, spaceHost, {
+        if (!authorityDid) return { cursor: undefined, items: [] };
+        const page = await listSpaceWriters(transport, spaceHost, {
           space,
+          authority: authorityDid,
           limit: MEMBERS_PER_PAGE,
           cursor,
         });
+        // Removed writers stay listed for a while so syncers can drop their
+        // copy. They are no longer in the space, so they aren't shown.
         return {
           cursor: page.cursor,
-          items: page.repos.map((entry) => ({ did: entry.did, rev: entry.rev })),
+          items: page.repos.flatMap((entry) =>
+            entry.$type === SPACE_REPO_WRITE ? [{ did: entry.repo, rev: entry.repoRev }] : [],
+          ),
         };
       },
       { limit: MEMBERS_PER_PAGE },
@@ -618,9 +639,11 @@ function MembersSection({
   }, [
     space,
     spaceHost,
+    policyPending,
     useAuthorityList,
     ownTransport,
     credentialTransportForSpace,
+    authorityDid,
     nonce,
     configVersion,
   ]);
@@ -640,7 +663,8 @@ function MembersSection({
     status: rows.length === 0 ? null : `${formatCount(visible.length)}/${formatCount(rows.length)}`,
   });
 
-  const active = Boolean(spaceHost) && (useAuthorityList || credentialTransportForSpace !== null);
+  const active =
+    Boolean(spaceHost) && !policyPending && (useAuthorityList || credentialTransportForSpace !== null);
 
   return (
     <AppearIn delay={0.08} id={CHROME_RESULTS_ID}>
@@ -654,12 +678,7 @@ function MembersSection({
           )}
           {canEditMembers && adminTransport && (
             <span className="fx-sp-head-end">
-              <AddMemberButton
-                space={space}
-                transport={adminTransport}
-                config={config}
-                onAdded={reload}
-              />
+              <AddMemberButton space={space} transport={adminTransport} onAdded={reload} />
             </span>
           )}
         </div>
@@ -669,13 +688,9 @@ function MembersSection({
               ? 'Only the authority can read this list.'
               : 'Accounts that have written here. Members who never wrote don’t appear.'}
           </p>
-          {/* The list outlives the policy that reads it. Saying so beside the
-              controls is the only place it can be said before somebody adds
-              people to a list nothing consults. */}
-          {canEditMembers && config && !policyUsesMemberList(config) && (
+          {authorityCanList && policySettled && policy && !policyUsesMemberList(policy) && (
             <p className="fx-sp-note">
-              User access isn’t set to the member list, so this list has no effect.
-              Switch user access to “Member list” under Space configuration.
+              This space’s policy has no member list, so this shows who has written.
             </p>
           )}
           {active && error != null && <SpaceReadErrorPanel err={error} what="this space" />}
@@ -686,7 +701,9 @@ function MembersSection({
 
         {!active && !error && (
           <p className="fx-sp-msg">
-            {access.status === 'acquiring' || access.status === 'resolving'
+            {policyPending
+              ? 'Reading the space policy…'
+              : access.status === 'acquiring' || access.status === 'resolving'
               ? 'Waiting on a space credential…'
               : access.status === 'locked'
                 ? 'Unlock this space to read who is in it.'
@@ -771,6 +788,7 @@ function MemberRow({
         <span className="fx-sp-row-main">{handle ? `@${handle}` : shortDid(row.did)}</span>
         {handle && <span className="fx-sp-row-sub">{shortDid(row.did)}</span>}
         {row.rev && <span className="fx-sp-row-end">rev {row.rev}</span>}
+        {row.access && <span className="fx-sp-row-end">{row.access}</span>}
       </Link>
       {adminTransport && (
         <span className="fx-sp-row-aside">

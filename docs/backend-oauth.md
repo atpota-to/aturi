@@ -1201,23 +1201,35 @@ drop RETIRED.
 
 ---
 
-## 7. Spaces and DPoP
+## 7. Spaces and request signing
+
+> **Beta update (December 2026).** This section was written against the spaces
+> alpha. In the beta, hop 2 is `com.atproto.space.authorizeSpaceSync` and reads
+> carry `Authorization: Atproto-Space-Credential <credential>` plus an HTTP
+> message signature, both from a non-extractable P-256 key whose `did:key` the
+> credential is bound to (`spaceSignature.ts`, which replaced `spaceDpop.ts`).
+> `com.atproto.simplespace.*` is gone: policies are set with
+> `com.atproto.space.{createSpace,updateSpace}` and member lists live under
+> `com.atproto.memberspace.*`. References below to `spaceDpop.ts`,
+> `getSpaceCredential` and `simplespace` describe the alpha. The reasoning about
+> where each hop runs is unchanged.
 
 ### The split is forced, and it is the right one
 
 - **Hop 1** — `com.atproto.space.getDelegationToken` on the user's *own* PDS,
   over OAuth → must go through the BFF.
-- **Hop 2** — `com.atproto.space.getSpaceCredential` on the *authority's* host,
-  presenting that delegation token plus a DPoP proof from a browser-generated
+- **Hop 2** — `com.atproto.space.authorizeSpaceSync` on the *authority's* PDS,
+  presenting that delegation token and the `did:key` of a browser-generated
   **non-extractable** key → must stay in the browser.
-- **Every subsequent read** — `Authorization: DPoP <credential>` plus a fresh
-  proof → stays in the browser.
+- **Every subsequent read** — `Authorization: Atproto-Space-Credential
+  <credential>` plus a request signature from that key → stays in the browser.
 
-Moving the exchange server-side would force the DPoP key to be persisted across
-stateless invocations, therefore extractable, destroying the guarantee
-`spaceDpop.ts:121` (`generateKey(params, false, …)`) was written for; it would put
+Moving the exchange server-side would force the signing key to be persisted
+across stateless invocations, therefore extractable, destroying the guarantee
+`generateSpaceCredentialKey` in `spaceSignature.ts` (`generateKey(params, false,
+…)`) was written for; it would put
 credentials that read *other members'* private records into a database at rest,
-inverting the threat model `spaceCredential.ts:22-40` states; and it would require
+inverting the threat model `spaceCredential.ts` states; and it would require
 accepting a host parameter from the client, reintroducing exactly the
 token-egress hole the NSID validation closes. **Per AGENTS.md's
 security-sensitive list, confirm this split explicitly rather than assuming it.**

@@ -4145,6 +4145,17 @@ a.fx-sp-row:focus-visible {
   font-weight: 600;
   color: var(--text-primary);
 }
+/* A policy option: the checkbox sits beside its label rather than above. */
+.fx-sp-dialog-field > label.fx-sp-dialog-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.fx-sp-dialog-check input {
+  margin: 0;
+  accent-color: var(--accent-moss);
+}
 .fx-sp-dialog-panel .explore-input {
   height: 36px;
   box-sizing: border-box;

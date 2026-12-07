@@ -74,7 +74,7 @@ export default function SpaceRecordExplorer({
       <NotFoundPanel
         eyebrow="Not a space address"
         headline="That isn’t a space address."
-        body="A permissioned record is addressed as at://{authority}/space/{type}/{key}/{did}/{collection}/{rkey}. One of those parts isn’t valid here, so there is no record it could name."
+        body="A permissioned record is addressed as at:space/{authority}/{type}/{key}/{did}/{collection}/{rkey}. One of those parts isn’t valid here, so there is no record it could name."
         initialQuery={rkey}
       />
     );

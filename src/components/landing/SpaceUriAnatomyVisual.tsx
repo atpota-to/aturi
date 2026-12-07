@@ -15,16 +15,16 @@ type Part = {
 
 const PARTS: Part[] = [
   {
-    text: 'at://did:plc:52lt…',
-    label: 'Authority',
-    hint: 'The DID the space is anchored on. Whoever holds it decides who is a member.',
-    accent: 'var(--text-accent)',
+    text: 'at:space/',
+    label: 'Scheme',
+    hint: 'A space address has its own prefix, which sets it apart from a public at:// record.',
+    accent: 'var(--text-secondary)',
   },
   {
-    text: '/space',
-    label: 'Mount',
-    hint: 'A literal segment. It sets a space address apart from a repo collection.',
-    accent: 'var(--text-secondary)',
+    text: 'did:plc:52lt…',
+    label: 'Authority',
+    hint: 'The DID the space is anchored on. Whoever holds it decides who has access.',
+    accent: 'var(--text-accent)',
   },
   {
     text: '/my.bulletin.board',

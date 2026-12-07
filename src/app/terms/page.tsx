@@ -28,7 +28,7 @@ export default function TermsPage() {
       <div className="fn-c-wrap" data-width="article">
         <header className="fn-c-head">
           <h1 className="fn-c-title">Terms of Service &amp; Privacy Policy</h1>
-          <p className="fn-c-meta">Last updated: November 30, 2026</p>
+          <p className="fn-c-meta">Last updated: December 7, 2026</p>
         </header>
 
         <article className="fn-c-sheet fn-prose">
@@ -72,10 +72,13 @@ export default function TermsPage() {
                 personalize the Service by reordering, hiding, grouping,
                 renaming, pinning, and starring waypoints, adding your own
                 custom waypoints, and storing other non-sensitive UI choices.
-                These preferences are written to a record in your own atproto
-                repository (NSID <code>to.aturi.actor.preferences</code>, rkey{' '}
+                These preferences are written to a record on your own PDS
+                (NSID <code>to.aturi.actor.preferences</code>, rkey{' '}
                 <code>self</code>) so they follow you across devices and
-                clients. Any other authenticated functionality offered through
+                clients. Where your PDS supports atproto spaces and you grant
+                the permission, the record is kept in a private space only
+                your account can read; otherwise it is a public record in your
+                repository. Any other authenticated functionality offered through
                 aturi.to is also covered.
               </li>
               <li>
@@ -175,10 +178,17 @@ export default function TermsPage() {
                 waypoint ordering, hidden/visible/pinned waypoints, custom
                 waypoints you have defined (display name, domain, URL
                 templates, supported record types), and other UI choices,
-                as a record in your own PDS (NSID{' '}
+                as a record on your own PDS (NSID{' '}
                 <code>to.aturi.actor.preferences</code>, rkey{' '}
-                <code>self</code>). The authoritative copy lives in your
-                repository, under your control. A local copy is kept in your
+                <code>self</code>). If your PDS supports atproto spaces and
+                you grant the &ldquo;Sync settings privately&rdquo;
+                permission, the record is stored in a personal space (
+                <code>to.aturi.preferences</code>, key <code>self</code>)
+                that your PDS creates for this purpose, and any older public
+                copy is moved into it and then deleted from your public
+                repository. Otherwise it is stored as a public record in your
+                repository. Either way the authoritative copy lives on your
+                PDS, under your control. A local copy is kept in your
                 browser&rsquo;s storage for fast access and to support
                 anonymous use. You can delete the preferences record at any
                 time using the Service or any other atproto client. We do not
@@ -889,10 +899,14 @@ export default function TermsPage() {
               <code>to.aturi.actor.preferences</code>, rkey{' '}
               <code>self</code>) so they sync across your devices. The
               authoritative copy lives in your repository, under your
-              control; we do not maintain a separate copy. The PDS record
-              is technically public, like all atproto records,
-              and may be visible to anyone with access to your PDS or
-              relays that ingest your repository.
+              control; we do not maintain a separate copy. Where your PDS
+              supports atproto spaces and you grant the permission, the
+              record is kept in a personal space that only your account can
+              read. A space restricts who can read the record but does not
+              encrypt it, so your PDS operator can still see it. Where spaces
+              are not available, the record is public, like all ordinary
+              atproto records, and may be visible to anyone with access to
+              your PDS or relays that ingest your repository.
             </p>
             <p>
               <strong>Atmosphere data.</strong> When you use Explore, view a

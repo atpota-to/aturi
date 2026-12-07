@@ -98,12 +98,7 @@ export default function SpaceAccessPanel({ state, what, defaultAccount }: Props)
               <dt>Receives your token</dt>
               <dd>
                 <code>{state.authority.spaceHost}</code>
-                {!state.authority.dedicatedHost && (
-                  <span className="explore-muted">
-                    {' '}
-                    (its PDS; this DID publishes no dedicated space host)
-                  </span>
-                )}
+                <span className="explore-muted"> (the authority’s PDS)</span>
               </dd>
             </div>
           </dl>

@@ -2,6 +2,19 @@
  * Read / write the user's Aturi preferences to their PDS as a
  * `to.aturi.actor.preferences/self` record.
  *
+ * The record lives in one of two places:
+ *
+ *   - **A personal space** (`at:space/{did}/to.aturi.preferences/self`), when
+ *     the account's PDS supports spaces and the session was granted the
+ *     private-settings scope. Only the account can read it. This is the
+ *     default wherever it is possible.
+ *   - **The public repo**, otherwise. Anyone can read a public record, which is
+ *     why the settings screen says so when this is where sync is going.
+ *
+ * The record's shape is the same in both, so moving from one to the other is
+ * a copy, and `PreferencesProvider` does that move: write the space copy, read
+ * it back, and only then delete the public one.
+ *
  * Lexicon (informal):
  *
  *   $type: to.aturi.actor.preferences
@@ -51,6 +64,15 @@
 
 import type { Agent } from '@atproto/api';
 import {
+  createSpace,
+  getSpaceRecord,
+  putSpaceRecord,
+  spaceErrorCode,
+  SPACE_POLICY,
+  type SpaceTransport,
+} from './spaceClient';
+import { formatSpaceRef } from './spaceUri';
+import {
   DEFAULT_PREFERENCES,
   mergeWithDefaults,
   type Preferences,
@@ -59,6 +81,24 @@ import { sectionHidden } from '../exploreSections';
 
 export const PREFERENCES_NSID = 'to.aturi.actor.preferences';
 export const PREFERENCES_RKEY = 'self';
+
+/**
+ * The personal space the settings record is kept in. The type is this app's
+ * own NSID and the key is `self`, so every account has exactly one, at an
+ * address that can be computed from the DID alone. Must match the space type
+ * the OAuth scope names (`PREFERENCES_SPACE_TYPE` in `@/lib/oauth/scopes`);
+ * a test checks that.
+ */
+export const PREFERENCES_SPACE_TYPE = 'to.aturi.preferences';
+export const PREFERENCES_SPACE_KEY = 'self';
+
+export function preferencesSpaceRef(did: string): string {
+  return formatSpaceRef({
+    authority: did,
+    spaceType: PREFERENCES_SPACE_TYPE,
+    skey: PREFERENCES_SPACE_KEY,
+  });
+}
 
 export type PdsReadResult =
   | { status: 'ok'; prefs: Preferences }
@@ -110,7 +150,98 @@ export async function writePreferencesToPds(
   did: string,
   prefs: Preferences,
 ): Promise<void> {
-  const record = {
+  await agent.com.atproto.repo.putRecord({
+    repo: did,
+    collection: PREFERENCES_NSID,
+    rkey: PREFERENCES_RKEY,
+    record: buildPreferencesRecord(prefs),
+  });
+}
+
+/**
+ * Remove the public copy. Called only after a space copy has been written and
+ * read back, so there is never a moment with no copy at all. Succeeds when the
+ * record is already gone.
+ */
+export async function deletePublicPreferences(agent: Agent, did: string): Promise<void> {
+  await agent.com.atproto.repo.deleteRecord({
+    repo: did,
+    collection: PREFERENCES_NSID,
+    rkey: PREFERENCES_RKEY,
+  });
+}
+
+/* -------------------------------------------------------------------------- *
+ * The personal-space copy
+ * -------------------------------------------------------------------------- */
+
+/**
+ * Read the settings record out of the account's personal space, over its own
+ * OAuth session. A missing space and a missing record both read as `missing`:
+ * either way nothing has been synced there yet.
+ */
+export async function readPreferencesFromSpace(
+  transport: SpaceTransport,
+  did: string,
+): Promise<PdsReadResult> {
+  try {
+    const res = await getSpaceRecord(transport, '', {
+      space: preferencesSpaceRef(did),
+      repo: did,
+      collection: PREFERENCES_NSID,
+      rkey: PREFERENCES_RKEY,
+    });
+    return { status: 'ok', prefs: mergeWithDefaults(res.value as Partial<Preferences> | null) };
+  } catch (err) {
+    const code = spaceErrorCode(err);
+    // The same rule as the public read: only an explicit "not there" counts
+    // as missing, because the caller writes on `missing`.
+    if (code === 'SpaceNotFound' || code === 'RecordNotFound' || code === 'RepoNotFound') {
+      return { status: 'missing' };
+    }
+    return { status: 'error', error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Write the settings record into the account's personal space, creating the
+ * space first if this is the first write. A space has to exist before
+ * anything can be written to it, and `createSpace` is answered with
+ * `SpaceAlreadyExists` if another tab or device got there first, which is
+ * fine: the space is there either way.
+ */
+export async function writePreferencesToSpace(
+  transport: SpaceTransport,
+  did: string,
+  prefs: Preferences,
+): Promise<void> {
+  const params = {
+    space: preferencesSpaceRef(did),
+    repo: did,
+    collection: PREFERENCES_NSID,
+    rkey: PREFERENCES_RKEY,
+    record: buildPreferencesRecord(prefs),
+  };
+  try {
+    await putSpaceRecord(transport, params);
+  } catch (err) {
+    if (spaceErrorCode(err) !== 'SpaceNotFound') throw err;
+    try {
+      await createSpace(transport, {
+        spaceType: PREFERENCES_SPACE_TYPE,
+        skey: PREFERENCES_SPACE_KEY,
+        policy: { $type: SPACE_POLICY.personal },
+      });
+    } catch (createErr) {
+      if (spaceErrorCode(createErr) !== 'SpaceAlreadyExists') throw createErr;
+    }
+    await putSpaceRecord(transport, params);
+  }
+}
+
+/** The record both copies hold. */
+function buildPreferencesRecord(prefs: Preferences): Record<string, unknown> {
+  return {
     $type: PREFERENCES_NSID,
     colorScheme: prefs.colorScheme,
     waypointGroups: prefs.waypointGroups,
@@ -145,12 +276,6 @@ export async function writePreferencesToPds(
     waypointOrder: prefs.waypointOrder,
     updatedAt: new Date().toISOString(),
   };
-  await agent.com.atproto.repo.putRecord({
-    repo: did,
-    collection: PREFERENCES_NSID,
-    rkey: PREFERENCES_RKEY,
-    record,
-  });
 }
 
 /**

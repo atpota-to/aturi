@@ -6,52 +6,53 @@ import {
   formatAllowList,
   isValidManagingApp,
   parseAllowList,
-  type AppAccessDraft,
   type PolicyDraft,
-} from '@/utils/atproto/simpleSpaceConfig';
+} from '@/utils/atproto/spacePolicy';
 
 /**
- * The two rules every simplespace has, as a pair of pickers. Shared by the
- * create form and the manage form so a space cannot be describable one way when
- * it is made and another way afterwards.
+ * A space's policy, as one picker and the options that go with it. Shared by
+ * the create form and the manage form so a space cannot be describable one way
+ * when it is made and another way afterwards.
  *
- * Both unions are open, so a rule this build doesn't recognise gets an option
- * of its own rather than being folded into the nearest familiar one. It is
- * selectable — that is how someone leaves it — but choosing anything else is a
+ * The policy union is open, so a policy this build doesn't recognise gets an
+ * option of its own rather than being folded into the nearest familiar one. It
+ * is selectable (that is how someone leaves it) but choosing anything else is a
  * replacement, not an edit, and the note under the picker says so. See
- * `simpleSpaceConfig.ts` for why the alternative is worse than an ugly dropdown.
+ * `spacePolicy.ts` for why the alternative is worse than an ugly dropdown.
+ *
+ * `allowPersonal` is off for the manage form when the space isn't already
+ * personal: switching an existing shared space to personal would discard its
+ * member list, which the save step warns about, but a personal space is also
+ * usually created for one purpose and named for it. Offering it at creation is
+ * enough.
  */
 export default function SpaceConfigFields({
   policy,
   onPolicyChange,
-  appAccess,
-  onAppAccessChange,
+  allowPersonal = true,
   disabled,
 }: {
   policy: PolicyDraft;
   onPolicyChange: (next: PolicyDraft) => void;
-  appAccess: AppAccessDraft;
-  onAppAccessChange: (next: AppAccessDraft) => void;
+  allowPersonal?: boolean;
   disabled?: boolean;
 }) {
   const policyId = useId();
   const policyHintId = useId();
   const managingAppId = useId();
   const managingAppHintId = useId();
-  const appAccessId = useId();
-  const appAccessHintId = useId();
   const allowedId = useId();
   const allowedHintId = useId();
 
   const managingAppInvalid =
-    policy.kind === 'managingApp' &&
+    policy.kind === 'managed' &&
     policy.managingApp.trim().length > 0 &&
     !isValidManagingApp(policy.managingApp);
 
   return (
     <>
       <DialogField
-        label="User access"
+        label="Who has access"
         htmlFor={policyId}
         hintId={policyHintId}
         hint={POLICY_HINTS[policy.kind]}
@@ -64,19 +65,27 @@ export default function SpaceConfigFields({
           value={policy.kind}
           onChange={(e) => {
             const kind = e.target.value as PolicyDraft['kind'];
-            if (kind === 'managingApp') {
+            if (kind === 'member') {
               onPolicyChange({
-                kind: 'managingApp',
-                managingApp: policy.kind === 'managingApp' ? policy.managingApp : '',
+                kind: 'member',
+                publicRead: false,
+                publicWrite: false,
+                allowedApps: [],
+                publishPolicy: false,
+                publishMembers: false,
               });
-            } else if (kind === 'public' || kind === 'memberList') {
-              onPolicyChange({ kind });
+            } else if (kind === 'managed') {
+              onPolicyChange({ kind: 'managed', managingApp: '', publishPolicy: false });
+            } else if (kind === 'personal') {
+              onPolicyChange({ kind: 'personal' });
             }
           }}
         >
-          <option value="memberList">Member list</option>
-          <option value="public">Anyone</option>
-          <option value="managingApp">An application decides</option>
+          <option value="member">Member list</option>
+          {(allowPersonal || policy.kind === 'personal') && (
+            <option value="personal">Only me</option>
+          )}
+          <option value="managed">An application decides</option>
           {policy.kind === 'unknown' && (
             <option value="unknown">
               {policy.type ? `Unrecognised (${policy.type})` : 'Unrecognised'}
@@ -85,105 +94,137 @@ export default function SpaceConfigFields({
         </select>
       </DialogField>
 
-      {policy.kind === 'managingApp' && (
-        <DialogField
-          label="Managing application"
-          htmlFor={managingAppId}
-          hintId={managingAppHintId}
-          hint={
-            managingAppInvalid
-              ? 'Not a DID. Use a DID, optionally with a service fragment: did:web:example.com#forum.'
-              : 'A DID, optionally with a service fragment: did:web:example.com#forum.'
-          }
-        >
-          <input
-            id={managingAppId}
-            className="explore-input fx-sp-mono"
-            aria-describedby={managingAppHintId}
-            aria-invalid={managingAppInvalid || undefined}
+      {policy.kind === 'member' && (
+        <>
+          <Check
+            label="Anyone can read"
+            hint="Without this, only members you give read access to."
+            checked={policy.publicRead}
             disabled={disabled}
-            placeholder="did:web:example.com#forum"
-            value={policy.managingApp}
-            onChange={(e) => onPolicyChange({ kind: 'managingApp', managingApp: e.target.value })}
+            onChange={(publicRead) => onPolicyChange({ ...policy, publicRead })}
           />
-        </DialogField>
+          <Check
+            label="Anyone can write"
+            hint="Any account’s writes are tracked, except members you’ve given read-only access."
+            checked={policy.publicWrite}
+            disabled={disabled}
+            onChange={(publicWrite) => onPolicyChange({ ...policy, publicWrite })}
+          />
+          <Check
+            label="Publish the member list in the space"
+            hint="Readers of the space can see who is a member."
+            checked={policy.publishMembers}
+            disabled={disabled}
+            onChange={(publishMembers) => onPolicyChange({ ...policy, publishMembers })}
+          />
+          <Check
+            label="Publish this policy in the space"
+            hint="Readers of the space can see these rules."
+            checked={policy.publishPolicy}
+            disabled={disabled}
+            onChange={(publishPolicy) => onPolicyChange({ ...policy, publishPolicy })}
+          />
+          <DialogField
+            label="Only these applications may read (optional)"
+            htmlFor={allowedId}
+            hintId={allowedHintId}
+            hint="One OAuth client ID per line. Leave empty to allow any application a member signs into. An allow list that doesn’t name aturi.to stops this explorer reading the space; you can still administer it here."
+          >
+            <textarea
+              id={allowedId}
+              className="explore-input explore-textarea"
+              aria-describedby={allowedHintId}
+              disabled={disabled}
+              rows={3}
+              placeholder="https://example.com/client-metadata.json"
+              value={formatAllowList(policy.allowedApps)}
+              onChange={(e) =>
+                onPolicyChange({ ...policy, allowedApps: parseAllowList(e.target.value) })
+              }
+            />
+          </DialogField>
+        </>
       )}
 
-      <DialogField
-        label="Application access"
-        htmlFor={appAccessId}
-        hintId={appAccessHintId}
-        hint={APP_ACCESS_HINTS[appAccess.kind]}
-      >
-        <select
-          id={appAccessId}
-          className="explore-input"
-          aria-describedby={appAccessHintId}
-          disabled={disabled}
-          value={appAccess.kind}
-          onChange={(e) => {
-            const kind = e.target.value as AppAccessDraft['kind'];
-            if (kind === 'allowList') {
-              onAppAccessChange({
-                kind: 'allowList',
-                allowed: appAccess.kind === 'allowList' ? appAccess.allowed : [],
-              });
-            } else if (kind === 'open') {
-              onAppAccessChange({ kind: 'open' });
+      {policy.kind === 'managed' && (
+        <>
+          <DialogField
+            label="Managing application"
+            htmlFor={managingAppId}
+            hintId={managingAppHintId}
+            hint={
+              managingAppInvalid
+                ? 'Not a DID. Use a DID, optionally with a service fragment: did:web:example.com#forum.'
+                : 'A DID, optionally with a service fragment: did:web:example.com#forum.'
             }
-          }}
-        >
-          <option value="open">Open</option>
-          <option value="allowList">Allow list</option>
-          {appAccess.kind === 'unknown' && (
-            <option value="unknown">
-              {appAccess.type ? `Unrecognised (${appAccess.type})` : 'Unrecognised'}
-            </option>
-          )}
-        </select>
-      </DialogField>
-
-      {appAccess.kind === 'allowList' && (
-        <DialogField
-          label="Allowed client IDs"
-          htmlFor={allowedId}
-          hintId={allowedHintId}
-          hint="One OAuth client ID per line. aturi.to can never be attested, so an allow list stops this explorer reading the space. You can still administer it here."
-        >
-          <textarea
-            id={allowedId}
-            className="explore-input explore-textarea"
-            aria-describedby={allowedHintId}
+          >
+            <input
+              id={managingAppId}
+              className="explore-input fx-sp-mono"
+              aria-describedby={managingAppHintId}
+              aria-invalid={managingAppInvalid || undefined}
+              disabled={disabled}
+              placeholder="did:web:example.com#forum"
+              value={policy.managingApp}
+              onChange={(e) => onPolicyChange({ ...policy, managingApp: e.target.value })}
+            />
+          </DialogField>
+          <Check
+            label="Publish this policy in the space"
+            hint="Readers of the space can see which application decides."
+            checked={policy.publishPolicy}
             disabled={disabled}
-            rows={3}
-            placeholder="https://example.com/client-metadata.json"
-            value={formatAllowList(appAccess.allowed)}
-            onChange={(e) =>
-              onAppAccessChange({ kind: 'allowList', allowed: parseAllowList(e.target.value) })
-            }
+            onChange={(publishPolicy) => onPolicyChange({ ...policy, publishPolicy })}
           />
-        </DialogField>
+        </>
       )}
 
-      {(policy.kind === 'unknown' || appAccess.kind === 'unknown') && (
+      {policy.kind === 'unknown' && (
         <p className="fx-sp-dialog-note fx-sp-dialog-warn">
-          This space has a rule this build doesn’t recognise. It stays as is
-          unless you change it, and changing it replaces the whole rule.
+          This space has a policy this build doesn’t recognise. It stays as is
+          unless you change it, and changing it replaces the whole policy.
         </p>
       )}
     </>
   );
 }
 
-const POLICY_HINTS: Record<PolicyDraft['kind'], string> = {
-  memberList: 'Only members you add can access the Space.',
-  public: 'Anyone who knows the address can access the Space.',
-  managingApp: 'Your server asks the application named below about each user.',
-  unknown: 'Whatever rule this is, this build makes no assumption about what it allows.',
-};
+function Check({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  const hintId = useId();
+  return (
+    <div className="fx-sp-dialog-field">
+      <label className="fx-sp-dialog-check">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={hintId}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      <p id={hintId} className="fx-sp-dialog-note">
+        {hint}
+      </p>
+    </div>
+  );
+}
 
-const APP_ACCESS_HINTS: Record<AppAccessDraft['kind'], string> = {
-  open: 'Any application an authorized user signs into may access the Space.',
-  allowList: 'Only the applications listed below may access the Space.',
-  unknown: 'Whatever rule this is, this build makes no assumption about what it allows.',
+const POLICY_HINTS: Record<PolicyDraft['kind'], string> = {
+  member: 'You keep a list of members, each with read access, write access, or both.',
+  personal: 'Nobody but you can read or write it, and it can’t have members.',
+  managed: 'Your server asks the application named below about each account.',
+  unknown: 'Whatever this policy is, this build makes no assumption about what it allows.',
 };

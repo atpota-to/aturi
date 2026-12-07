@@ -161,7 +161,7 @@ export const ABOUT_PAGE: ContentPage = {
         },
         {
           kind: 'p',
-          text: 'Your personalization — waypoint groups, ordering, pins, custom waypoints, color scheme — is written to a `to.aturi.actor.preferences/self` record in your own repository, not to a server here. Move to a different PDS and it moves with you. The browser extension makes no background network calls at all and keeps its preferences in local storage. The [Terms and Privacy Policy](/terms) spell out what each surface touches.',
+          text: 'Your personalization — waypoint groups, ordering, pins, custom waypoints, color scheme — is written to a `to.aturi.actor.preferences/self` record on your own PDS, not to a server here. Where your PDS supports atproto spaces it lives in a private space only your account can read; otherwise it is a public record in your repository. Move to a different PDS and it moves with you. The browser extension makes no background network calls at all and keeps its preferences in local storage. The [Terms and Privacy Policy](/terms) spell out what each surface touches.',
         },
       ],
     },

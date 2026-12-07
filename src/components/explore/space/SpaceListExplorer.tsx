@@ -245,9 +245,10 @@ export function SpaceWrittenList({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
 
-  // `listSpaces` has no `did` semantics that would let it read someone else's
-  // PDS, so there is nothing to fetch unless the visitor *is* the account in
-  // the address. Any space grant carries it: `read_self` is enough.
+  // `listSpaces` only ever answers about the caller's own account (its
+  // `spaceDid` filter narrows by authority, not by whose PDS is asked), so
+  // there is nothing to fetch unless the visitor *is* the account in the
+  // address. Any space grant carries it: `read_self` is enough.
   const isSelf = Boolean(signedInDid && signedInDid === authorityDid);
   const canList = isSelf && transport !== null && (grant === 'read' || grant === 'read_self');
 
@@ -261,8 +262,12 @@ export function SpaceWrittenList({
     setLoading(true);
     collectSpacePages(
       async (cursor) => {
-        const page = await listSpaces(transport, { type, limit: SPACES_PER_PAGE, cursor });
-        return { cursor: page.cursor, items: page.spaces.map((space) => space.uri) };
+        const page = await listSpaces(transport, {
+          spaceType: type,
+          limit: SPACES_PER_PAGE,
+          cursor,
+        });
+        return { cursor: page.cursor, items: page.spaces.map((view) => view.space) };
       },
       { limit: SPACES_PER_PAGE },
     )

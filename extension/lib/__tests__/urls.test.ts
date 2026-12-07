@@ -17,6 +17,8 @@ import {
 
 const SPACE_REF = 'at://did:plc:x/space/com.example.forum/skey1';
 const SPACE_RECORD = `${SPACE_REF}/did:plc:y/app.bsky.feed.post/abc`;
+const BETA_REF = 'at:space/did:plc:x/com.example.forum/skey1';
+const BETA_RECORD = `${BETA_REF}/did:plc:y/app.bsky.feed.post/abc`;
 
 describe('isSpaceUri', () => {
   it('matches the marker in the first path position', () => {
@@ -111,9 +113,17 @@ describe('parseSpaceAtUri', () => {
   });
 
   it('round-trips through the formatters', () => {
-    expect(formatSpaceAtUri(parseSpaceAtUri(SPACE_REF)!)).toBe(SPACE_REF);
-    expect(formatSpaceAtUri(parseSpaceAtUri(SPACE_RECORD)!)).toBe(SPACE_RECORD);
-    expect(formatSpaceRef(parseSpaceAtUri(SPACE_RECORD)!)).toBe(SPACE_REF);
+    expect(formatSpaceAtUri(parseSpaceAtUri(BETA_REF)!)).toBe(BETA_REF);
+    expect(formatSpaceAtUri(parseSpaceAtUri(BETA_RECORD)!)).toBe(BETA_RECORD);
+    expect(formatSpaceRef(parseSpaceAtUri(BETA_RECORD)!)).toBe(BETA_REF);
+  });
+
+  it('reads the alpha spelling and writes the beta one', () => {
+    // Links shared during the alpha still resolve, but anything this app
+    // formats uses the `at:space/` scheme the beta settled on.
+    expect(parseSpaceAtUri(BETA_RECORD)).toEqual(parseSpaceAtUri(SPACE_RECORD));
+    expect(formatSpaceAtUri(parseSpaceAtUri(SPACE_REF)!)).toBe(BETA_REF);
+    expect(formatSpaceAtUri(parseSpaceAtUri(SPACE_RECORD)!)).toBe(BETA_RECORD);
   });
 });
 

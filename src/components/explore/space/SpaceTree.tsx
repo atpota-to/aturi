@@ -114,7 +114,7 @@ export function useSpaceTree({
     listSpaces(transport, { limit: limit + 1 })
       .then((page) => {
         if (cancelled) return;
-        const found = page.spaces.map((space) => space.uri);
+        const found = page.spaces.map((view) => view.space);
         setUris(found.slice(0, limit));
         setMore(found.length > limit || Boolean(page.cursor));
       })

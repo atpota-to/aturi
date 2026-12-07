@@ -13,6 +13,7 @@ import {
   getSpaceLatestCommit,
   listSpaceRecords,
   listSpaceRepoOps,
+  type SpaceMacStatus,
   type SpaceOpEntry,
   type SpaceRecordRow,
   type SpaceTransport,
@@ -60,7 +61,7 @@ export default function SpaceRepoExplorer({
       <NotFoundPanel
         eyebrow="Not a space address"
         headline="That isn’t a space address."
-        body={`Inside a space, a member is named by DID: at://{authority}/space/${spaceType}/${skey}/{did}. "${author}" isn’t a DID, so there is no repository it could name.`}
+        body={`Inside a space, a member is named by DID: at:space/{authority}/${spaceType}/${skey}/{did}. "${author}" isn’t a DID, so there is no repository it could name.`}
         initialQuery={author}
       />
     );
@@ -118,6 +119,7 @@ function SpaceRepoView({
   const repoHost = authorIdentity.pds;
 
   const [rev, setRev] = useState<string | null>(null);
+  const [macStatus, setMacStatus] = useState<SpaceMacStatus>(null);
   const [neverWritten, setNeverWritten] = useState(false);
   const [records, setRecords] = useState<SpaceRecordRow[]>([]);
   const [complete, setComplete] = useState(false);
@@ -128,11 +130,14 @@ function SpaceRepoView({
   useEffect(() => {
     let cancelled = false;
     setRev(null);
+    setMacStatus(null);
     setNeverWritten(false);
     if (!transport) return undefined;
     getSpaceLatestCommit(transport, repoHost, { space, repo: authorIdentity.did })
       .then((result) => {
-        if (!cancelled) setRev(result.commit.rev);
+        if (cancelled) return;
+        setRev(result.commit.rev);
+        setMacStatus(result.verified);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -283,6 +288,22 @@ function SpaceRepoView({
                     <span className="explore-muted">unknown</span>
                   )}
                 </Field>
+                {/* A credential read asks the repo host to MAC its answer
+                    with a key only the author's PDS holds. `null` is a read
+                    of your own repo over OAuth, which carries no MAC, so the
+                    row is left out rather than shown as a failure. A MAC that
+                    doesn't match never gets here: the read throws. */}
+                {rev && macStatus !== null && (
+                  <Field label="Commit">
+                    {macStatus ? (
+                      <span>MAC verified</span>
+                    ) : (
+                      <span className="explore-muted">
+                        not verified (no #atproto_kem key published)
+                      </span>
+                    )}
+                  </Field>
+                )}
               </dl>
             </div>
           </section>

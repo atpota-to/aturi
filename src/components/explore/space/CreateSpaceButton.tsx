@@ -5,18 +5,15 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { isValidNsid, isValidRecordKey, parseSpaceAtUri } from '@/utils/atproto/spaceUri';
 import { encodeRepo, spaceExplorePath } from '@/utils/atproto/urls';
-import { createSimpleSpace, type SpaceTransport } from '@/utils/atproto/spaceClient';
+import { createSpace, type SpaceTransport } from '@/utils/atproto/spaceClient';
 import SpaceConfigFields from './SpaceConfigFields';
 import SpaceDialog, { DialogButton, DialogField } from './SpaceDialog';
 import {
-  appAccessDraftToInput,
-  DEFAULT_APP_ACCESS_DRAFT,
   DEFAULT_POLICY_DRAFT,
   describeSpaceManageError,
   policyDraftToInput,
-  type AppAccessDraft,
   type PolicyDraft,
-} from '@/utils/atproto/simpleSpaceConfig';
+} from '@/utils/atproto/spacePolicy';
 
 /**
  * "New space", and the form behind it.
@@ -55,7 +52,6 @@ export default function CreateSpaceButton({
   const [type, setType] = useState('');
   const [skey, setSkey] = useState('');
   const [policy, setPolicy] = useState<PolicyDraft>(DEFAULT_POLICY_DRAFT);
-  const [appAccess, setAppAccess] = useState<AppAccessDraft>(DEFAULT_APP_ACCESS_DRAFT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,8 +60,7 @@ export default function CreateSpaceButton({
   const typeValid = isValidNsid(trimmedType);
   const skeyValid = trimmedSkey === '' || isValidRecordKey(trimmedSkey);
   const policyInput = policyDraftToInput(policy);
-  const appAccessInput = appAccessDraftToInput(appAccess);
-  const submittable = typeValid && skeyValid && policyInput !== null && appAccessInput !== null;
+  const submittable = typeValid && skeyValid && policyInput !== null;
 
   const close = useCallback(() => {
     setOpen(false);
@@ -73,21 +68,20 @@ export default function CreateSpaceButton({
   }, []);
 
   async function submit() {
-    if (!submittable || !policyInput || !appAccessInput) return;
+    if (!submittable || !policyInput) return;
     setBusy(true);
     setError(null);
     try {
-      const { uri } = await createSimpleSpace(transport, {
-        type: trimmedType,
+      const { space } = await createSpace(transport, {
+        spaceType: trimmedType,
         skey: trimmedSkey || undefined,
         policy: policyInput,
-        appAccess: appAccessInput,
       });
-      // The authority in the returned URI is always a DID; the page is reached
+      // The authority in the returned ref is always a DID; the page is reached
       // through whichever identifier the visitor is already browsing under, so a
       // handle stays a handle rather than the address bar switching to a DID
       // mid-session.
-      const parts = parseSpaceAtUri(uri);
+      const parts = parseSpaceAtUri(space);
       setOpen(false);
       router.push(
         parts
@@ -172,16 +166,10 @@ export default function CreateSpaceButton({
           />
         </DialogField>
 
-        <SpaceConfigFields
-          policy={policy}
-          onPolicyChange={setPolicy}
-          appAccess={appAccess}
-          onAppAccessChange={setAppAccess}
-          disabled={busy}
-        />
+        <SpaceConfigFields policy={policy} onPolicyChange={setPolicy} disabled={busy} />
 
         <p className="fx-sp-dialog-note">
-          You can change both rules later.
+          You can change the policy later.
         </p>
       </SpaceDialog>
     </>

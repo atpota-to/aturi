@@ -5,6 +5,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import {
   buildScopeString,
   DEFAULT_SCOPE_IDS,
+  defaultScopeIdsFor,
   GRANULAR_SCOPES,
   SPACE_SCOPE_IDS,
   type GranularScope,
@@ -45,10 +46,13 @@ const SPACE_SCOPES = GRANULAR_SCOPES.filter((s) => SPACE_SCOPE_IDS.has(s.id));
  * SPACE_READ_SELF_SCOPE in `@/lib/oauth/scopes` for why that matters.
  *
  * That default is a hedge against not knowing whether the account's server
- * understands `space:` at all. `_health` answers that before any of this
- * reaches an authorization server, so the group is shown at all only for
- * accounts whose PDS reports the spaces build — and on those it arrives
- * ticked, because an account on the alpha host is there for exactly this.
+ * understands `space:` at all. `pdsSupportsSpaces` answers that before any of
+ * this reaches an authorization server, so the group is shown at all only for
+ * accounts whose PDS serves spaces. On those, the generic browsing and
+ * administration rows still arrive unticked (they reach other people's
+ * spaces, which is a choice to make, not a default), and the private
+ * settings-sync row arrives ticked, because it replaces the public settings
+ * record that was already on by default.
  *
  * Accounts on every other server never see the rows. There is nothing behind
  * them on a server that can't serve spaces, and a permission you can grant but
@@ -96,7 +100,7 @@ export default function ScopeSelector({
         if (!supported) return;
         setSelected((prev) => {
           const next = new Set(prev);
-          for (const id of SPACE_SCOPE_IDS) next.add(id);
+          for (const id of defaultScopeIdsFor(true)) next.add(id);
           return next;
         });
       } catch {
@@ -121,7 +125,14 @@ export default function ScopeSelector({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void onContinue(buildScopeString(selected));
+        // Rows that weren't shown aren't sent: on a server known not to serve
+        // spaces, a preselected space row would only lengthen the consent
+        // screen for a capability that does nothing there.
+        const effective =
+          spacesServer === false
+            ? new Set([...selected].filter((id) => !SPACE_SCOPE_IDS.has(id)))
+            : selected;
+        void onContinue(buildScopeString(effective));
       }}
       className="oauth-scopes"
     >

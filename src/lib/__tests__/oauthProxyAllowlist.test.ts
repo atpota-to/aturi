@@ -42,7 +42,7 @@ function allowlisted(): Set<string> {
  */
 function reachableOverOauth(): Set<string> {
   const named = new Set(
-    [...clientSrc.matchAll(/'(com\.atproto\.(?:space|simplespace)\.[a-zA-Z]+)'/g)].map(
+    [...clientSrc.matchAll(/'(com\.atproto\.(?:space|memberspace)\.[a-zA-Z]+)'/g)].map(
       (m) => m[1],
     ),
   );
@@ -51,8 +51,9 @@ function reachableOverOauth(): Set<string> {
   )) {
     named.delete(nsid);
   }
-  // Not a method — the lexicon's shared type namespace.
-  named.delete('com.atproto.simplespace.defs');
+  // Not methods: the policy type and the shared type namespaces.
+  named.delete('com.atproto.memberspace.policy');
+  named.delete('com.atproto.space.defs');
   return named;
 }
 
@@ -71,7 +72,7 @@ test('the allowlist carries no space method that cannot reach it', () => {
   // allowlisting a method ahead of a caller is reach granted for nothing.
   const reachable = reachableOverOauth();
   const extra = [...allowlisted()].filter(
-    (nsid) => /^com\.atproto\.(space|simplespace)\./.test(nsid) && !reachable.has(nsid),
+    (nsid) => /^com\.atproto\.(space|memberspace)\./.test(nsid) && !reachable.has(nsid),
   );
   assert.deepEqual(extra, [], `allowlisted but never sent over OAuth: ${extra.join(', ')}`);
 });

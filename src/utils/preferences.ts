@@ -4,8 +4,10 @@
  * Preferences are persisted in two places, in priority order:
  *
  *   1. The signed-in user's PDS as a `to.aturi.actor.preferences/self`
- *      record. This is the cross-device source of truth — when the user
- *      signs in on a new browser, this is what gets loaded.
+ *      record, in a private personal space where the PDS supports spaces
+ *      and as a public record otherwise (see ./atproto/preferencesPds). This
+ *      is the cross-device source of truth — when the user signs in on a new
+ *      browser, this is what gets loaded.
  *   2. localStorage (`aturi.prefs.v1`). Used for anonymous customization
  *      and as a fast-path / fallback when the PDS isn't reachable.
  *

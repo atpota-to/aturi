@@ -12,7 +12,7 @@ import HandleTypeaheadInput from '@/components/oauth/HandleTypeaheadInput';
 import ScopeSelector from '@/components/oauth/ScopeSelector';
 import { useSignInFlow } from '@/components/oauth/useSignInFlow';
 import { resolveIdentifier } from '@/utils/atproto/identity';
-import { pdsSupportsSpaces, SPACES_ALPHA_PDS } from '@/utils/atproto/spaceIdentity';
+import { pdsSupportsSpaces } from '@/utils/atproto/spaceIdentity';
 import { encodeRepo } from '@/utils/atproto/urls';
 import AppearIn from '../AppearIn';
 import SkeletonSwap from '../skeletons/SkeletonSwap';
@@ -31,8 +31,8 @@ import { useSpaceGrant } from './useSpaceAccess';
  * is a form, signed in it is one button, and a server that can't do spaces
  * is told so here rather than through a grant that came back empty.
  *
- * Whether a server can do this at all is checked against its `_health`
- * version, which is the one capability signal readable before signing in.
+ * Whether a server can do this at all is checked with `pdsSupportsSpaces`
+ * (its `_health` report, then a probe), which is readable before signing in.
  */
 export default function SpacesLanding() {
   const { session, did, loading } = useAtprotoSession();
@@ -45,17 +45,17 @@ export default function SpacesLanding() {
           <div className="fl-hero-copy">
             <span className="fl-pill">
               <Lock size={13} aria-hidden /> Atproto spaces
-              <span className="fl-pill-tag">alpha</span>
+              <span className="fl-pill-tag">beta</span>
             </span>
             <h1 className="fl-title">
               Browse your <span className="fl-title-accent">permissioned data</span>
             </h1>
             <p className="fl-lede">
-              Atproto is evolving. The upcoming Spaces feature lets your PDS
-              contain records with an authority that checks membership before
-              granting read access to them.{' '}
+              Spaces are in public beta. A space lets your PDS hold records
+              that only the people and apps it admits can read, with an
+              authority that decides who that is.{' '}
               <a
-                href="https://atproto.com/blog/atproto-spaces-alpha"
+                href="https://atproto.com/blog/the-spaces-public-beta-is-now-live"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="explore-json-link"
@@ -103,7 +103,7 @@ export default function SpacesLanding() {
       </AppearIn>
 
       <AppearIn delay={0.05}>
-        <AlphaAccount />
+        <ServerSupport />
       </AppearIn>
 
       {/* Spaces is reached from the Tools hub, so its card is the one left
@@ -195,50 +195,37 @@ function ControlSkeleton({ control }: { control: 'field' | 'button' }) {
 }
 
 /**
- * Where new accounts for the alpha come from. The atproto blog points at the
- * bsky.network account portal for both the invite code and the sign-up link,
- * so this sends people there rather than paraphrasing a flow we don't run.
- */
-const INVITE_URL = 'https://bsky.network/account/';
-
-/**
  * The page's closing callout, in the same band the extension page ends on
- * before its cross-links.
+ * before its cross-links. During the alpha this pointed at the one host that
+ * ran spaces; in the beta most hosts do, so it says where to look instead.
  */
-function AlphaAccount() {
+function ServerSupport() {
   return (
     <section className="fl-band">
       <span className="fl-kicker">
-        <KeyRound size={14} aria-hidden /> Try the alpha
+        <KeyRound size={14} aria-hidden /> Your server
       </span>
-      <h2 className="fl-h2">Get an account on the alpha host</h2>
+      <h2 className="fl-h2">Spaces live on your PDS</h2>
       <div className="fl-body">
         <p>
-          Trying Spaces requires an account on a server that runs the spaces
-          build. Bluesky is hosting one for this alpha test. Grab an invite
-          code from Bluesky using the link below, create the account, then
-          sign in here with it.
+          Your records in a space are stored by the same server that holds the
+          rest of your account. Many hosts, Bluesky&rsquo;s included, turned
+          spaces on when the beta launched. If yours hasn&rsquo;t yet, signing
+          in here will say so, and whoever runs it can update to a release
+          with spaces support.
         </p>
       </div>
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <a
-          href={INVITE_URL}
+          href="https://atproto.com/guides/spaces"
           target="_blank"
           rel="noopener noreferrer"
           className="fl-button"
           data-variant="primary"
         >
-          Get an invite code
+          Read the spaces guide
           <ExternalLink size={14} aria-hidden />
         </a>
-        <Link
-          href={`/explore/pds/${SPACES_ALPHA_PDS}`}
-          prefetch={false}
-          className="explore-json-link"
-          style={{ fontSize: '0.9rem' }}
-        >
-          Look at the alpha server →
-        </Link>
       </div>
     </section>
   );
@@ -368,24 +355,19 @@ function SignedIn({ did }: { did: string | null }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
         <p style={noteStyle}>
-          Your server doesn’t run the spaces build yet, so there is nothing to
-          read. Spaces are an alpha, and during it{' '}
-          <code>{SPACES_ALPHA_PDS}</code> is the host running them. An account
-          there is how to try this today.
+          Your server doesn’t report spaces support yet, so there is nothing
+          to read. Whoever runs it can turn spaces on by updating to a release
+          that has them.
         </p>
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'baseline' }}>
-          <a
-            href={INVITE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="explore-json-link explore-json-link-external"
+        {pds && (
+          <Link
+            href={`/explore/pds/${encodeURIComponent(pds.replace(/^https?:\/\//, ''))}`}
+            prefetch={false}
+            className="explore-json-link"
           >
-            Get an invite code
-          </a>
-          <Link href={`/explore/pds/${SPACES_ALPHA_PDS}`} prefetch={false} className="explore-json-link">
-            Look at that server →
+            Look at your server →
           </Link>
-        </div>
+        )}
       </div>
     );
   }
@@ -482,7 +464,7 @@ function SignedOut() {
         return;
       }
       setWarning(
-        `${identity.pds.replace(/^https?:\/\//, '')} doesn’t run the spaces build, so a permissioned-data grant would come back empty. During the alpha, ${SPACES_ALPHA_PDS} is the host running them.`,
+        `${identity.pds.replace(/^https?:\/\//, '')} doesn’t report spaces support yet, so a permissioned-data grant would come back empty.`,
       );
     } catch {
       // A handle that won't resolve is the sign-in flow's problem to report,
@@ -549,15 +531,6 @@ function SignedOut() {
             >
               Sign in anyway
             </button>
-            <a
-              href={INVITE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="explore-json-link explore-json-link-external"
-              style={{ fontSize: '0.85rem' }}
-            >
-              Get an invite code
-            </a>
           </div>
         </div>
       )}
