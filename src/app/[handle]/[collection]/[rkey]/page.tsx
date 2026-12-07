@@ -18,6 +18,7 @@ import { serializeJsonLd } from '@/utils/sanitize';
 import { buildAtTagsMetadata } from '@/utils/atproto/atTags';
 import { buildRecordCanonical } from '@/utils/canonicalUrl';
 import { getSiteUrl } from '@/lib/config';
+import { hasRecordShareFields, readRecordShareFields } from '@/utils/recordShareFields';
 import { getMarginLexiconType, getMarginLexiconDisplayName, getMarginLexiconDescription } from '@/utils/marginLexicons';
 import {
   MarginAnnotationPreview,
@@ -64,6 +65,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       let title = '';
       let description = '';
       let ogImageUrl = '';
+      // Set when a record in an unknown collection follows the share
+      // convention; asks the explore card to draw the record's own fields.
+      let shareCardVersion = '';
 
       if (recordData.type === 'post' && recordData.data.thread[0]?.value.post) {
         const post = recordData.data.thread[0].value.post;
@@ -138,10 +142,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
               description = lexiconDescription;
           }
         } else {
-          // Generic record type
+          // Generic record type. An app can name and picture its own records
+          // with a top-level title, description and thumbnail (see
+          // utils/recordShareFields); the rest get the generic text and card.
           const collectionName = collection.split('.').pop() || collection;
-          title = `${collection} record by ${displayHandle} (@${displayHandle}): View on Aturi`;
-          description = `View this ${collectionName} record in your preferred Atmosphere client`;
+          const share = readRecordShareFields(record.value);
+          title = share.title
+            ? `${share.title.length > 100 ? `${share.title.slice(0, 99).trimEnd()}…` : share.title} by @${displayHandle}`
+            : `${collection} record by ${displayHandle} (@${displayHandle}): View on Aturi`;
+          description = share.description
+            ? share.description.slice(0, 160)
+            : `View this ${collectionName} record in your preferred Atmosphere client`;
+          if (hasRecordShareFields(share)) shareCardVersion = record.cid || '1';
         }
 
         // Everything that isn't a post or a list — margin annotations, lexicon
@@ -154,6 +166,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           ogUrl.searchParams.set('collection', collection);
           ogUrl.searchParams.set('rkey', rkey);
           ogUrl.searchParams.set('context', 'link');
+          if (shareCardVersion) ogUrl.searchParams.set('cid', shareCardVersion);
           ogImageUrl = ogUrl.toString();
         }
       }
