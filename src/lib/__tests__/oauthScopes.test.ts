@@ -6,9 +6,20 @@ import {
   GRANULAR_SCOPES,
   METADATA_SCOPE,
   buildScopeString,
+  defaultScopeIdsFor,
+  hasPreferencesSpaceScope,
+  hasSpaceScope,
   scopeIdsFromString,
+  spaceGrantLevel,
+  spaceManageOpsFor,
+  PREFERENCES_COLLECTION,
+  PREFERENCES_SPACE_TYPE,
   type ScopeId,
 } from '@/lib/oauth/scopes';
+import {
+  PREFERENCES_NSID,
+  PREFERENCES_SPACE_TYPE as STORED_SPACE_TYPE,
+} from '@/utils/atproto/preferencesPds';
 import {
   BROWSER_CLIENT_METADATA_PATH,
   CLIENT_METADATA_PATH,
@@ -115,4 +126,53 @@ test('the picker defaults exclude every permissioned-data scope', () => {
   for (const s of GRANULAR_SCOPES) {
     if (s.defaultOn === false) assert.ok(!DEFAULT_SCOPE_IDS.has(s.id));
   }
+  // The private-settings row is default-on but is a space row, so it is held
+  // back until the server is known to support spaces.
+  assert.ok(!DEFAULT_SCOPE_IDS.has('preferences'));
+});
+
+test('a spaces server adds only the private-settings row to the defaults', () => {
+  const withSpaces = defaultScopeIdsFor(true);
+  assert.ok(withSpaces.has('preferences'));
+  for (const id of ['spacesSelf', 'spacesAll', 'spacesWrite', 'spacesManage'] as ScopeId[]) {
+    assert.ok(!withSpaces.has(id), `${id} should not be a default`);
+  }
+  assert.deepEqual([...defaultScopeIdsFor(false)], [...DEFAULT_SCOPE_IDS]);
+});
+
+// A granted token comes back with `authority=self` resolved to the user's DID,
+// which the provider's formatter may percent-encode.
+const GRANTED_PREFS =
+  'atproto space:to.aturi.preferences?authority=did%3Aplc%3Aexample&collection=to.aturi.actor.preferences&manage=create';
+
+test('the private-settings grant is recognised once granted', () => {
+  assert.ok(hasPreferencesSpaceScope(GRANTED_PREFS));
+  assert.ok(hasPreferencesSpaceScope(buildScopeString(new Set<ScopeId>(['preferences']))));
+  // The generic write and manage rows together cover the same ground.
+  assert.ok(
+    hasPreferencesSpaceScope(buildScopeString(new Set<ScopeId>(['spacesWrite', 'spacesManage']))),
+  );
+  assert.ok(!hasPreferencesSpaceScope(buildScopeString(new Set<ScopeId>(['spacesWrite']))));
+  assert.ok(!hasPreferencesSpaceScope('atproto repo:*?action=create'));
+  assert.ok(
+    !hasPreferencesSpaceScope(
+      'atproto space:to.aturi.preferences?collection=to.aturi.actor.preferences',
+    ),
+    'without manage=create the space cannot be brought into being',
+  );
+});
+
+test('the scope names the same space and collection the settings are stored in', () => {
+  // The two constants live apart so the scope module stays free of the space
+  // client. If they drifted, sign-in would grant one space and sync would
+  // write to another.
+  assert.equal(PREFERENCES_SPACE_TYPE, STORED_SPACE_TYPE);
+  assert.equal(PREFERENCES_COLLECTION, PREFERENCES_NSID);
+});
+
+test('the private-settings grant does not light up the explorer', () => {
+  // It carries `read` and `manage=create`, but for one space type only.
+  assert.equal(hasSpaceScope(GRANTED_PREFS), false);
+  assert.equal(spaceGrantLevel(GRANTED_PREFS), null);
+  assert.equal(spaceManageOpsFor(GRANTED_PREFS).size, 0);
 });

@@ -39,7 +39,7 @@ open ios/Aturi.xcodeproj
 
 Select the `Aturi` scheme and run. The first build resolves the local `AturiCore` package; nothing is fetched from the network. The `AturiMac` scheme builds and runs the Mac app.
 
-Signing: the project ships with no team. Set yours under Signing & Capabilities for every target you build (`Aturi`, `AturiShare` and `AturiSafari-iOS` for iOS; `AturiMac` and `AturiSafari-macOS` for the Mac), or export `DEVELOPMENT_TEAM=XXXXXXXXXX` before regenerating. The iOS app and the share extension share the app group `group.to.aturi.app` and the app claims the associated domain `applinks:aturi.to`; a free personal team cannot use associated domains, so to run on a device with one, delete the `com.apple.developer.associated-domains` entry under the `Aturi` target's entitlements in `project.yml` and regenerate, as a local change you don't commit (universal links then won't open the app). Removing the capability in Xcode only lasts until the next `xcodegen generate`, which rewrites the entitlements file from `project.yml`.
+Signing: the project is set to the team that ships Aturi, atpotato, LLC (`CLP4KA6J7V`, in `project.yml`). To build with a team of your own, change it under Signing & Capabilities for every target you build (`Aturi`, `AturiShare` and `AturiSafari-iOS` for iOS; `AturiMac` and `AturiSafari-macOS` for the Mac) as a local change you don't commit, or pass `DEVELOPMENT_TEAM=XXXXXXXXXX` to `xcodebuild`. Your team will also need bundle IDs of its own, since `to.aturi.app` and the others belong to atpotato. The iOS app and the share extension share the app group `group.to.aturi.app` and the app claims the associated domain `applinks:aturi.to`; a free personal team cannot use associated domains, so to run on a device with one, delete the `com.apple.developer.associated-domains` entry under the `Aturi` target's entitlements in `project.yml` and regenerate, as a local change you don't commit (universal links then won't open the app). Removing the capability in Xcode only lasts until the next `xcodegen generate`, which rewrites the entitlements file from `project.yml`.
 
 Regenerating the project after adding files or editing `project.yml`:
 
@@ -47,6 +47,18 @@ Regenerating the project after adding files or editing `project.yml`:
 brew install xcodegen
 cd ios && xcodegen generate
 ```
+
+## TestFlight
+
+`ios/scripts/archive-testflight.sh` archives the iOS app with its share and Safari extensions and sends it to App Store Connect. It needs the atpotato Apple ID signed in under Xcode > Settings > Accounts, the app record for `to.aturi.app` in App Store Connect, and `npm ci` run in the repo root and in `extension/`, because the archive builds the Safari extension.
+
+```bash
+sh ios/scripts/archive-testflight.sh --upload
+```
+
+Without `--upload` it stops at an `.ipa` in `build/testflight/<build>/`. Every archive gets a new build number, the UTC time as `YYYYMMDD.HHMM`, because App Store Connect refuses one it has already seen; `MARKETING_VERSION` in `project.yml` is the version testers see, and is changed by hand for a new release. Automatic signing creates the certificates and profiles it needs. An archive is signed for development before it is re-signed for the App Store, so the team needs at least one registered device first ("Your team has no devices from which to generate a provisioning profile"): add an iPhone's UDID under Certificates, Identifiers & Profiles > Devices. The App IDs (`to.aturi.app` with Associated Domains and App Groups, `to.aturi.app.share` with App Groups, `to.aturi.app.safari`) and the app group `group.to.aturi.app` are registered on the atpotato team. To upload with an App Store Connect API key instead of the Apple ID in Xcode, set `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID`.
+
+A build cut from `testing` talks to the live aturi.to, so ship the web side first: the `/tools/…` pages the Tools share links point to, and `IOS_APP_TEAM_ID=CLP4KA6J7V` on the production deployment so universal links open the app.
 
 ## The Safari extension
 

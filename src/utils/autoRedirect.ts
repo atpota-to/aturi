@@ -127,8 +127,8 @@ export const DECLARED_CLIENT_ID_PREFIX = 'declared:';
  * Whether a resolved destination is safe to navigate to without a click.
  *
  * This is load-bearing. Custom waypoint templates come from the user's
- * `to.aturi.actor.preferences` record, which is writable by anything holding a
- * token for their PDS, and auto-redirect follows the result with no
+ * `to.aturi.actor.preferences` record (public or in their preferences space),
+ * which is writable by anything holding a token for their PDS, and auto-redirect follows the result with no
  * interaction. Restricting the scheme to http/https is what keeps
  * `javascript:` and `data:` out of `location.replace`; refusing our own host
  * is what stops a template pointing back at aturi.to from looping forever.

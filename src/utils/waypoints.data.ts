@@ -278,12 +278,59 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     expectedCollections: ['app.bsky.', 'net.anisota.'],
   },
 
+  parfait: {
+    id: 'parfait',
+    name: 'Parfait',
+    description: (collection) => {
+      if (collection === 'app.bsky.feed.post') return 'View post on parfait.social';
+      if (collection === 'app.bsky.graph.list') return 'View list on parfait.social';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on parfait.social';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on parfait.social';
+      return 'View profile on parfait.social';
+    },
+    // Parfait is written from scratch rather than forked from social-app, and
+    // its pages sit at the top level without bsky.app's `/profile/` prefix:
+    // `/:actor`, `/:actor/post/:rkey`, `/:actor/lists/:rkey`,
+    // `/:actor/feed/:rkey`. The app rewrites a `/profile/…` path to these, but
+    // only once its script has loaded, so link to the canonical form. An actor
+    // is a handle or a DID; Parfait tells them apart from its own pages by the
+    // dot or the `did:` prefix. Starter packs keep social-app's
+    // `/starter-pack/:actor/:rkey`.
+    getUrl: (handle, collection, rkey) => {
+      if (collection && rkey) {
+        if (collection === 'app.bsky.feed.post') {
+          return `https://parfait.social/${handle}/post/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.list') {
+          return `https://parfait.social/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://parfait.social/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://parfait.social/starter-pack/${handle}/${rkey}`;
+        }
+        return `https://parfait.social/${handle}`;
+      }
+      return `https://parfait.social/${handle}`;
+    },
+    supportedTypes: ['post', 'profile', 'list', 'record'],
+    category: 'blueskyClients',
+    // No composeIntent: `/intent/compose` is not one of Parfait's routes (it
+    // renders "Not found"), and its `/compose/:id` takes a local draft id, not
+    // text.
+    redirectCompat: ['bluesky-social'],
+    expectedCollections: ['app.bsky.', 'social.parfait.'],
+  },
+
   bluesky: {
     id: 'bluesky',
     name: 'Bluesky',
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on bsky.app';
       if (collection === 'app.bsky.graph.list') return 'View list on bsky.app';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on bsky.app';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on bsky.app';
       return 'View profile on bsky.app';
     },
     getUrl: (handle, collection, rkey) => {
@@ -293,6 +340,15 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://bsky.app/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://bsky.app/profile/${handle}/feed/${rkey}`;
+        }
+        // Starter packs sit outside `/profile/`. `/start/:name/:rkey` names the
+        // same pack, but it is social-app's sign-up entry, which its router
+        // maps to the home screen for anyone signed in.
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://bsky.app/starter-pack/${handle}/${rkey}`;
         }
         return `https://bsky.app/profile/${handle}`;
       }
@@ -314,6 +370,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on blacksky.community';
       if (collection === 'app.bsky.graph.list') return 'View list on blacksky.community';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on blacksky.community';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on blacksky.community';
       return 'View profile on blacksky.community';
     },
     getUrl: (handle, collection, rkey) => {
@@ -323,6 +381,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://blacksky.community/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://blacksky.community/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://blacksky.community/starter-pack/${handle}/${rkey}`;
         }
         return `https://blacksky.community/profile/${handle}`;
       }
@@ -340,12 +404,22 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     name: 'Red Dwarf',
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on reddwarf.app';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on reddwarf.app';
       return 'View profile on reddwarf.app';
     },
     getUrl: (handle, collection, rkey) => {
       if (collection && rkey) {
         if (collection === 'app.bsky.feed.post') {
           return `https://reddwarf.app/profile/${handle}/post/${rkey}`;
+        }
+        // Red Dwarf serves feeds at social-app's path but has no starter-pack
+        // page, so a starter pack still falls through to its creator. Signed
+        // out, the feed page asks the generator for posts straight from the
+        // browser, which fails for generators that send no CORS header
+        // (bsky.app's Discover among them): the feed's name shows, its posts
+        // may not.
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://reddwarf.app/profile/${handle}/feed/${rkey}`;
         }
         return `https://reddwarf.app/profile/${handle}`;
       }
@@ -366,6 +440,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on impro.social';
       if (collection === 'app.bsky.graph.list') return 'View list on impro.social';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on impro.social';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on impro.social';
       return 'View profile on impro.social';
     },
     getUrl: (handle, collection, rkey) => {
@@ -375,6 +451,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://impro.social/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://impro.social/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://impro.social/starter-pack/${handle}/${rkey}`;
         }
         return `https://impro.social/profile/${handle}`;
       }
@@ -511,6 +593,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on witchsky.app';
       if (collection === 'app.bsky.graph.list') return 'View list on witchsky.app';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on witchsky.app';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on witchsky.app';
       return 'View profile on witchsky.app';
     },
     getUrl: (handle, collection, rkey) => {
@@ -520,6 +604,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://witchsky.app/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://witchsky.app/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://witchsky.app/starter-pack/${handle}/${rkey}`;
         }
         return `https://witchsky.app/profile/${handle}`;
       }
@@ -538,6 +628,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on deer.social';
       if (collection === 'app.bsky.graph.list') return 'View list on deer.social';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on deer.social';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on deer.social';
       return 'View profile on deer.social';
     },
     getUrl: (handle, collection, rkey) => {
@@ -547,6 +639,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://deer.social/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://deer.social/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://deer.social/starter-pack/${handle}/${rkey}`;
         }
         return `https://deer.social/profile/${handle}`;
       }
@@ -565,6 +663,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on mu.social';
       if (collection === 'app.bsky.graph.list') return 'View list on mu.social';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on mu.social';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on mu.social';
       return 'View profile on mu.social';
     },
     getUrl: (handle, collection, rkey) => {
@@ -574,6 +674,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://mu.social/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://mu.social/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://mu.social/starter-pack/${handle}/${rkey}`;
         }
         return `https://mu.social/profile/${handle}`;
       }
@@ -592,6 +698,8 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     description: (collection) => {
       if (collection === 'app.bsky.feed.post') return 'View post on northsky.app';
       if (collection === 'app.bsky.graph.list') return 'View list on northsky.app';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on northsky.app';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on northsky.app';
       return 'View profile on northsky.app';
     },
     getUrl: (handle, collection, rkey) => {
@@ -601,6 +709,12 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
         }
         if (collection === 'app.bsky.graph.list') {
           return `https://northsky.app/profile/${handle}/lists/${rkey}`;
+        }
+        if (collection === 'app.bsky.feed.generator') {
+          return `https://northsky.app/profile/${handle}/feed/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.starterpack') {
+          return `https://northsky.app/starter-pack/${handle}/${rkey}`;
         }
         return `https://northsky.app/profile/${handle}`;
       }
@@ -895,6 +1009,7 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
 
 export const WAYPOINT_ORDER = [
   'anisota',
+  'parfait',
   'bluesky',
   'bluepy',
   'reddwarf',

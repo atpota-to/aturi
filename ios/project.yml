@@ -28,11 +28,17 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
+    # The version people see. The build number below is only a placeholder:
+    # scripts/archive-testflight.sh stamps every archive with a build number
+    # of its own, since App Store Connect refuses a repeated one.
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Signing is per-developer. Set your team in Xcode's Signing & Capabilities
-    # tab, or export DEVELOPMENT_TEAM before generating.
-    DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+    # The team that ships Aturi (atpotato, LLC), which owns the App IDs, the
+    # app group and the aturi.to association. A Team ID is not a secret: it
+    # is printed in every app the team signs. To build with a team of your
+    # own, change it in Xcode's Signing & Capabilities tab as a local change,
+    # or pass DEVELOPMENT_TEAM=XXXXXXXXXX to xcodebuild.
+    DEVELOPMENT_TEAM: CLP4KA6J7V
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: minimal

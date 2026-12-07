@@ -51,7 +51,7 @@ Available at [aturi.to/explore](https://aturi.to/explore). A read-mostly window 
 
 Authentication uses standard atproto OAuth: no passwords, no Aturi-side account database. The sign-in flow shows a granular permissions picker so you can grant only the scopes you want (create / update / delete records / upload blobs), and access tokens are DPoP-bound and stored only in your browser. Reads of your own repo are always allowed.
 
-Your personalization (waypoint groups, ordering, pins, custom waypoints, color scheme) is written to a `to.aturi.actor.preferences/self` record in your own PDS, so it migrates with you if you move servers.
+Your personalization (waypoint groups, ordering, pins, custom waypoints, color scheme) is written to a `to.aturi.actor.preferences/self` record on your own PDS, so it migrates with you if you move servers. When your PDS supports [atproto spaces](https://atproto.com/guides/spaces), the record is kept in a personal space (`to.aturi.preferences`, key `self`) that only your account can read, and an older public copy is moved there and deleted. On servers without spaces it stays a public record, and Settings says so.
 
 ## Atmosphere MCP
 
@@ -113,7 +113,7 @@ Posts also have a friendly alias: `aturi.to/profile/[handle]/post/[rkey]`. The b
 
 The catalog covers 25+ Atmosphere apps and dev tools across categories like:
 
-- **Bluesky clients**: Bluesky, Anisota, Bluepy, Red Dwarf, Impro, Lea, plus forks like Blacksky, Witchsky, Mu, Deer, and Northsky
+- **Bluesky clients**: Bluesky, Anisota, Parfait, Bluepy, Red Dwarf, Impro, Lea, plus forks like Blacksky, Witchsky, Mu, Deer, and Northsky
 - **Publications**: Leaflet, Standard Reader, Anisota Reader, Offprint, pckt
 - **Apps**: Aturi, Tangled, Margin, Grain, Pinkleap, Semble, Streamplace, Popfeed, Sifa, Blento
 - **Dev tools**: Aturi Explore, PDSls, atp.tools, Taproot
@@ -129,7 +129,7 @@ A native port of the web app, in [`ios/`](ios/). Same catalog, same parsers, sam
 - **Universal links.** With the site's association file published (`IOS_APP_TEAM_ID`), `aturi.to/profile/…`, `/explore/…` and `/at/…` links open in the app. The picker shows the same personalised groups as the web, and auto-redirect is a one-tap "Open in" rather than a silent jump.
 - **Explorer.** Repos, collections, records, identity history, PLC audit log, backlinks, PDS listings, trending lexicons and a live Jetstream tap, all against the same public services the web app reads.
 - **Share sheet.** "Open in Aturi" from any browser or client hands the link to the picker.
-- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited.
+- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited. The app still reads and writes the public record; moving it to the private space is not done yet, so a web session that has moved your settings will fold any newer iOS changes back into the space and remove the public copy on its next sign-in.
 
 The logic lives in a Foundation-only Swift package (`ios/Packages/AturiCore`) that builds and tests on Linux and macOS alike; the SwiftUI app and share extension sit on top. See [`ios/README.md`](ios/README.md) for building, signing and what is verified.
 

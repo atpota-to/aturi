@@ -6,8 +6,8 @@
  * NSID segment. Two consequences follow from that, and both are fatal here:
  *
  *   - `com.atproto.space.*` has no lexicon in any released `@atproto/api`, so
- *     a method walk cannot serve it at any version. Permissioned spaces — 13
- *     components and the DPoP credential layer — would simply stop working.
+ *     a method walk cannot serve it at any version. Permissioned spaces — a
+ *     dozen components and the credential layer — would simply stop working.
  *   - The client then has to hand-mimic the whole Agent surface to talk to it.
  *     anisota's does, in 2,175 lines.
  *
@@ -53,7 +53,9 @@ export const dynamic = 'force-dynamic';
  * the allowlist test fails the day it is, until this list gains the method.
  *
  * `com.atproto.space.getDelegationToken` is absent on purpose — it has its own
- * consent-gated endpoint and must not be reachable generically.
+ * consent-gated endpoint and must not be reachable generically. So are
+ * `authorizeSpaceSync` (it takes no OAuth token; the browser posts it straight
+ * to the space's host) and `listWriters` (credential only).
  */
 const ALLOWED_NSIDS = new Set([
   'com.atproto.repo.getRecord',
@@ -71,13 +73,14 @@ const ALLOWED_NSIDS = new Set([
   'com.atproto.space.putRecord',
   'com.atproto.space.createRecord',
   'com.atproto.space.deleteRecord',
-  'com.atproto.simplespace.listMembers',
-  'com.atproto.simplespace.getSpace',
-  'com.atproto.simplespace.createSpace',
-  'com.atproto.simplespace.updateSpace',
-  'com.atproto.simplespace.deleteSpace',
-  'com.atproto.simplespace.addMember',
-  'com.atproto.simplespace.removeMember',
+  'com.atproto.space.getSpace',
+  'com.atproto.space.createSpace',
+  'com.atproto.space.updateSpace',
+  'com.atproto.space.deleteSpace',
+  'com.atproto.space.removeWriter',
+  'com.atproto.memberspace.listMembers',
+  'com.atproto.memberspace.putMembers',
+  'com.atproto.memberspace.removeMembers',
   'app.bsky.actor.getProfile',
 ]);
 

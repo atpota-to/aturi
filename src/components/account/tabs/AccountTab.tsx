@@ -19,7 +19,7 @@ import SignedInDevices from '../SignedInDevices';
  */
 export default function AccountTab() {
   const { did, signOut } = useAtprotoSession();
-  const { pdsSync } = usePreferences();
+  const { pdsSync, storage, publicCopyRemains } = usePreferences();
   const [profile, setProfile] = useState<AppViewProfile | null>(null);
 
   useEffect(() => {
@@ -89,38 +89,65 @@ export default function AccountTab() {
 
       <SignedInDevices />
 
-      <SyncStatus pdsSync={pdsSync} />
+      <SyncStatus pdsSync={pdsSync} storage={storage} publicCopyRemains={publicCopyRemains} />
     </>
   );
 }
 
+/**
+ * Sync status, and where the synced copy lives. The "where" matters because
+ * the two places differ in who can read them: a personal space is private to
+ * the account, and the fallback public record is readable by anyone, which
+ * people should be told rather than left to assume.
+ */
 function SyncStatus({
   pdsSync,
+  storage,
+  publicCopyRemains,
 }: {
   pdsSync: ReturnType<typeof usePreferences>['pdsSync'];
+  storage: ReturnType<typeof usePreferences>['storage'];
+  publicCopyRemains: boolean;
 }) {
   if (pdsSync === null) return null;
+  const where = storage === 'space' ? 'a private space on your PDS' : 'your PDS';
   let icon: React.ReactNode;
   let label: string;
   let tone: string;
   if (pdsSync === 'syncing') {
     icon = <Loader2 size={13} className="explore-spin" />;
-    label = 'Syncing preferences to your PDS…';
+    label = `Syncing preferences to ${where}…`;
     tone = 'is-pending';
   } else if (pdsSync === 'idle') {
     icon = <CheckCircle2 size={13} />;
-    label = 'Preferences synced to your PDS.';
+    label = `Preferences synced to ${where}.`;
     tone = 'is-ok';
   } else {
     icon = <CircleAlert size={13} />;
-    label = 'Preference sync to PDS failed. Local changes are saved.';
+    label = `Preference sync to ${where} failed. Local changes are saved.`;
     tone = 'is-error';
   }
   return (
-    <div className={`settings-sync ${tone}`}>
-      {icon}
-      <span>{label}</span>
-    </div>
+    <>
+      <div className={`settings-sync ${tone}`}>
+        {icon}
+        <span>{label}</span>
+      </div>
+      {storage === 'public' && (
+        <p className="settings-card-sub">
+          These settings are stored as a public record, so anyone can read
+          them. If your server supports spaces, sign in again with “Sync
+          settings privately” ticked to move them into a private space.
+        </p>
+      )}
+      {storage === 'space' && publicCopyRemains && (
+        <p className="settings-card-sub">
+          An older public copy of your settings couldn’t be removed, most
+          likely because this session doesn’t have permission to delete
+          records. Sign in again with “Delete” ticked to remove it.
+        </p>
+      )}
+    </>
   );
 }
 

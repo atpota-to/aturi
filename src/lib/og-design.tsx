@@ -456,9 +456,10 @@ export function Folder({
           background: OG_COLORS.bgSecondary,
           border: `1px solid ${OG_COLORS.borderMedium}`,
           borderRadius: `${OG_RADIUS.card}px`,
-          // The tab sits over the top-left corner's straight run, clear of
-          // the curve, as the site's tabs are inset by the card radius.
-          borderTopLeftRadius: `${OG_RADIUS.control}px`,
+          // Square under the tab, which stands flush on the sheet's left
+          // edge: the tab's side runs straight down into the sheet's. Any
+          // curve here cut away under the tab and left a notch of paper.
+          borderTopLeftRadius: 0,
         }}
       >
         <div

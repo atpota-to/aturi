@@ -33,6 +33,7 @@ import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import { useRailFlow } from './useRailFlow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
 import RailAccount from './RailAccount';
+import RailScrollHint from './RailScrollHint';
 
 const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
   collections: FolderTree,
@@ -129,6 +130,7 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
           ) : (
             <RailSkeleton card={level === 'repo'} account={railAccount} tree={tree} />
           )}
+          <RailScrollHint />
         </aside>
         <div className="fx-frame-main">{children}</div>
       </div>

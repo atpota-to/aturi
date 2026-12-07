@@ -144,7 +144,8 @@
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-card);
 }
-.fx-rail > :last-child {
+.fx-rail > :last-child,
+.fx-rail > :has(+ .fx-rail-more:last-child) {
   border-bottom: 0;
 }
 .fx-rail .fx-wb-tree {
@@ -182,12 +183,17 @@
 
 /* Where what sticks under the site header stops: the header's 57px and the
    page's own top margin, or the condensed breadcrumb's 32px strip as well
-   once it has dropped out of the header (`data-crumbs`). */
+   once it has dropped out of the header (`data-crumbs`).
+   --fx-chrome-bottom is the same edge with no margin, for what docks flush
+   against the header or the strip rather than floating below it (the
+   collections' filter row). */
 .fx-frame {
   --fx-sticky-top: calc(57px + 1.5rem);
+  --fx-chrome-bottom: 57px;
 }
 .fx-frame[data-crumbs] {
   --fx-sticky-top: calc(57px + 32px + 16px);
+  --fx-chrome-bottom: calc(57px + 32px);
 }
 
 /* Beside the page, the sidebar holds still under the site header while the
@@ -238,6 +244,60 @@
   .fx-frame > .fx-rail .fx-tree-scroll {
     padding-bottom: 0;
   }
+
+  /* The "more below" chevron (RailScrollHint): the rail's last child, held
+     to the foot of its scroll on a fade into the card. Its negative margin
+     cancels its height and the 16px gap the rail (.fx-side) sets between
+     rows, so it lies over the last rows rather than adding a strip under
+     them, and only the button takes a click. Not drawn where
+     the rail flows with the page, since there is no scroll of its own to
+     hint at. */
+  .fx-frame:not([data-rail-flows]) > .fx-rail > .fx-rail-more {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: 48px;
+    margin-top: calc(-48px - 16px);
+    padding-bottom: 10px;
+    box-sizing: border-box;
+    background: linear-gradient(to bottom, transparent, var(--bg-secondary) 70%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .fx-frame > .fx-rail > .fx-rail-more[data-more] {
+    opacity: 1;
+  }
+  .fx-frame > .fx-rail > .fx-rail-more[data-more] > .fx-rail-more-btn {
+    pointer-events: auto;
+  }
+}
+.fx-rail-more {
+  display: none;
+}
+.fx-rail-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-overlay);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.fx-rail-more-btn:hover {
+  color: var(--text-accent);
+  border-color: var(--border-strong);
 }
 
 /* A record open beside the collection's list (CollectionInspector), from
@@ -1411,6 +1471,11 @@
     padding-inline: calc(var(--page-edge) + var(--tab-inset));
     scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
   }
+  /* Scrolled, tabs stand over the card's top-right corner as well, so it
+     goes square like the left one (tabs.css). */
+  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs + .fx-tabpanel {
+    border-top-right-radius: 0;
+  }
 }
 
 /* --- collections tree ---------------------------------------------------- */
@@ -1727,9 +1792,13 @@
   .fx-main .fx-tree-tools .fx-btn-icon {
     margin-left: 0;
   }
+  /* Docked flush under the header, or under the condensed breadcrumb once
+     it drops in, following it down as it slides: a gap between the two let
+     the rows show through as they scrolled under. */
   .fx-main .fx-tree-pane .fx-tree-tools {
     position: sticky;
-    top: 92px;
+    top: var(--fx-chrome-bottom, 89px);
+    transition: top 0.2s ease-out;
     z-index: 2;
     margin: -16px -16px 0;
     padding: 16px 16px 10px;
@@ -4075,6 +4144,17 @@ a.fx-sp-row:focus-visible {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+}
+/* A policy option: the checkbox sits beside its label rather than above. */
+.fx-sp-dialog-field > label.fx-sp-dialog-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.fx-sp-dialog-check input {
+  margin: 0;
+  accent-color: var(--accent-moss);
 }
 .fx-sp-dialog-panel .explore-input {
   height: 36px;

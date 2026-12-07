@@ -8,16 +8,14 @@ import { resolveSpaceAuthority, type SpaceAuthority } from '@/utils/atproto/spac
 import CopyButton from '../CopyButton';
 
 /**
- * Tier 0 for the space authority: who runs the space, where its space-host
- * requests go, and which published key signs its credentials. All of it comes
- * out of the authority's DID document, so it renders for a signed-out visitor
- * exactly as it does for a member.
+ * Tier 0 for the space authority: who runs the space and where its space-host
+ * requests go. All of it comes out of the authority's DID document, so it
+ * renders for a signed-out visitor exactly as it does for a member.
  *
- * The two "how we found it" flags are the point of the card rather than
- * decoration. An authority that publishes a dedicated `#atproto_space_host`
- * service and a dedicated `#atproto_space` key is running spaces deliberately;
- * one reached through the ordinary PDS entry and the ordinary signing key is
- * being addressed by the protocol's fallbacks, which is legal but worth seeing.
+ * The alpha let an authority publish a dedicated space host and signing key,
+ * and this card used to say which it had found. In the beta both are simply
+ * the account's PDS and its `#atproto` key, so there is nothing to choose
+ * between and the card says so once.
  */
 export default function SpaceAuthorityCard({
   did,
@@ -85,25 +83,12 @@ export default function SpaceAuthorityCard({
             )}
           </Field>
 
-          <Field label="Space key">
-            {!resolved ? (
-              <span className="explore-muted">resolving…</span>
-            ) : authority ? (
-              <code>{authority.spaceKeyId}</code>
-            ) : (
-              <span className="explore-muted">unknown</span>
-            )}
-          </Field>
         </dl>
 
         {resolved && authority && (
           <p className="fx-sp-note">
-            {authority.dedicatedHost
-              ? 'Reached at a dedicated #atproto_space_host service entry.'
-              : 'No #atproto_space_host entry, so requests go to the account’s PDS.'}{' '}
-            {authority.spaceKeyId === '#atproto_space'
-              ? 'Credentials are signed by a dedicated #atproto_space key.'
-              : 'Credentials are signed by the account’s ordinary #atproto signing key.'}
+            A space is hosted by its authority’s PDS, and the credentials it
+            issues are signed with the account’s ordinary #atproto key.
           </p>
         )}
         {resolved && !authority && (

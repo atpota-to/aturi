@@ -32,6 +32,7 @@ final class WaypointCatalogTests: XCTestCase {
 
     private static let urlTable: [WaypointUrlRow] = [
         WaypointUrlRow(id: "anisota", post: "https://anisota.net/profile/alice.test/post/3abc", profileWithDid: "https://anisota.net/profile/alice.test", profileHandleOnly: "https://anisota.net/profile/alice.test"),
+        WaypointUrlRow(id: "parfait", post: "https://parfait.social/alice.test/post/3abc", profileWithDid: "https://parfait.social/alice.test", profileHandleOnly: "https://parfait.social/alice.test"),
         WaypointUrlRow(id: "bluesky", post: "https://bsky.app/profile/alice.test/post/3abc", profileWithDid: "https://bsky.app/profile/alice.test", profileHandleOnly: "https://bsky.app/profile/alice.test"),
         WaypointUrlRow(id: "bluepy", post: "https://bluepy.social/at://did:plc:x/app.bsky.feed.post/3abc", profileWithDid: "https://bluepy.social/at://did:plc:x/app.bsky.actor.profile/self", profileHandleOnly: "https://bluepy.social/at://alice.test/app.bsky.actor.profile/self"),
         WaypointUrlRow(id: "reddwarf", post: "https://reddwarf.app/profile/alice.test/post/3abc", profileWithDid: "https://reddwarf.app/profile/alice.test", profileHandleOnly: "https://reddwarf.app/profile/alice.test"),
@@ -66,7 +67,7 @@ final class WaypointCatalogTests: XCTestCase {
     func testUrlTableCoversEveryWaypointInOrder() {
         XCTAssertEqual(Self.urlTable.map(\.id), WaypointCatalog.order)
         XCTAssertEqual(Set(WaypointCatalog.all.keys), Set(WaypointCatalog.order))
-        XCTAssertEqual(WaypointCatalog.count, 30)
+        XCTAssertEqual(WaypointCatalog.count, 31)
     }
 
     func testUrlTableMatchesEveryBuilder() {
@@ -139,6 +140,60 @@ final class WaypointCatalogTests: XCTestCase {
                 waypoint(id).url(handle: "alice.bsky.social", collection: "app.bsky.graph.list", rkey: "abc"),
                 "\(origin)/profile/alice.bsky.social/lists/abc", id
             )
+        }
+    }
+
+    func testBuildsParfaitUrlsWithoutTheProfilePrefix() {
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "alice.bsky.social", collection: "app.bsky.graph.list", rkey: "abc"),
+            "https://parfait.social/alice.bsky.social/lists/abc"
+        )
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "did:plc:x", collection: "app.bsky.feed.post", rkey: "abc"),
+            "https://parfait.social/did:plc:x/post/abc"
+        )
+    }
+
+    func testBuildsFeedAndStarterPackUrls() {
+        let socialApps: [(String, String)] = [
+            ("bluesky", "https://bsky.app"), ("blacksky", "https://blacksky.community"), ("witchsky", "https://witchsky.app"),
+            ("deer", "https://deer.social"), ("mu", "https://mu.social"), ("northsky", "https://northsky.app"),
+            ("impro", "https://impro.social"),
+        ]
+        for (id, origin) in socialApps {
+            XCTAssertEqual(
+                waypoint(id).url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+                "\(origin)/profile/alice.bsky.social/feed/abc", id
+            )
+            XCTAssertEqual(
+                waypoint(id).url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+                "\(origin)/starter-pack/alice.bsky.social/abc", id
+            )
+        }
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+            "https://parfait.social/alice.bsky.social/feed/abc"
+        )
+        XCTAssertEqual(
+            waypoint("parfait").url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+            "https://parfait.social/starter-pack/alice.bsky.social/abc"
+        )
+        XCTAssertEqual(
+            waypoint("reddwarf").url(handle: "alice.bsky.social", collection: "app.bsky.feed.generator", rkey: "abc"),
+            "https://reddwarf.app/profile/alice.bsky.social/feed/abc"
+        )
+        // No starter-pack page on Red Dwarf, and neither page on Anisota or Lea.
+        XCTAssertEqual(
+            waypoint("reddwarf").url(handle: "alice.bsky.social", collection: "app.bsky.graph.starterpack", rkey: "abc"),
+            "https://reddwarf.app/profile/alice.bsky.social"
+        )
+        for id in ["anisota", "lea"] {
+            for collection in ["app.bsky.feed.generator", "app.bsky.graph.starterpack"] {
+                XCTAssertEqual(
+                    waypoint(id).url(handle: "alice.bsky.social", collection: collection, rkey: "abc"),
+                    waypoint(id).url(handle: "alice.bsky.social"), "\(id) \(collection)"
+                )
+            }
         }
     }
 
@@ -323,7 +378,7 @@ final class WaypointCatalogTests: XCTestCase {
     }
 
     func testBlueskyFamilyRecordUrlsFallBackToTheProfile() {
-        for id in ["bluesky", "blacksky", "impro", "witchsky", "deer", "mu", "northsky", "reddwarf", "lea"] {
+        for id in ["bluesky", "parfait", "blacksky", "impro", "witchsky", "deer", "mu", "northsky", "reddwarf", "lea"] {
             XCTAssertEqual(
                 waypoint(id).url(handle: "alice.test", collection: "com.example.thing", rkey: "k", did: "did:plc:x"),
                 waypoint(id).url(handle: "alice.test"), id
@@ -364,15 +419,19 @@ final class WaypointCatalogTests: XCTestCase {
         XCTAssertEqual(waypoint("anisota").describe(nil), "View profile on anisota.net")
 
         let socialApps: [(String, String)] = [
-            ("bluesky", "bsky.app"), ("blacksky", "blacksky.community"), ("impro", "impro.social"),
+            ("bluesky", "bsky.app"), ("parfait", "parfait.social"), ("blacksky", "blacksky.community"), ("impro", "impro.social"),
             ("witchsky", "witchsky.app"), ("deer", "deer.social"), ("mu", "mu.social"), ("northsky", "northsky.app"),
         ]
         for (id, host) in socialApps {
             XCTAssertEqual(waypoint(id).describe(collection: post), "View post on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: list), "View list on \(host)", id)
+            XCTAssertEqual(waypoint(id).describe(collection: "app.bsky.feed.generator"), "View feed on \(host)", id)
+            XCTAssertEqual(waypoint(id).describe(collection: "app.bsky.graph.starterpack"), "View starter pack on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: nil), "View profile on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: "com.example.x"), "View profile on \(host)", id)
         }
+        XCTAssertEqual(waypoint("reddwarf").describe(collection: "app.bsky.feed.generator"), "View feed on reddwarf.app")
+        XCTAssertEqual(waypoint("reddwarf").describe(collection: "app.bsky.graph.starterpack"), "View profile on reddwarf.app")
         for (id, host) in [("reddwarf", "reddwarf.app"), ("lea", "lea.ac"), ("pinksky", "pinkleap.app")] {
             XCTAssertEqual(waypoint(id).describe(collection: post), "View post on \(host)", id)
             XCTAssertEqual(waypoint(id).describe(collection: list), "View profile on \(host)", id)
@@ -432,6 +491,7 @@ final class WaypointCatalogTests: XCTestCase {
         let full: [WaypointType] = [.post, .profile, .list, .record]
         let table: [Meta] = [
             Meta(id: "anisota", name: "Anisota", category: "blueskyClients", families: [.blueskySocial], expected: ["app.bsky.", "net.anisota."], types: full),
+            Meta(id: "parfait", name: "Parfait", category: "blueskyClients", families: [.blueskySocial], expected: ["app.bsky.", "social.parfait."], types: full),
             Meta(id: "bluesky", name: "Bluesky", category: "blueskyClients", families: [.blueskySocial], expected: ["app.bsky."], types: full),
             Meta(id: "bluepy", name: "Bluepy", category: "blueskyClients", families: [.blueskySocial], expected: ["app.bsky."], types: full),
             Meta(id: "reddwarf", name: "Red Dwarf", category: "blueskyClients", families: [.blueskySocial], expected: ["app.bsky."], types: [.post, .profile, .record]),
@@ -546,7 +606,7 @@ final class WaypointCatalogTests: XCTestCase {
     func testCategorizedSkipsSubcategoriesAtTopLevel() {
         let groups = WaypointCatalog.categorized(for: .post)
         XCTAssertEqual(groups.map(\.category.id), ["blueskyClients", "publications", "atmosphereApps", "devTools"])
-        XCTAssertEqual(groups[0].waypoints.map(\.id), ["anisota", "bluesky", "bluepy", "reddwarf", "impro", "lea"])
+        XCTAssertEqual(groups[0].waypoints.map(\.id), ["anisota", "parfait", "bluesky", "bluepy", "reddwarf", "impro", "lea"])
         XCTAssertEqual(groups[1].waypoints.map(\.id), ["leaflet", "anisotaReader", "standardReader"])
         XCTAssertEqual(groups[2].waypoints.map(\.id), ["aturi", "pinksky", "margin", "semble", "streamplace", "grain", "popfeed", "sifa", "blento", "tangled"])
         XCTAssertEqual(groups[3].waypoints.map(\.id), ["aturiExplore", "pdsls", "atptools", "taproot"])
@@ -559,7 +619,7 @@ final class WaypointCatalogTests: XCTestCase {
 
     func testCategorizedForListDropsListlessClients() {
         let groups = WaypointCatalog.categorized(for: .list)
-        XCTAssertEqual(groups[0].waypoints.map(\.id), ["anisota", "bluesky", "bluepy", "impro"])
+        XCTAssertEqual(groups[0].waypoints.map(\.id), ["anisota", "parfait", "bluesky", "bluepy", "impro"])
         XCTAssertTrue(WaypointCatalog.categorized(for: .unknown).isEmpty)
     }
 
@@ -674,7 +734,7 @@ final class WaypointCatalogTests: XCTestCase {
     }
 
     func testReturnsNilForClientsWithNoConfirmedIntentRoute() {
-        for id in ["bluepy", "reddwarf", "pinksky", "pdsls", "leaflet"] {
+        for id in ["bluepy", "reddwarf", "parfait", "pinksky", "pdsls", "leaflet"] {
             let waypoint = waypoint(id)
             XCTAssertFalse(WaypointCatalog.supportsComposeIntent(waypoint), id)
             XCTAssertNil(WaypointCatalog.composeIntentUrl(waypoint, text: "hi"), id)

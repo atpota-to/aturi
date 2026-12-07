@@ -5,14 +5,16 @@
  * The split is forced, and it is the right one:
  *
  *   hop 1  getDelegationToken, on the user's OWN PDS, over OAuth        → here
- *   hop 2  getSpaceCredential, on the AUTHORITY's host, presenting that
- *          token plus a DPoP proof from a non-extractable browser key   → browser
- *   reads  Authorization: DPoP <credential> + a fresh proof             → browser
+ *   hop 2  authorizeSpaceSync, on the AUTHORITY's PDS, presenting that
+ *          token and the did:key of a non-extractable browser key       → browser
+ *   reads  Atproto-Space-Credential <credential>, plus an HTTP message
+ *          signature from that same key over the request               → browser
  *
- * Moving hops 2 and 3 server-side would force the DPoP key to be persisted
- * across stateless invocations and therefore to be extractable, destroying the
- * property `spaceDpop.ts` generates it for, and would put credentials that read
- * OTHER members' private records into a database at rest.
+ * Moving hop 2 and the reads server-side would force the signing key to be
+ * persisted across stateless invocations and therefore to be extractable,
+ * destroying the property `spaceSignature.ts` generates it for, and would put
+ * credentials that read OTHER members' private records into a database at
+ * rest.
  *
  * Why this is not simply another entry in the generic proxy's allowlist: a
  * `read` grant is `authority=*`, so the PDS will mint a token for any space ref
@@ -44,9 +46,10 @@ export async function OPTIONS() {
 /**
  * Auto-consent for members.
  *
- * `listSpaces` with an authority filter answers from the visitor's own PDS —
- * it asks the authority nothing — so running it discloses nothing and lets an
- * existing member skip a prompt that would tell them what they already know.
+ * `listSpaces` with a `spaceDid` filter answers from the visitor's own PDS —
+ * it asks the authority nothing — so running it discloses nothing and lets
+ * someone who has already written to one of the authority's spaces skip a
+ * prompt that would tell them what they already know.
  *
  * A false answer is the safe answer: any failure reads as "not a member",
  * which means the visitor gets the prompt.
@@ -57,7 +60,7 @@ async function holdsRepoUnderAuthority(
 ): Promise<boolean> {
   try {
     const res = await fetchHandler(
-      `/xrpc/com.atproto.space.listSpaces?did=${encodeURIComponent(authorityDid)}&limit=1`,
+      `/xrpc/com.atproto.space.listSpaces?spaceDid=${encodeURIComponent(authorityDid)}&limit=1`,
     );
     if (!res.ok) return false;
     const body = (await res.json()) as { spaces?: unknown[] };

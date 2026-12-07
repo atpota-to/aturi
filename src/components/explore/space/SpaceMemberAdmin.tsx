@@ -7,14 +7,14 @@ import { resolveIdentifier } from '@/utils/atproto/identity';
 import { isValidDid } from '@/utils/atproto/spaceUri';
 import { shortDid } from '@/utils/atproto/urls';
 import {
-  addSimpleSpaceMember,
-  removeSimpleSpaceMember,
-  SIMPLESPACE_POLICY,
-  type SimpleSpaceConfig,
+  putSpaceMembers,
+  removeSpaceMembers,
+  SPACE_POLICY,
+  type SpacePolicy,
   type SpaceTransport,
 } from '@/utils/atproto/spaceClient';
 import SpaceDialog, { DialogButton, DialogField } from './SpaceDialog';
-import { describeSpaceManageError } from '@/utils/atproto/simpleSpaceConfig';
+import { describeSpaceManageError } from '@/utils/atproto/spacePolicy';
 
 /**
  * Adding and removing members, for the authority and nobody else.
@@ -22,11 +22,13 @@ import { describeSpaceManageError } from '@/utils/atproto/simpleSpaceConfig';
  * Two things about the member list shape everything here, and both are said on
  * screen rather than assumed:
  *
- *   - **It is consulted only under the member-list policy.** Under `public`
- *     everyone already qualifies and under `managingApp` the app decides, so an
- *     entry added in either case is stored and never read. That is not an error
- *     and the methods do not refuse it — which is exactly why a UI that stayed
- *     quiet about it would be misleading.
+ *   - **It exists only under the memberspace policy.** A personal space admits
+ *     nobody else and a managed one asks its app, and the member methods
+ *     refuse both with `PolicyMismatch`. The controls are only offered beside
+ *     a memberspace's own list.
+ *   - **Read and write are separate.** Each member carries both flags. Under
+ *     `publicRead` everyone can already read, so the read flag matters only
+ *     when the space isn't public, and the same goes for writing.
  *   - **It is a permission, not an invitation.** Nobody is notified, nothing
  *     appears in the new member's repo, and their permissioned repo is created
  *     by their own server the first time they write. Removing someone works the
@@ -35,26 +37,25 @@ import { describeSpaceManageError } from '@/utils/atproto/simpleSpaceConfig';
  *     they have already written.
  */
 
-/** Whether this space's policy actually reads the member list. */
-export function policyUsesMemberList(config: SimpleSpaceConfig | null): boolean {
-  return config?.policy?.$type === SIMPLESPACE_POLICY.memberList;
+/** Whether this space's policy keeps a member list at all. */
+export function policyUsesMemberList(policy: SpacePolicy | null): boolean {
+  return policy?.$type === SPACE_POLICY.member;
 }
 
 export function AddMemberButton({
   space,
   transport,
-  config,
   onAdded,
 }: {
   space: string;
   transport: SpaceTransport;
-  /** Null when the configuration could not be read; the note is skipped then. */
-  config: SimpleSpaceConfig | null;
   onAdded: () => void;
 }) {
   const inputId = useId();
+  const writeId = useId();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [canWrite, setCanWrite] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +65,6 @@ export function AddMemberButton({
   }, []);
 
   const trimmed = input.trim().replace(/^@/, '');
-  const advisory = config && !policyUsesMemberList(config);
 
   async function submit() {
     if (!trimmed) return;
@@ -72,11 +72,14 @@ export function AddMemberButton({
     setError(null);
     try {
       // A DID is taken as given; anything else is resolved first, because
-      // `addMember` takes a DID and a handle can be re-pointed at another
+      // the member list takes a DID and a handle can be re-pointed at another
       // account. Storing what someone typed would make membership follow the
       // name rather than the person.
       const did = isValidDid(trimmed) ? trimmed : (await resolveIdentifier(trimmed)).did;
-      await addSimpleSpaceMember(transport, { space, did });
+      await putSpaceMembers(transport, {
+        space,
+        members: [{ did, read: true, write: canWrite }],
+      });
       setInput('');
       setOpen(false);
       setBusy(false);
@@ -101,7 +104,7 @@ export function AddMemberButton({
         onClose={close}
         busy={busy}
         title="Add member"
-        description="Adding grants read access. Nobody is notified, and their repository appears once they write."
+        description="Nobody is notified, and their repository appears once they write."
         error={error}
         onSubmit={submit}
         hasPopover
@@ -140,12 +143,21 @@ export function AddMemberButton({
           />
         </DialogField>
 
-        {advisory && (
-          <p className="fx-sp-dialog-note fx-sp-dialog-warn">
-            User access isn’t set to the member list, so adding someone grants
-            nothing until you switch the space to “Member list”.
+        <div className="fx-sp-dialog-field">
+          <label className="fx-sp-dialog-check" htmlFor={writeId}>
+            <input
+              id={writeId}
+              type="checkbox"
+              checked={canWrite}
+              disabled={busy}
+              onChange={(e) => setCanWrite(e.target.checked)}
+            />
+            <span>Can write</span>
+          </label>
+          <p className="fx-sp-dialog-note">
+            Members can always read. Untick to add someone as read-only.
           </p>
-        )}
+        </div>
       </SpaceDialog>
     </>
   );
@@ -178,7 +190,7 @@ export function RemoveMemberButton({
     setBusy(true);
     setError(null);
     try {
-      await removeSimpleSpaceMember(transport, { space, did });
+      await removeSpaceMembers(transport, { space, dids: [did] });
       setOpen(false);
       setBusy(false);
       onRemoved();

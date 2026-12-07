@@ -100,8 +100,9 @@ export function createBffSession(info: BffSessionInfo, opts: BffSessionOptions =
 
     // The one special case, and it is deliberate: minting a space delegation
     // token is consent-gated and cannot sit in the generic proxy's allowlist
-    // (see the route's own note). Routing it here is what keeps
-    // spaceCredential.ts, spaceDpop.ts and spaceClient.ts at zero diff.
+    // (see the route's own note). Routing it here is what lets
+    // spaceCredential.ts and spaceClient.ts stay unaware of which client
+    // they are running under.
     if (nsid === 'com.atproto.space.getDelegationToken') {
       const space = new URLSearchParams(query).get('space') ?? '';
       const minted = await fetch(`${origin}/api/oauth/space/delegation-token`, {

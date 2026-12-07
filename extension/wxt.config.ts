@@ -50,8 +50,14 @@ export default defineConfig({
     const isSafari = browser === 'safari';
     return {
       name: 'Aturi',
-      description:
-        'Move around the Atmosphere: switch between clients, auto-redirect to your client of choice, and copy universal links.',
+      // App Store Connect rejects a Safari extension whose description is
+      // longer than 112 characters (Chrome allows 132), so Safari gets a
+      // shorter wording; ios/scripts/build-safari-web-extension.sh checks
+      // the length on every Xcode build. Chrome and Firefox keep the text
+      // their store listings already show.
+      description: isSafari
+        ? 'Move around the Atmosphere: switch clients, auto-redirect to your client of choice, and copy universal links.'
+        : 'Move around the Atmosphere: switch between clients, auto-redirect to your client of choice, and copy universal links.',
       // Safari gets two permissions the other browsers don't need:
       // - `declarativeNetRequestWithHostAccess`: WebKit applies a DNR
       //   `redirect` only when the extension holds this permission AND the user

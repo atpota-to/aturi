@@ -71,3 +71,15 @@ cd "$ext"
 npm run build:safari
 [ -f "$out/manifest.json" ] ||
   fail "'npm run build:safari' finished but $out/manifest.json does not exist."
+
+# App Store Connect rejects an upload whose Safari extension has no
+# description, or one longer than 112 characters ("Invalid manifest file").
+# Checked here so the build fails, not the upload, which comes minutes
+# after the archive.
+node -e '
+  const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).description;
+  if (typeof d !== "string" || d.length === 0 || d.length > 112) {
+    console.error("error: manifest.json description must be a string of 1 to 112 characters for App Store Connect; it is " + (typeof d === "string" ? d.length + " characters" : typeof d) + ". Shorten it in extension/wxt.config.ts.");
+    process.exit(1);
+  }
+' "$out/manifest.json"
