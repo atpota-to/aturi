@@ -773,6 +773,17 @@ html[data-platform='ios'] .popup-shell {
   border-radius: var(--radius-card);
 }
 
+/* Square where the tabs stand, as on the site (tabs.css): a tab's flared
+   foot beside a rounded corner left a notch where the outline stepped from
+   the tab onto the curve. The +N tab stands at the right end, so that
+   corner goes square too while it shows. */
+.popup-record-tabs + .popup-page {
+  border-top-left-radius: 0;
+}
+.popup-record-tabs:has(.popup-tab-more) + .popup-page {
+  border-top-right-radius: 0;
+}
+
 .popup-page-head {
   display: flex;
   align-items: center;
