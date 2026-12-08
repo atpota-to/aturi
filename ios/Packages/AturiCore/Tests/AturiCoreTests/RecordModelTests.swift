@@ -293,8 +293,31 @@ final class RecordModelTests: XCTestCase {
         XCTAssertEqual(transport.count(containing: "getProfile?actor=did%3Aplc%3Aalice123"), 1)
         XCTAssertEqual(transport.count(containing: Self.thread), 0)
 
+        XCTAssertTrue(model.isProfileRecord)
+        XCTAssertTrue(model.hasRichCard)
+        XCTAssertTrue(model.countsInCard, "the card carries the counts while it is shown")
+        XCTAssertFalse(model.isRichCardLoading)
+        XCTAssertFalse(model.sections.map(\.id).contains("engagement"))
+        guard case .profile(let header)? = model.richCard else {
+            return XCTFail("the self record gets the profile card")
+        }
+        XCTAssertEqual(header.displayName, "Alice")
+        XCTAssertEqual(header.universalLinkPath, "/profile/alice.test")
+
         let sparse = BskyProfile(did: Self.did, handle: "alice.test", postsCount: 7)
         XCTAssertEqual(RecordModel.engagementStats(of: sparse), [RecordEngagementStat(kind: .posts, value: 7)], "absent counts are skipped")
+    }
+
+    func testOnlyTheSelfProfileRecordGetsTheCard() async {
+        let other = #"{"uri":"at://did:plc:alice123/app.bsky.actor.profile/other","cid":"c5","value":{"$type":"app.bsky.actor.profile","displayName":"Not Alice"}}"#
+        let transport = transport(overrides: [(Self.pdsRecord, .reply(status: 200, body: other))])
+        let model = makeModel(transport, collection: "app.bsky.actor.profile", rkey: "other")
+        await model.loadAndWait()
+        XCTAssertFalse(model.isProfileRecord)
+        XCTAssertFalse(model.hasRichCard)
+        XCTAssertNil(model.richCard)
+        XCTAssertTrue(model.profileHeader.isIdle)
+        XCTAssertTrue(model.sections.map(\.id).contains("engagement"), "without the card the strip shows the counts")
     }
 
     func testMarginRecordHasAMarginCard() async {
@@ -329,7 +352,7 @@ final class RecordModelTests: XCTestCase {
         XCTAssertEqual(failure.code, "RecordNotFound")
         XCTAssertEqual(failure.eyebrow, "Not found")
         XCTAssertEqual(failure.headline, "This record doesn\u{2019}t exist")
-        XCTAssertEqual(failure.body, "We couldn\u{2019}t find a app.bsky.feed.post record with key 3kabc in @alice.test\u{2019}s repository. It may have been deleted, or the link may be incorrect.")
+        XCTAssertEqual(failure.body, "No app.bsky.feed.post record with key 3kabc in @alice.test\u{2019}s repo. It may have been deleted, or the link may be wrong.")
         XCTAssertNil(failure.lexiconPath)
         XCTAssertTrue(failure.raw.hasPrefix("HTTP 400 "), failure.raw)
         XCTAssertTrue(failure.raw.contains(" for https://pds.example/xrpc/com.atproto.repo.getRecord?"), failure.raw)
@@ -357,7 +380,7 @@ final class RecordModelTests: XCTestCase {
         XCTAssertEqual(failure.status, 404)
         XCTAssertNil(failure.code)
         XCTAssertEqual(failure.headline, "No schema published for this lexicon")
-        XCTAssertTrue(failure.body.hasPrefix("app.example.thing is used across the network, but @alice.test hasn\u{2019}t published a com.atproto.lexicon.schema record"), failure.body)
+        XCTAssertTrue(failure.body.hasPrefix("@alice.test hasn\u{2019}t published a com.atproto.lexicon.schema record for app.example.thing"), failure.body)
         XCTAssertEqual(failure.lexiconPath, NSID.lexiconPathFor("app.example.thing"))
         XCTAssertEqual(failure.lexiconLinkLabel, "See how app.example.thing is used across the atmosphere")
     }
@@ -372,7 +395,7 @@ final class RecordModelTests: XCTestCase {
         XCTAssertNil(failure.code)
         XCTAssertEqual(failure.eyebrow, "Error")
         XCTAssertEqual(failure.headline, "Couldn\u{2019}t load this record")
-        XCTAssertEqual(failure.body, "The PDS returned an error (HTTP 502) while fetching this record. It might be a temporary problem. Try again in a moment.")
+        XCTAssertEqual(failure.body, "The PDS returned an error (HTTP 502). Try again in a moment.")
         XCTAssertNil(failure.lexiconPath)
     }
 
@@ -383,7 +406,7 @@ final class RecordModelTests: XCTestCase {
         guard let failure = model.failure else { return XCTFail("expected a failure") }
         XCTAssertFalse(failure.isNotFound)
         XCTAssertNil(failure.status)
-        XCTAssertEqual(failure.body, "The PDS returned an error while fetching this record. It might be a temporary problem. Try again in a moment.")
+        XCTAssertEqual(failure.body, "The PDS returned an error. Try again in a moment.")
         XCTAssertFalse(failure.raw.isEmpty)
     }
 
@@ -403,7 +426,7 @@ final class RecordModelTests: XCTestCase {
         let model = makeModel(transport, repo: "nobody.test")
         await model.loadAndWait()
         XCTAssertEqual(model.identity, .failed("Could not resolve nobody.test"))
-        XCTAssertEqual(model.identityFailureBody, "We tried to resolve \"nobody.test\" and the AT Protocol resolver returned: Could not resolve nobody.test. Try another handle, DID, or AT URI below.")
+        XCTAssertEqual(model.identityFailureBody, "We couldn\u{2019}t find an account for \u{201C}nobody.test\u{201D}. Check the spelling, or try a DID or an at:// URI below.")
         XCTAssertTrue(model.record.isIdle)
         XCTAssertNil(model.copyRow)
         XCTAssertNil(model.atUri)

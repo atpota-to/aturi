@@ -46,7 +46,7 @@ final class PersonalizeTests: XCTestCase {
         prefs.customWaypoints = [custom]
         prefs.waypointGroups = [
             WaypointGroup(id: "g_mine", name: "Mine", waypointIds: ["deer", "custom:one", "retiredWaypoint", "bluesky"]),
-            WaypointGroup(id: "publications", name: "Reading", waypointIds: ["offprint"]),
+            WaypointGroup(id: "publications", name: "Reading", waypointIds: ["leaflet"]),
             WaypointGroup(id: "g_empty", name: "Empty", waypointIds: []),
             WaypointGroup(id: "g_lists", name: "Lists", waypointIds: ["reddwarf"]),
         ]
@@ -67,7 +67,13 @@ final class PersonalizeTests: XCTestCase {
     func testPersonalizeCategorizedWithDefaultsMirrorsTheCatalogGroups() {
         let categorized = Personalize.personalizeCategorized(.defaults, type: .post)
         XCTAssertEqual(categorized.map(\.category.id), ["blueskyClients", "blueskyForks", "publications", "atmosphereApps", "devTools"])
-        XCTAssertEqual(categorized.flatMap(\.waypoints).map(\.id), Preferences.defaults.waypointGroups.flatMap(\.waypointIds))
+        // The default groups hold every waypoint; on a post, the ones that
+        // offer nothing for posts (the two document readers) drop out.
+        let postIds = Set(WaypointCatalog.forType(.post).map(\.id))
+        XCTAssertEqual(
+            categorized.flatMap(\.waypoints).map(\.id),
+            Preferences.defaults.waypointGroups.flatMap(\.waypointIds).filter { postIds.contains($0) }
+        )
         XCTAssertEqual(Set(categorized.flatMap(\.waypoints).map(\.id)), Set(WaypointCatalog.forType(.post).map(\.id)))
         XCTAssertEqual(categorized.map(\.category.defaultWaypointId), ["anisota", "blacksky", "leaflet", "aturi", "aturiExplore"])
         XCTAssertTrue(Personalize.personalizeCategorized(Preferences(waypointGroups: []), type: .post).isEmpty)

@@ -28,7 +28,7 @@ The extension is a core part of Aturi: for many users it's the primary way they 
 - **Inspect mode.** Open the Inspect tab to see the underlying AT URI for whatever's on screen: the DID behind the handle, its PDS, the lexicon collection, the record JSON, and the inbound backlinks count from [Constellation](https://constellation.microcosm.blue). Tap any field to copy it, or jump straight into the Atmosphere Explorer for the raw record. When a page declares its records with [AT Tags](https://tangled.org/chrisshank.com/at-tags/) (`<meta name="at:canonical">` and friends), the extension reads them first and labels each hit with its relationship (canonical, author, and so on), falling back to scanning links, meta tags, and page text.
 - **Custom waypoints.** Wire up any site that uses a consistent URL structure via templates like `/profile/{handle}` or `/u/{handle}/p/{rkey}`. Templates work in both directions: the extension generates outbound links *and* reverse-matches inbound ones, so custom waypoints are fully supported in the popup, auto-redirect, and visibility controls.
 - **Visibility, groups & ordering.** Hide waypoints you'll never use, group the rest however you like, drag-and-drop to reorder, and the popup surfaces your most-used destinations first.
-- **Local-first.** No account, no telemetry, no background network calls. The extension only talks to public atproto services when you open the popup or hit Inspect. Preferences live in your browser's local storage. See [`extension/PRIVACY.txt`](extension/PRIVACY.txt) or [aturi.to/extension/privacy](https://aturi.to/extension/privacy).
+- **Local-first.** No telemetry, no background network calls, and no account. The extension talks only to public atproto services, and only when you open the popup. Preferences live in your browser's local storage. See [`extension/PRIVACY.txt`](extension/PRIVACY.txt) or [aturi.to/extension/privacy](https://aturi.to/extension/privacy).
 - **Shared catalog.** Imports waypoints, URI parsers, and reverse parsers directly from the web app's `src/utils/`, so the two stay in sync.
 
 See [`extension/README.md`](extension/README.md) for development, build, and Safari packaging instructions.
@@ -40,7 +40,9 @@ Available at [aturi.to/explore](https://aturi.to/explore). A read-mostly window 
 - **Browse any repository.** Drill from PDS → repo → collection → record for any handle or DID, with collapsible group nav and a search box that autocompletes from your own repo's collections when signed in.
 - **Repo at a glance.** Record counts, creation date, identity history, PLC audit log, and (where available) cred.blue score for any account.
 - **Inbound backlinks.** See who else's records reference the one you're looking at, via the Constellation backlink index.
+- **Social graph and threads.** An account's Graph tab draws who sits around it (mutuals, one-way follows, 2nd degree, and 30 days of engagement both ways) as an orbit, a ledger, or a flow chart you open one relationship at a time. A Bluesky post gets the same three views of its whole thread.
 - **Live firehose feed.** A calm, paginated view of the Jetstream right on the explore index, with creates/updates/deletes and rolling stats.
+- **Atmospheric conditions.** The last minute of the whole firehose from [atpota.to's weather station](https://atpota.to/weather): how busy it is and whether that's usual, the diversity index, and hosting diversity.
 - **Trending lexicons.** A live leaderboard of which atproto lexicons are seeing the most activity, sorted by mutations, events, repos, or PDS hosts.
 - **Record editor.** Sign in and edit any record in your own repo inline: schema-aware form for known lexicons, raw JSON for everything else.
 - **Pinning & customization.** Pin the lexicons you care about, name and reorder waypoint groups, add custom waypoints, all synced to a record in your own PDS so they follow you across browsers.
@@ -49,7 +51,7 @@ Available at [aturi.to/explore](https://aturi.to/explore). A read-mostly window 
 
 Authentication uses standard atproto OAuth: no passwords, no Aturi-side account database. The sign-in flow shows a granular permissions picker so you can grant only the scopes you want (create / update / delete records / upload blobs), and access tokens are DPoP-bound and stored only in your browser. Reads of your own repo are always allowed.
 
-Your personalization (waypoint groups, ordering, pins, custom waypoints, color scheme) is written to a `to.aturi.actor.preferences/self` record in your own PDS, so it migrates with you if you move servers.
+Your personalization (waypoint groups, ordering, pins, custom waypoints, color scheme) is written to a `to.aturi.actor.preferences/self` record on your own PDS, so it migrates with you if you move servers. When your PDS supports [atproto spaces](https://atproto.com/guides/spaces), the record is kept in a personal space (`to.aturi.preferences`, key `self`) that only your account can read, and an older public copy is moved there and deleted. On servers without spaces it stays a public record, and Settings says so.
 
 ## Atmosphere MCP
 
@@ -63,7 +65,7 @@ The Atmosphere Explorer, as tools an agent can call. Add the URL to Claude, Curs
 - *"Which lexicons are busiest today, and what do their records look like?"*
 - *"Show me `com.whtwnd.blog.entry` records as people publish them."*
 
-Forty-four tools across ten groups: link resolution and the client catalog, identity and PLC history, whole-repository reads on any PDS, network-wide backlinks via Constellation, the Bluesky social layer (feeds, threads, graph, engagement, trends), custom feeds and lists, lexicon activity via UFOs, a bounded live tap on Jetstream, and the protocol documentation itself, searched from atproto.com, docs.bsky.app, bsky.network, and selected Bluesky GitHub guides so an agent can answer "how does this work" with a citation instead of from memory. The tenth comes from [atpota.to](https://atpota.to): its [weather report](https://atpota.to/weather), from a station that counts every record on the firehose, and Poe's weekly [atmosphere dispatch](https://atpota.to/blog). Every answer carries the `at://` URI and an aturi.to link, so anything an agent mentions is one click from opening in whichever client you use.
+Forty-five tools across ten groups: link resolution and the client catalog, identity and PLC history, whole-repository reads on any PDS, network-wide backlinks via Constellation, the Bluesky social layer (feeds, threads, graph, engagement, trends), custom feeds and lists, lexicon activity via UFOs, a bounded live tap on Jetstream, and the protocol documentation itself, searched from atproto.com, docs.bsky.app, bsky.network, and selected Bluesky GitHub guides so an agent can answer "how does this work" with a citation instead of from memory. The tenth comes from [atpota.to](https://atpota.to): its [weather report](https://atpota.to/weather), from a station that counts every record on the firehose, and Poe's weekly [atmosphere dispatch](https://atpota.to/blog). Every answer carries the `at://` URI and an aturi.to link, so anything an agent mentions is one click from opening in whichever client you use.
 
 ### Before you rely on it
 
@@ -111,7 +113,7 @@ Posts also have a friendly alias: `aturi.to/profile/[handle]/post/[rkey]`. The b
 
 The catalog covers 25+ Atmosphere apps and dev tools across categories like:
 
-- **Bluesky clients**: Bluesky, Anisota, Bluepy, Red Dwarf, Impro, Lea, plus forks like Blacksky, Witchsky, Mu, Deer, and Northsky
+- **Bluesky clients**: Bluesky, Anisota, Parfait, Bluepy, Red Dwarf, Impro, Lea, plus forks like Blacksky, Witchsky, Mu, Deer, and Northsky
 - **Publications**: Leaflet, Standard Reader, Anisota Reader, Offprint, pckt
 - **Apps**: Aturi, Tangled, Margin, Grain, Pinkleap, Semble, Streamplace, Popfeed, Sifa, Blento
 - **Dev tools**: Aturi Explore, PDSls, atp.tools, Taproot
@@ -127,7 +129,7 @@ A native port of the web app, in [`ios/`](ios/). Same catalog, same parsers, sam
 - **Universal links.** With the site's association file published (`IOS_APP_TEAM_ID`), `aturi.to/profile/…`, `/explore/…` and `/at/…` links open in the app. The picker shows the same personalised groups as the web, and auto-redirect is a one-tap "Open in" rather than a silent jump.
 - **Explorer.** Repos, collections, records, identity history, PLC audit log, backlinks, PDS listings, trending lexicons and a live Jetstream tap, all against the same public services the web app reads.
 - **Share sheet.** "Open in Aturi" from any browser or client hands the link to the picker.
-- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited.
+- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited. Like the web app, it keeps that record in your personal space when your PDS supports spaces and you leave “Sync settings privately” on, and moves an older public copy there; otherwise it stays a public record.
 
 The logic lives in a Foundation-only Swift package (`ios/Packages/AturiCore`) that builds and tests on Linux and macOS alike; the SwiftUI app and share extension sit on top. See [`ios/README.md`](ios/README.md) for building, signing and what is verified.
 

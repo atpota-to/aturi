@@ -148,6 +148,27 @@ public struct AuthenticatedPDS: Sendable {
         _ = try await send(method: "POST", nsid: "com.atproto.repo.applyWrites", query: [], body: .object(body))
     }
 
+    /// com.atproto.repo.applyWrites with one `#create` per record, each rkey
+    /// minted by the PDS: one atomic commit, or none of it. At most
+    /// `applyWritesMax` records per call; the caller chunks a larger set.
+    /// The mutuals tool writes a list's members this way, as the web does.
+    public func applyWrites(creates records: [JSONValue], collection: String) async throws {
+        precondition(records.count <= Self.applyWritesMax, "applyWrites batch exceeds the lexicon's maxLength")
+        guard !records.isEmpty else { return }
+        let writes: [JSONValue] = records.map { record in
+            .object([
+                "$type": .string("com.atproto.repo.applyWrites#create"),
+                "collection": .string(collection),
+                "value": record,
+            ])
+        }
+        let body: [String: JSONValue] = [
+            "repo": .string(session.did),
+            "writes": .array(writes),
+        ]
+        _ = try await send(method: "POST", nsid: "com.atproto.repo.applyWrites", query: [], body: .object(body))
+    }
+
     // MARK: AppView through the PDS
 
     /// `app.bsky.actor.getProfile` as the signed-in account sees it, with
@@ -189,6 +210,98 @@ public struct AuthenticatedPDS: Sendable {
     /// `$type`.
     public func writePreferencesRecord(_ value: JSONValue) async throws -> PDSWriteResult {
         try await putRecord(collection: Self.preferencesCollection, rkey: Self.preferencesRkey, record: value)
+    }
+
+    /// `deletePublicPreferences`: remove the public copy. Called only after
+    /// a space copy has been written and read back, so there is never a
+    /// moment with no copy at all. Succeeds when the record is already gone.
+    public func deletePublicPreferencesRecord() async throws {
+        try await deleteRecord(collection: Self.preferencesCollection, rkey: Self.preferencesRkey)
+    }
+
+    // MARK: Preferences space
+
+    /// The personal space the settings record is kept in when the session
+    /// can use one. The type is this app's own NSID and the key is `self`, so
+    /// every account has exactly one, at an address computed from the DID
+    /// alone. Must match the type `Scopes.preferencesSpaceScope` names.
+    public static let preferencesSpaceType = "to.aturi.preferences"
+    public static let preferencesSpaceKey = "self"
+    /// `com.atproto.personalspace.policy`: only the account can read or write.
+    public static let personalSpacePolicy = "com.atproto.personalspace.policy"
+
+    /// `preferencesSpaceRef`: `at:space/{did}/to.aturi.preferences/self`.
+    public static func preferencesSpaceRef(did: String) -> String {
+        "at:space/\(did)/\(preferencesSpaceType)/\(preferencesSpaceKey)"
+    }
+
+    /// `readPreferencesFromSpace`: the settings record out of the account's
+    /// personal space, or nil when nothing has been synced there yet. A
+    /// missing space, a missing record and a missing repo all read as nil;
+    /// any other failure throws, because the caller writes on nil.
+    ///
+    /// These calls carry the ordinary OAuth token and DPoP proof: the account
+    /// is the space's authority, so no space credential or signed response is
+    /// involved. That machinery exists only for reading other people's spaces.
+    public func readPreferencesFromSpace() async throws -> JSONValue? {
+        let query = [
+            ("space", Self.preferencesSpaceRef(did: session.did)),
+            ("repo", session.did),
+            ("collection", Self.preferencesCollection),
+            ("rkey", Self.preferencesRkey),
+        ]
+        do {
+            let data = try await send(method: "GET", nsid: "com.atproto.space.getRecord", query: query, body: nil)
+            return try JSONValue.parse(data)["value"]
+        } catch let error as HTTPError {
+            switch Self.xrpcErrorName(error) {
+            case "SpaceNotFound", "RecordNotFound", "RepoNotFound":
+                return nil
+            default:
+                throw error
+            }
+        }
+    }
+
+    /// `writePreferencesToSpace`: put the settings record into the personal
+    /// space, creating the space first if this is the first write. A space
+    /// has to exist before anything can be written to it, and `createSpace`
+    /// answers `SpaceAlreadyExists` when another device got there first,
+    /// which is fine: the space is there either way. The put is retried once.
+    public func writePreferencesToSpace(_ value: JSONValue) async throws {
+        let body: [String: JSONValue] = [
+            "space": .string(Self.preferencesSpaceRef(did: session.did)),
+            "repo": .string(session.did),
+            "collection": .string(Self.preferencesCollection),
+            "rkey": .string(Self.preferencesRkey),
+            "record": Self.stamped(value, collection: Self.preferencesCollection),
+        ]
+        do {
+            _ = try await send(method: "POST", nsid: "com.atproto.space.putRecord", query: [], body: .object(body))
+        } catch let error as HTTPError where Self.xrpcErrorName(error) == "SpaceNotFound" {
+            do {
+                _ = try await send(
+                    method: "POST",
+                    nsid: "com.atproto.space.createSpace",
+                    query: [],
+                    body: [
+                        "spaceType": .string(Self.preferencesSpaceType),
+                        "skey": .string(Self.preferencesSpaceKey),
+                        "policy": ["$type": .string(Self.personalSpacePolicy)],
+                    ]
+                )
+            } catch let createError as HTTPError where Self.xrpcErrorName(createError) == "SpaceAlreadyExists" {
+                // Created elsewhere in the meantime; carry on to the put.
+            }
+            _ = try await send(method: "POST", nsid: "com.atproto.space.putRecord", query: [], body: .object(body))
+        }
+    }
+
+    /// The XRPC error name in a failed response's body, or nil when the body
+    /// is not an XRPC error.
+    public static func xrpcErrorName(_ error: HTTPError) -> String? {
+        guard let json = try? JSONValue.parse(Data(error.body.utf8)) else { return nil }
+        return json["error"]?.stringValue
     }
 
     /// The PDS answers `RecordNotFound` ("Could not locate record") when

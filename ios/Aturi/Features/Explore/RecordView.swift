@@ -83,12 +83,14 @@ private struct RecordScreen: View {
                 )
                 switch model.identity {
                 case .idle, .loading:
-                    SkeletonRows(count: 6)
+                    pageSkeleton
                 case .failed(let message):
                     ExploreNotFoundPanel(
                         eyebrow: RecordModel.identityFailureEyebrow,
                         headline: RecordModel.identityFailureHeadline,
-                        message: model.identityFailureBody ?? message
+                        message: model.identityFailureBody ?? message,
+                        details: message,
+                        query: model.repo
                     ) {
                         model.reload()
                     }
@@ -97,15 +99,24 @@ private struct RecordScreen: View {
                 }
             }
             .padding(16)
+            /* Two loads in a row, identity then record, each swapping a
+               placeholder for content. */
+            .loadingTransition(model.identity.phase)
+            .loadingTransition(model.record.phase)
         }
         .background(theme.bgPrimary)
         .navigationTitle(model.decodedRkey)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                /* Icons only: the two share one Liquid Glass capsule, and
+                   Apple's guide asks for text or icons, not both, within a
+                   shared background. The label is still read by VoiceOver. */
                 if showsEditButton {
-                    Button("Edit") {
+                    Button {
                         showsEditor = true
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
                     }
                 }
                 if let url = shareURL {
@@ -169,7 +180,7 @@ private struct RecordScreen: View {
     private var recordBody: some View {
         switch model.record {
         case .idle, .loading:
-            SkeletonRows(count: 6)
+            pageSkeleton
         case .failed(let message):
             if let failure = model.failure {
                 RecordFailurePanel(failure: failure) {
@@ -187,11 +198,48 @@ private struct RecordScreen: View {
                 signInPrompt
             }
         case .loaded(let record):
-            ForEach(model.sections) { section in
-                sectionView(section, record: record)
+            /* The web's record page has no account card, so the author's
+               label and visibility checks head its side column
+               (`AuthorChecks`, e56c568). In one column the web orders it
+               with the rich preview, ahead of the record's data
+               (`SLOT_ORDER`), so it follows the preview here, or leads
+               when the record has none. */
+            let sections = model.sections
+            if !sections.contains(where: { $0.id == "richPreview" }) {
+                authorCard
             }
-            WaypointOpenRow(targets: waypointTargets)
+            ForEach(sections) { section in
+                sectionView(section, record: record)
+                if section.id == "richPreview" {
+                    authorCard
+                }
+            }
+            /* No "Open this record in" row: the web dropped it (6fa671a),
+               since picking an app is the universal link page's job, and
+               the copy card links there. */
             editChip
+        }
+    }
+
+    /// The same placeholder while the identity resolves and while the
+    /// record loads, so the second wait does not redraw the first.
+    private var pageSkeleton: some View {
+        RecordPageSkeleton(richCard: richCardSkeletonKind)
+    }
+
+    /// The rich card the record will get, known from its collection
+    /// before anything loads. Margin cards come with the record itself.
+    private var richCardSkeletonKind: RichCardSkeletonKind? {
+        if model.isPost { return .post }
+        if model.isProfileRecord { return .profile }
+        return nil
+    }
+
+    @ViewBuilder
+    private var authorCard: some View {
+        if let identity = model.identityBundle {
+            AccountChecksAuthorCard(identity: identity)
+                .id(identity.did)
         }
     }
 
@@ -209,6 +257,7 @@ private struct RecordScreen: View {
                     }
                 }
             }
+            .loadingTransition(model.isRichCardLoading)
         case "structuredJson":
             VStack(alignment: .leading, spacing: 8) {
                 if !section.hidden {
@@ -256,52 +305,66 @@ private struct RecordScreen: View {
                 /* Inside the explorer the card's own "view in the
                    explorer" footer would point at this very page. */
                 PostCardView(post: post, parent: parent, showsExplorerLink: false)
+            case .profile(let header):
+                /* The card's universal link is the one route out to the
+                   shareable profile page; the record's own universal link
+                   opens it as a generic record. */
+                RepoProfileCard(header: header) {
+                    router.open(.preview(AtUriComponents(identifier: header.handle ?? header.profile.did)))
+                }
             case .margin(let type, let record):
                 if let identity = model.identityBundle {
                     MarginRecordCard(type: type, record: record, identity: identity)
                 }
             }
-        } else if model.isPost {
-            switch model.postThread {
-            case .idle, .loading:
-                SkeletonRows(count: 3)
-            case .failed, .loaded:
-                /* No live post in the AppView: no card, as on the web. */
+        } else if model.isPost || model.isProfileRecord {
+            if model.isRichCardLoading, let kind = richCardSkeletonKind {
+                RichCardSkeleton(kind: kind)
+            } else {
+                /* No live post or profile in the AppView: no card, as on
+                   the web. */
                 EmptyView()
             }
         }
     }
 
-    @ViewBuilder
     private var engagementSection: some View {
-        switch model.engagement {
-        case .idle, .failed:
-            EmptyView()
-        case .loading:
-            SkeletonRows(count: 1)
-        case .loaded(let stats):
-            if !stats.isEmpty {
-                EngagementStrip(stats: stats)
+        Group {
+            switch model.engagement {
+            case .idle, .failed:
+                EmptyView()
+            case .loading:
+                EngagementStripSkeleton()
+            case .loaded(let stats):
+                if !stats.isEmpty {
+                    EngagementStrip(stats: stats)
+                }
             }
         }
+        .loadingTransition(model.engagement.phase)
     }
 
-    @ViewBuilder
     private var lexiconUsageSection: some View {
-        switch model.lexiconUsage {
-        case .idle, .failed:
-            EmptyView()
-        case .loading:
-            SkeletonRows(count: 1)
-        case .loaded(let summary):
-            LexiconUsageCardView(summary: summary)
+        Group {
+            switch model.lexiconUsage {
+            case .idle, .failed:
+                EmptyView()
+            case .loading:
+                LexiconUsageCardSkeleton()
+            case .loaded(let summary):
+                LexiconUsageCardView(summary: summary)
+            }
         }
+        .loadingTransition(model.lexiconUsage.phase)
     }
 
     @ViewBuilder
     private var copyRowSection: some View {
         if let row = model.copyRow {
+            /* Two headings, as on the web (f333fa5): values to copy, then
+               the ways out, so a link never reads as a copy button. */
             VStack(spacing: 0) {
+                copyCardHeading("Copy")
                 CopyRow(label: "AT URI", value: row.atUri)
                 Divider()
                 CopyRow(label: "DID", value: row.did)
@@ -318,19 +381,20 @@ private struct RecordScreen: View {
                     CopyRow(label: "JSON", value: json)
                 }
                 Divider()
+                copyCardHeading("Open")
                 Button {
                     openUniversalLinkPage()
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "globe")
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .foregroundStyle(theme.textTertiary)
                         Text(RecordModel.universalLinkPageLabel)
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .foregroundStyle(theme.textAccent)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.caption2)
+                            .font(AturiFont.caption2)
                             .foregroundStyle(theme.textTertiary)
                     }
                     .padding(.vertical, 10)
@@ -342,8 +406,15 @@ private struct RecordScreen: View {
                     OutboundLinkRow(
                         title: RecordModel.viewOnPdsLabel,
                         url: url.absoluteString,
-                        detail: "The raw record JSON from the PDS"
+                        detail: "Raw JSON"
                     )
+                }
+                /* Any tool with something to say about this kind of record
+                   (Inspect post, Inspect feed, Check publishing), under
+                   Open as on the web. */
+                ForEach(ToolLinks.forRecord(collection: model.collection, atUri: row.atUri, rkey: model.decodedRkey)) { link in
+                    Divider()
+                    ToolLinkRow(link: link)
                 }
             }
             .padding(.horizontal, 14)
@@ -352,10 +423,20 @@ private struct RecordScreen: View {
         }
     }
 
+    private func copyCardHeading(_ title: String) -> some View {
+        Text(title)
+            .font(AturiFont.sans(.footnote, weight: .bold))
+            .foregroundStyle(theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private var signInPrompt: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(RecordModel.signInPrompt)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .foregroundStyle(theme.textSecondary)
             Button("Sign in") {
                 showsSignIn = true
@@ -377,27 +458,6 @@ private struct RecordScreen: View {
             }
             .buttonStyle(.aturiSecondary)
         }
-    }
-
-    /// The picker groups narrowed by the model, flattened with the
-    /// featured recommendation first.
-    private var waypointTargets: [WaypointOpenTarget] {
-        var seen = Set<String>()
-        var out: [WaypointOpenTarget] = []
-        for group in model.waypoints {
-            for waypoint in group.waypoints where !seen.contains(waypoint.id) {
-                guard let url = model.url(for: waypoint) else { continue }
-                seen.insert(waypoint.id)
-                out.append(WaypointOpenTarget(waypoint: waypoint, url: url))
-            }
-        }
-        if let featuredId = model.featured?.id,
-           let index = out.firstIndex(where: { $0.id == featuredId }),
-           index > 0 {
-            let featured = out.remove(at: index)
-            out.insert(featured, at: 0)
-        }
-        return out
     }
 
     private func openUniversalLinkPage() {
@@ -426,15 +486,16 @@ private struct RecordFailurePanel: View {
                 .foregroundStyle(theme.textAccent)
             Text(failure.headline)
                 .font(AturiFont.title)
+                .tracking(AturiFont.titleTracking)
                 .foregroundStyle(theme.textPrimary)
             Text(failure.body)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let path = failure.lexiconPath, let label = failure.lexiconLinkLabel, let route = Route(explorePath: path) {
                 NavigationLink(value: route) {
                     Label(label, systemImage: "arrow.right")
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textAccent)
                 }
                 .buttonStyle(.plain)
@@ -451,7 +512,7 @@ private struct RecordFailurePanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)
             }
-            .font(.footnote)
+            .font(AturiFont.footnote)
             .foregroundStyle(theme.textTertiary)
         }
         .padding(16)
@@ -513,14 +574,14 @@ private struct EngagementStrip: View {
                 ForEach(stats) { stat in
                     HStack(spacing: 5) {
                         Image(systemName: symbol(for: stat.kind))
-                            .font(.caption)
+                            .font(AturiFont.caption)
                             .foregroundStyle(theme.textTertiary)
                         Text(stat.value.formatted())
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .monospacedDigit()
                             .foregroundStyle(theme.textPrimary)
                         Text(stat.label)
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .foregroundStyle(theme.textTertiary)
                     }
                     .accessibilityElement(children: .combine)
@@ -555,9 +616,17 @@ private struct LexiconUsageCardView: View {
                         UsageSparkline(data: summary.series, label: summary.sparklineLabel)
                     }
                 }
-                Label(LexiconUsageSummary.linkLabel, systemImage: "arrow.up.right")
-                    .font(.footnote)
-                    .foregroundStyle(theme.textAccent)
+                /* A chevron, not an outbound arrow: the card opens the
+                   lexicon's page inside the app, like RepoIdentityRow's
+                   "Browse <host>" row. */
+                HStack(spacing: 4) {
+                    Text(LexiconUsageSummary.linkLabel)
+                        .font(AturiFont.footnote)
+                        .foregroundStyle(theme.textAccent)
+                    Image(systemName: "chevron.right")
+                        .font(AturiFont.caption2)
+                        .foregroundStyle(theme.textTertiary)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -571,16 +640,236 @@ private struct LexiconUsageCardView: View {
     private func stat(_ systemImage: String, _ value: String, _ label: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
-                .font(.caption)
+                .font(AturiFont.caption)
                 .foregroundStyle(theme.textTertiary)
             Text(value)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .monospacedDigit()
                 .foregroundStyle(theme.textPrimary)
             Text(label)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .foregroundStyle(theme.textTertiary)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Placeholders
+
+/* Each laid out like the card it stands in for, as in
+   ExploreSkeletons.swift: change one with the other. */
+
+private enum RichCardSkeletonKind {
+    case post
+    case profile
+}
+
+/// The record page before the record lands, in the default section
+/// order: the rich card and its switch where the record has one, the
+/// author card, the field table and its switch, the raw JSON switch, then
+/// the copy card. Saved orders differ; the default is what most see.
+private struct RecordPageSkeleton: View {
+    let richCard: RichCardSkeletonKind?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let richCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    RichCardSkeleton(kind: richCard)
+                    switchLine(width: 110)
+                }
+            }
+            AuthorCardSkeleton()
+            VStack(alignment: .leading, spacing: 8) {
+                JSONTreeCardSkeleton()
+                switchLine(width: 130)
+            }
+            switchLine(width: 90)
+            CopyCardSkeleton()
+        }
+    }
+
+    /// An `ExploreTextSwitch` under a data view.
+    private func switchLine(width: CGFloat) -> some View {
+        SkeletonLine(AturiFont.caption, width: width)
+            .skeletonPulse()
+    }
+}
+
+/// The post card (`PostCardView` without its explorer footer, as on this
+/// page) or the profile card (`RepoProfileCard`).
+private struct RichCardSkeleton: View {
+    let kind: RichCardSkeletonKind
+
+    var body: some View {
+        switch kind {
+        case .post:
+            PostCardSkeleton()
+        case .profile:
+            ProfileCardSkeleton()
+        }
+    }
+}
+
+/// `PostCardView`'s main card: author row, a few lines of text, the
+/// counts. A reply's parent card is left out; most posts have none.
+private struct PostCardSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    SkeletonCircle(size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        SkeletonLine(AturiFont.sans(.body, weight: .semibold), width: 140)
+                        SkeletonLine(AturiFont.monoSmall, width: 120)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    SkeletonLine(AturiFont.body)
+                    SkeletonLine(AturiFont.body)
+                    SkeletonLine(AturiFont.body, width: 170)
+                }
+                Divider()
+                HStack(spacing: 18) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        SkeletonLine(AturiFont.footnote, width: 34)
+                    }
+                    Spacer(minLength: 0)
+                    SkeletonLine(AturiFont.caption, width: 44)
+                }
+            }
+        }
+    }
+}
+
+/// `AccountChecksAuthorCard`: the Author label, avatar and names, then the
+/// Labels and Visibility rows.
+private struct AuthorCardSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonLine(AturiFont.label, width: 56)
+                    .padding(.top, 12)
+                HStack(spacing: 10) {
+                    SkeletonCircle(size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: 130)
+                        SkeletonLine(AturiFont.monoSmall, width: 110)
+                    }
+                }
+                .padding(.vertical, 10)
+                Divider()
+                checkRow
+                Divider()
+                checkRow
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 4)
+        }
+    }
+
+    /// `AccountChecksRows`: the label in its 78pt column, then the answer.
+    private var checkRow: some View {
+        HStack(spacing: 8) {
+            SkeletonLine(AturiFont.label, width: 64)
+                .frame(width: 78, alignment: .leading)
+            SkeletonLine(AturiFont.footnote, width: 150)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// `JSONTreeView` in its card: the root's brace, its fields indented one
+/// level (one of them an open object), the closing brace.
+private struct JSONTreeCardSkeleton: View {
+    private static let lines: [(indent: CGFloat, width: CGFloat)] = [
+        (0, 24),
+        (16, 150), (16, 210), (16, 90),
+        (16, 110), (32, 180), (32, 140), (16, 12),
+        (16, 160),
+        (0, 12),
+    ]
+
+    var body: some View {
+        SkeletonCard(padding: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Self.lines.indices, id: \.self) { index in
+                    let line = Self.lines[index]
+                    SkeletonLine(AturiFont.monoSmall, width: line.width)
+                        .padding(.leading, line.indent)
+                }
+            }
+        }
+    }
+}
+
+/// The top of the copy card: the Copy heading and the first copy rows.
+/// The AT URI runs to two lines on a phone.
+private struct CopyCardSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonLine(AturiFont.sans(.footnote, weight: .bold), width: 40)
+                    .padding(.top, 10)
+                    .padding(.bottom, 2)
+                copyRow(labelWidth: 50, valueWidths: [nil, 140])
+                Divider()
+                copyRow(labelWidth: 28, valueWidths: [230])
+                Divider()
+                copyRow(labelWidth: 28, valueWidths: [180])
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+        }
+    }
+
+    /// `CopyRow`: the label over a mono value.
+    private func copyRow(labelWidth: CGFloat, valueWidths: [CGFloat?]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SkeletonLine(AturiFont.label, width: labelWidth)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(valueWidths.indices, id: \.self) { index in
+                    SkeletonLine(AturiFont.monoSmall, width: valueWidths[index])
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.trailing, 48)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// `EngagementStrip`: a row of counts in a card.
+private struct EngagementStripSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            HStack(spacing: 18) {
+                SkeletonLine(AturiFont.footnote, width: 96)
+                SkeletonLine(AturiFont.footnote, width: 86)
+                SkeletonLine(AturiFont.footnote, width: 70)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+    }
+}
+
+/// `LexiconUsageCardView`: the label, the two counts beside the
+/// sparkline, the link to the lexicon.
+private struct LexiconUsageCardSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                SkeletonLine(AturiFont.label, width: 110)
+                HStack(spacing: 16) {
+                    SkeletonLine(AturiFont.footnote, width: 90)
+                    SkeletonLine(AturiFont.footnote, width: 70)
+                    Spacer(minLength: 0)
+                    SkeletonBar(width: 90, height: 24, cornerRadius: 4)
+                }
+                SkeletonLine(AturiFont.footnote, width: 150)
+            }
+        }
     }
 }

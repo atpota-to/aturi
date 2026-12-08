@@ -115,10 +115,12 @@ export const REPO_SECTION_META: SectionMeta[] = [
     description: 'Handle, DID and PDS.',
     kind: 'record-data',
   },
+  // Once a block on the repo page, now its Stats tab (RepoExplorer,
+  // useRepoTabs): the id is the stored one, the words say what it shows.
   {
     id: 'repoGlance',
-    label: 'Repo at a glance',
-    description: 'Size, creation date and inbound activity tiles.',
+    label: 'Stats tab',
+    description: 'The repo page’s Stats tab: size, creation date and inbound activity tiles.',
     kind: 'helper',
   },
 ];

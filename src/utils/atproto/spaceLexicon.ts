@@ -34,7 +34,10 @@ const MAX_NAME_LENGTH = 64;
 
 export type SpaceTypeDeclaration = {
   nsid: string;
-  /** Human-readable name shown on consent screens. 1–64 chars. Required. */
+  /**
+   * Human-readable name shown on consent screens: the declaration's `title`,
+   * 1–64 chars, or the NSID when it has none.
+   */
   name: string;
   /** Developer-facing. Not shown to users by the protocol; we may show it. */
   description?: string;
@@ -66,9 +69,12 @@ export function parseSpaceTypeDeclaration(
   const main = asRecord(asRecord(root?.defs)?.main);
   if (!main || main.type !== SPACE_DEF_TYPE) return null;
 
-  const name = main.name;
+  // The beta calls the human name `title` and makes it optional; the alpha
+  // called it `name` and required it. Read either, and fall back to the NSID
+  // itself so a declaration without one still renders as something.
+  const titled = typeof main.title === 'string' ? main.title : main.name;
+  const name = typeof titled === 'string' && titled.length >= 1 && titled.length <= MAX_NAME_LENGTH ? titled : nsid;
   const key = main.key;
-  if (typeof name !== 'string' || name.length < 1 || name.length > MAX_NAME_LENGTH) return null;
   if (typeof key !== 'string' || key.length < 1) return null;
 
   const collections = Array.isArray(main.collections)
@@ -86,9 +92,10 @@ export function parseSpaceTypeDeclaration(
     declaration.description = main.description;
   }
 
-  // The localized-name map is keyed `name:lang` in the document — a field name
-  // the schema language reserves, not one that survives as a JS identifier.
-  const byLang = asRecord(main['name:lang']);
+  // The localized-name map is keyed `title:lang` (beta) or `name:lang` (alpha)
+  // in the document — a field name the schema language reserves, not one that
+  // survives as a JS identifier.
+  const byLang = asRecord(main['title:lang'] ?? main['name:lang']);
   if (byLang) {
     const entries = Object.entries(byLang).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string',

@@ -4,31 +4,28 @@ import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Settings2, Trash2 } from 'lucide-react';
 import {
-  createSimpleSpace,
-  deleteSimpleSpace,
-  updateSimpleSpace,
-  type SimpleSpaceConfig,
+  createSpace,
+  deleteSpace,
+  updateSpace,
+  type SpacePolicy,
   type SpaceTransport,
 } from '@/utils/atproto/spaceClient';
 import SpaceConfigFields from './SpaceConfigFields';
-import SpaceDialog, { DialogButton, dialogNoteStyle } from './SpaceDialog';
+import SpaceDialog, { DialogButton } from './SpaceDialog';
 import {
-  appAccessDraftEquals,
-  appAccessDraftFromConfig,
-  appAccessDraftToInput,
-  DEFAULT_APP_ACCESS_DRAFT,
   DEFAULT_POLICY_DRAFT,
   describeSpaceManageError,
+  policyChangeDiscardsState,
   policyDraftEquals,
-  policyDraftFromConfig,
+  policyDraftFromPolicy,
   policyDraftToInput,
-  type AppAccessDraft,
   type PolicyDraft,
-} from '@/utils/atproto/simpleSpaceConfig';
+} from '@/utils/atproto/spacePolicy';
 
 /**
  * The three things a space's authority can do to the space itself: change its
- * rules, adopt an address that has data but no configuration, and delete it.
+ * policy, create a space at an address that doesn't have one yet, and delete
+ * it.
  *
  * Every one of these is rendered by <ConfigSection>, which already knows
  * whether the visitor is the authority and holds the OAuth transport these
@@ -37,33 +34,29 @@ import {
  * the page has already answered once.
  */
 
-/** Reconfigure an existing space. */
+/** Change an existing space's policy. */
 export function ManageSpaceButton({
   space,
   transport,
-  config,
+  policy: storedPolicy,
   onUpdated,
 }: {
   space: string;
   transport: SpaceTransport;
-  config: SimpleSpaceConfig;
+  policy: SpacePolicy;
   onUpdated: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [policy, setPolicy] = useState<PolicyDraft>(() => policyDraftFromConfig(config.policy));
-  const [appAccess, setAppAccess] = useState<AppAccessDraft>(() =>
-    appAccessDraftFromConfig(config.appAccess),
-  );
+  const [policy, setPolicy] = useState<PolicyDraft>(() => policyDraftFromPolicy(storedPolicy));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Seeded from the config every time the form is opened rather than once at
-  // mount: an update that succeeded, or another session's, has to be what the
-  // next open starts from — otherwise a stale draft would be submitted back
-  // over it wholesale.
+  // Seeded from the stored policy every time the form is opened rather than
+  // once at mount: an update that succeeded, or another session's, has to be
+  // what the next open starts from. `updateSpace` replaces the policy
+  // wholesale, so a stale draft would be submitted back over it.
   function openForm() {
-    setPolicy(policyDraftFromConfig(config.policy));
-    setAppAccess(appAccessDraftFromConfig(config.appAccess));
+    setPolicy(policyDraftFromPolicy(storedPolicy));
     setError(null);
     setOpen(true);
   }
@@ -73,33 +66,20 @@ export function ManageSpaceButton({
     setError(null);
   }, []);
 
-  const currentPolicy = policyDraftFromConfig(config.policy);
-  const currentAppAccess = appAccessDraftFromConfig(config.appAccess);
-  const policyChanged = !policyDraftEquals(policy, currentPolicy);
-  const appAccessChanged = !appAccessDraftEquals(appAccess, currentAppAccess);
-  const policyInput = policyChanged ? policyDraftToInput(policy) : null;
-  const appAccessInput = appAccessChanged ? appAccessDraftToInput(appAccess) : null;
-
-  // A changed rule that won't convert is an incomplete one — a managing app
-  // with no DID, an allow list with no entries — so it blocks the save rather
-  // than being dropped from it.
-  const incomplete =
-    (policyChanged && policyInput === null) || (appAccessChanged && appAccessInput === null);
-  const submittable = (policyChanged || appAccessChanged) && !incomplete;
+  const current = policyDraftFromPolicy(storedPolicy);
+  const changed = !policyDraftEquals(policy, current);
+  const input = changed ? policyDraftToInput(policy) : null;
+  // A changed policy that won't convert is an incomplete one (a managing app
+  // with no DID), so it blocks the save rather than being dropped from it.
+  const submittable = changed && input !== null;
+  const discards = changed && policyChangeDiscardsState(current, policy);
 
   async function submit() {
-    if (!submittable) return;
+    if (!input) return;
     setBusy(true);
     setError(null);
     try {
-      await updateSimpleSpace(transport, {
-        space,
-        // Only what changed. `updateSpace` replaces a supplied rule wholesale,
-        // so sending both would rewrite an untouched one — which for an
-        // unrecognised rule means replacing it with a guess.
-        ...(policyInput ? { policy: policyInput } : {}),
-        ...(appAccessInput ? { appAccess: appAccessInput } : {}),
-      });
+      await updateSpace(transport, { space, policy: input });
       setOpen(false);
       setBusy(false);
       onUpdated();
@@ -111,8 +91,8 @@ export function ManageSpaceButton({
 
   return (
     <>
-      <button type="button" onClick={openForm} style={quietButtonStyle}>
-        <Settings2 size={12} /> Manage
+      <button type="button" onClick={openForm} className="fx-btn fx-btn-sm">
+        <Settings2 size={13} /> Manage
       </button>
 
       <SpaceDialog
@@ -120,7 +100,7 @@ export function ManageSpaceButton({
         onClose={close}
         busy={busy}
         title="Manage space"
-        description="Both rules are consulted when your server is asked for a credential. Changing them governs future requests; a credential already issued stays valid until it expires."
+        description="Changes apply to future credential requests. A credential already issued stays valid until it expires."
         error={error}
         footer={
           <>
@@ -136,25 +116,29 @@ export function ManageSpaceButton({
         <SpaceConfigFields
           policy={policy}
           onPolicyChange={setPolicy}
-          appAccess={appAccess}
-          onAppAccessChange={setAppAccess}
+          allowPersonal={current.kind === 'personal'}
           disabled={busy}
         />
+        {discards && (
+          <p className="fx-sp-dialog-note fx-sp-dialog-warn">
+            Leaving the member list discards it. Switching back later starts an
+            empty list.
+          </p>
+        )}
       </SpaceDialog>
     </>
   );
 }
 
 /**
- * Create the configuration for a space address that already has data.
+ * Create a space at the address being viewed.
  *
- * Writing to `at://you/space/<type>/<key>` materializes a permissioned repo
- * without creating a simplespace to govern it — there is no configuration until
- * someone asks for one, and no default to guess at. Until then `getSpace`
- * answers `SpaceNotFound` and the space cannot be administered at all, which is
- * indistinguishable from a broken page unless it is offered as the thing it is.
+ * In the beta a space has to exist before anything can be written to it, so
+ * an address with no space is simply empty. For its would-be authority that is
+ * a thing to offer, not an error to report: the type and key are already in the
+ * address, and only the policy needs choosing.
  */
-export function AdoptSpaceButton({
+export function CreateSpaceHereButton({
   spaceType,
   skey,
   transport,
@@ -167,7 +151,6 @@ export function AdoptSpaceButton({
 }) {
   const [open, setOpen] = useState(false);
   const [policy, setPolicy] = useState<PolicyDraft>(DEFAULT_POLICY_DRAFT);
-  const [appAccess, setAppAccess] = useState<AppAccessDraft>(DEFAULT_APP_ACCESS_DRAFT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,21 +159,14 @@ export function AdoptSpaceButton({
     setError(null);
   }, []);
 
-  const policyInput = policyDraftToInput(policy);
-  const appAccessInput = appAccessDraftToInput(appAccess);
-  const submittable = policyInput !== null && appAccessInput !== null;
+  const input = policyDraftToInput(policy);
 
   async function submit() {
-    if (!policyInput || !appAccessInput) return;
+    if (!input) return;
     setBusy(true);
     setError(null);
     try {
-      await createSimpleSpace(transport, {
-        type: spaceType,
-        skey,
-        policy: policyInput,
-        appAccess: appAccessInput,
-      });
+      await createSpace(transport, { spaceType, skey, policy: input });
       setOpen(false);
       setBusy(false);
       onCreated();
@@ -202,35 +178,29 @@ export function AdoptSpaceButton({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} style={quietButtonStyle}>
-        <Settings2 size={12} /> Configure this space
+      <button type="button" onClick={() => setOpen(true)} className="fx-btn fx-btn-sm">
+        <Settings2 size={13} /> Create this space
       </button>
 
       <SpaceDialog
         open={open}
         onClose={close}
         busy={busy}
-        title="Configure this space"
-        description="This address holds data but has no simplespace configuration, so there are no rules to enforce and no member list to keep. Giving it one leaves what has already been written where it is."
+        title="Create this space"
+        description="Your server will host a new space at this address, with you as its authority."
         error={error}
         footer={
           <>
             <DialogButton tone="quiet" onClick={close} disabled={busy}>
               Cancel
             </DialogButton>
-            <DialogButton onClick={submit} disabled={!submittable || busy} busy={busy}>
-              {busy ? 'Configuring…' : 'Configure'}
+            <DialogButton onClick={submit} disabled={input === null || busy} busy={busy}>
+              {busy ? 'Creating…' : 'Create'}
             </DialogButton>
           </>
         }
       >
-        <SpaceConfigFields
-          policy={policy}
-          onPolicyChange={setPolicy}
-          appAccess={appAccess}
-          onAppAccessChange={setAppAccess}
-          disabled={busy}
-        />
+        <SpaceConfigFields policy={policy} onPolicyChange={setPolicy} disabled={busy} />
       </SpaceDialog>
     </>
   );
@@ -240,11 +210,10 @@ export function AdoptSpaceButton({
  * Delete the space, behind a confirmation that says what that costs.
  *
  * The asymmetry is the part worth confirming and is stated in the dialog: the
- * authority's own repo in the space goes with it, because here the space host
- * and that repo's host are the same service, while every other member's repo
- * lives on their own PDS and is flagged rather than erased. So this ends the
- * space and loses your half of it, and leaves everyone else's writing on their
- * own servers.
+ * authority's own repo in the space goes with it, because the space host and
+ * that repo's host are the same PDS, while every other member's repo lives on
+ * their own PDS and is not erased. So this ends the space and loses your half
+ * of it, and leaves everyone else's writing on their own servers.
  */
 export function DeleteSpaceButton({
   space,
@@ -270,7 +239,7 @@ export function DeleteSpaceButton({
     setBusy(true);
     setError(null);
     try {
-      await deleteSimpleSpace(transport, { space });
+      await deleteSpace(transport, { space });
       setOpen(false);
       // Not `setBusy(false)`: this page is about to be replaced, and the space
       // it was reading no longer exists. Leaving the dialog idle-but-open for
@@ -287,14 +256,9 @@ export function DeleteSpaceButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{
-          ...quietButtonStyle,
-          background: 'var(--danger-soft)',
-          color: 'var(--danger)',
-          borderColor: 'var(--danger-border)',
-        }}
+        className="fx-btn fx-btn-sm fx-btn-danger"
       >
-        <Trash2 size={12} /> Delete
+        <Trash2 size={13} /> Delete
       </button>
 
       <SpaceDialog
@@ -314,33 +278,18 @@ export function DeleteSpaceButton({
           </>
         }
       >
-        <p style={dialogNoteStyle}>
+        <p className="fx-sp-dialog-note">
           Every read and write against{' '}
-          <code style={{ background: 'transparent', padding: 0, overflowWrap: 'anywhere' }}>
+          <code>
             {space}
           </code>{' '}
-          fails afterwards, and the address cannot be brought back by re-creating
-          it.
+          fails afterwards. This can’t be undone.
         </p>
-        <p style={dialogNoteStyle}>
-          Your own records in the space are deleted with it, because your server
-          is both the space’s host and yours. Other members’ records stay on
-          their own servers, marked as belonging to a deleted space.
+        <p className="fx-sp-dialog-note">
+          Your own records in the space are deleted with it. Other members’
+          records stay on their own servers.
         </p>
       </SpaceDialog>
     </>
   );
 }
-
-const quietButtonStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '0.4rem',
-  padding: '0.3rem 0.6rem',
-  background: 'var(--bg-tertiary)',
-  color: 'var(--text-secondary)',
-  border: '1px solid var(--border-subtle)',
-  fontFamily: 'var(--font-serif)',
-  fontSize: '0.8rem',
-  cursor: 'pointer',
-};

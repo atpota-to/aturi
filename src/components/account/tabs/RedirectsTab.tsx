@@ -51,34 +51,29 @@ export default function RedirectsTab() {
       <div className="settings-card-head">
         <h2 className="settings-card-title">Auto-redirect</h2>
         <p className="settings-card-sub">
-          Pick a client per kind of record and Aturi will open links in it
-          directly, instead of showing you the list. This skips Aturi&rsquo;s own
-          page — the preview, the picker, the explorer links — for the kinds you
-          configure. To see the page for one link, add <code>?stay=1</code> to
-          its URL; going back from a client never sends you out again.
+          Links open straight in the client you pick, skipping Aturi&rsquo;s page.
+          Add <code>?stay=1</code> to a link to see the page instead.
         </p>
       </div>
 
       <Toggle
         id="auto-redirect"
         label="Open links in my preferred client"
-        description="Off by default. Nothing is redirected until you choose a client below."
+        description="Only for kinds with a client chosen below."
         checked={enabled}
         onChange={(next) => update((p) => setAutoRedirect(p, next))}
       />
 
       {rows.length === 0 ? (
         <p className="settings-card-sub">
-          No client families to configure yet. Waypoints are only offered here
-          once they&rsquo;re visible in your picker — check the{' '}
-          <strong>Waypoints</strong> tab.
+          Nothing to configure. Only waypoints in your groups are offered here.
         </p>
       ) : (
         rows.map(({ family, destinations }) => {
           const meta = COMPAT_FAMILIES[family];
           const current = prefs.favoriteByFamily?.[family] ?? '';
           return (
-            <div className="settings-toggle-row" key={family}>
+            <div className={`settings-toggle-row${enabled ? '' : ' is-gated'}`} key={family}>
               <label className="settings-toggle-label" htmlFor={`redirect-${family}`}>
                 <span className="settings-toggle-label-text">{meta?.name ?? family}</span>
                 {meta?.description && (
@@ -92,17 +87,7 @@ export default function RedirectsTab() {
                 onChange={(e) =>
                   update((p) => setFavoriteForFamily(p, family, e.target.value || null))
                 }
-                style={{
-                  flexShrink: 0,
-                  padding: '0.4rem 0.5rem',
-                  fontSize: '0.85rem',
-                  fontFamily: 'var(--font-serif)',
-                  color: 'var(--text-primary)',
-                  background: 'var(--bg-primary)',
-                  border: '1px solid var(--border-medium)',
-                  opacity: enabled ? 1 : 0.5,
-                  cursor: enabled ? 'pointer' : 'not-allowed',
-                }}
+                className="settings-select"
               >
                 <option value="">Don&rsquo;t redirect</option>
                 {destinations.map((d) => (
