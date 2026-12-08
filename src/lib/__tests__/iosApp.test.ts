@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   IOS_BUNDLE_ID,
   IOS_METADATA_SCOPE,
+  IOS_PREFERENCES_SPACE_SCOPE,
   IOS_OAUTH_REDIRECT_URI,
   buildAppleAppSiteAssociation,
   buildIosClientMetadata,
@@ -15,16 +16,20 @@ test('the iOS scope string is pinned, so the Swift constant can be checked again
   // the app fails PAR validation with an unknown-scope error.
   assert.equal(
     IOS_METADATA_SCOPE,
-    'atproto rpc:*?aud=did:web:api.bsky.app%23bsky_appview repo:*?action=create repo:*?action=update repo:*?action=delete blob:*/*',
+    'atproto rpc:*?aud=did:web:api.bsky.app%23bsky_appview repo:*?action=create repo:*?action=update repo:*?action=delete blob:*/* space:to.aturi.preferences?collection=to.aturi.actor.preferences&manage=create',
   );
 });
 
-test('the iOS scope is a subset of the web scope, minus the space tokens', () => {
+test('the iOS scope is the web scope minus its space tokens, plus the settings space token', () => {
   const web = new Set(METADATA_SCOPE.split(' '));
   for (const token of IOS_METADATA_SCOPE.split(' ')) {
-    assert.ok(web.has(token), `${token} is not advertised by the web client`);
-    assert.ok(!token.startsWith('space:'), `${token} is a space scope`);
+    if (token.startsWith('space:')) {
+      assert.equal(token, IOS_PREFERENCES_SPACE_SCOPE, `${token} is a space scope the app does not use`);
+    } else {
+      assert.ok(web.has(token), `${token} is not advertised by the web client`);
+    }
   }
+  assert.ok(IOS_METADATA_SCOPE.split(' ').includes(IOS_PREFERENCES_SPACE_SCOPE));
 });
 
 test('native client metadata uses the reverse-domain scheme redirect', () => {
