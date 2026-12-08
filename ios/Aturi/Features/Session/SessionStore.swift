@@ -90,8 +90,8 @@ final class SessionStore: SessionStoring, PreferencesSync {
     private static let sessionAccount = "session"
     private static let pendingAccount = "pending-authorization"
     /// The redirect's custom scheme, read off the client metadata so the
-    /// two cannot drift.
-    private static let callbackScheme = URL(string: OAuthClientMetadata.nativeRedirectURI)?.scheme ?? "to.aturi"
+    /// two cannot drift (a debug override signs in with its own scheme).
+    private static let callbackScheme = URL(string: clientMetadata.redirectURI)?.scheme ?? "to.aturi"
     /// How long before expiry the timer refreshes. Longer than the
     /// one-minute leeway `isExpired` applies on use, so a token is normally
     /// renewed in the background before any call has to wait on it.
@@ -100,6 +100,15 @@ final class SessionStore: SessionStoring, PreferencesSync {
     private(set) var state: SessionState = .signedOut
     private(set) var phase: SignInPhase = .idle
     private(set) var syncStatus: PreferencesSyncStatus = .idle
+    /// A public settings record is still on the PDS after moving to the
+    /// private space: the session could not delete it.
+    private(set) var publicPreferencesRemain = false
+
+    /// Where signed-in preferences are synced, decided by the granted scope;
+    /// nil when signed out.
+    var preferencesStorage: PreferencesStorage? {
+        state.session.map { PreferencesStorage.decide(grantedScope: $0.scope) }
+    }
 
     @ObservationIgnored private let keychain: KeychainStore
     @ObservationIgnored private let http: HTTPClient
@@ -131,9 +140,24 @@ final class SessionStore: SessionStoring, PreferencesSync {
         self.identity = identity
         self.keychain = keychain
         self.nonces = nonces
-        self.client = OAuthClient(http: http, metadata: .native, nonces: nonces)
+        self.client = OAuthClient(http: http, metadata: Self.clientMetadata, nonces: nonces)
         preferences?.sync = self
         restore()
+    }
+
+    /// The client the app signs in as. Debug builds can borrow another
+    /// deployment's metadata to try scopes before production declares
+    /// them: `defaults write to.aturi.app AturiOAuthOrigin https://testing.aturi.to`
+    /// (sign out first: a session only refreshes under the client that
+    /// minted it). Release builds are always aturi.to.
+    private static var clientMetadata: OAuthClientMetadata {
+        #if DEBUG
+        if let origin = UserDefaults.standard.string(forKey: "AturiOAuthOrigin"),
+           origin.hasPrefix("https://") {
+            return .native(origin: origin)
+        }
+        #endif
+        return .native
     }
 
     // MARK: SessionStoring
@@ -159,6 +183,13 @@ final class SessionStore: SessionStoring, PreferencesSync {
         }
 
         phase = .discovering
+        /* A space token goes only to a PDS that serves spaces: one that
+           does not may refuse the whole authorization over it. */
+        var requested = scope
+        if !scope.isDisjoint(with: Scopes.spaceScopeIds) {
+            let spaces = await PDSServer(http: http).supportsSpaces(pds: pds.absoluteString)
+            requested = Scopes.requestedScopeIds(scope, spacesServer: spaces)
+        }
         /* A fresh key per sign-in: the tokens are bound to it, and a key
            reused across accounts would let one session's proofs stand in
            for another's. */
@@ -166,7 +197,7 @@ final class SessionStore: SessionStoring, PreferencesSync {
         let request = try await client.beginAuthorization(
             did: bundle.did,
             pds: pds,
-            scope: Scopes.buildScopeString(scope),
+            scope: Scopes.buildScopeString(requested),
             key: key,
             handleHint: Self.loginHint(typed: handle, resolved: bundle.handle)
         )
@@ -276,13 +307,13 @@ final class SessionStore: SessionStoring, PreferencesSync {
         }
     }
 
+    /// One write to wherever sync goes. In space mode that is only the
+    /// space: falling back to the public record would undo the move.
     private func push(_ value: JSONValue) async {
-        guard state.isSignedIn else { return }
+        guard let storage = preferencesStorage else { return }
         syncStatus = .syncing
         do {
-            _ = try await withAuthenticatedPDS { pds in
-                try await pds.writePreferencesRecord(value)
-            }
+            try await PreferencesMirror.push(value, to: SessionPreferencesRemote(store: self), storage: storage)
             syncStatus = .idle
         } catch {
             if state.isSignedIn {
@@ -291,17 +322,16 @@ final class SessionStore: SessionStoring, PreferencesSync {
         }
     }
 
-    /// The provider's sign-in reconciliation: read the PDS record, let the
-    /// store decide between it and local (remote wins when it is at least
-    /// as new; otherwise local stands), and push local up when the store
-    /// says the PDS copy is behind or missing.
+    /// The provider's sign-in reconciliation (`PreferencesMirror.reconcile`):
+    /// with the public record, read it, let the store decide between it and
+    /// local, and push local up when the record is behind or missing; with
+    /// the private space, fold any public copy into the space and delete it
+    /// once the space copy reads back. A failed read writes nothing.
     private func syncPreferences() async {
-        guard state.isSignedIn else { return }
+        guard let storage = preferencesStorage else { return }
         syncStatus = .syncing
+        publicPreferencesRemain = false
         do {
-            let remote = try await withAuthenticatedPDS { pds in
-                try await pds.readPreferencesRecord()
-            }
             let store: PreferencesStore
             if let preferences {
                 store = preferences
@@ -309,13 +339,12 @@ final class SessionStore: SessionStoring, PreferencesSync {
                 store = PreferencesStore()
                 mergedWithoutStore = true
             }
-            let outcome = store.load(fromRemote: remote.map { Preferences(recordValue: $0) })
-            if case .keptLocal(pushToRemote: true) = outcome {
-                let value = store.prefs.toRecordValue()
-                _ = try await withAuthenticatedPDS { pds in
-                    try await pds.writePreferencesRecord(value)
-                }
-            }
+            let report = try await PreferencesMirror.reconcile(
+                store,
+                remote: SessionPreferencesRemote(store: self),
+                storage: storage
+            )
+            publicPreferencesRemain = report.publicCopyRemains
             syncStatus = .idle
         } catch {
             if state.isSignedIn {
@@ -361,6 +390,7 @@ final class SessionStore: SessionStoring, PreferencesSync {
         key = nil
         state = .signedOut
         syncStatus = .idle
+        publicPreferencesRemain = false
         try? keychain.delete(account: Self.sessionAccount)
     }
 
@@ -433,7 +463,7 @@ final class SessionStore: SessionStoring, PreferencesSync {
 
     /// Run one authenticated call, and once more with a refreshed token
     /// when the PDS rejected the credential rather than the request.
-    private func withAuthenticatedPDS<T>(_ operation: (AuthenticatedPDS) async throws -> T) async throws -> T {
+    fileprivate func withAuthenticatedPDS<T>(_ operation: (AuthenticatedPDS) async throws -> T) async throws -> T {
         let pds = try await authenticatedPDS()
         do {
             return try await operation(pds)
@@ -541,6 +571,32 @@ final class SessionStore: SessionStoring, PreferencesSync {
     private func clearPending() {
         pending = nil
         try? keychain.delete(account: Self.pendingAccount)
+    }
+}
+
+/// The mirror's calls through the session, so each one refreshes an expired
+/// token first and retries once when the PDS rejects the credential.
+private struct SessionPreferencesRemote: PreferencesRemote {
+    let store: SessionStore
+
+    func readPublicPreferences() async throws -> JSONValue? {
+        try await store.withAuthenticatedPDS { try await $0.readPreferencesRecord() }
+    }
+
+    func writePublicPreferences(_ value: JSONValue) async throws {
+        _ = try await store.withAuthenticatedPDS { try await $0.writePreferencesRecord(value) }
+    }
+
+    func deletePublicPreferences() async throws {
+        try await store.withAuthenticatedPDS { try await $0.deletePublicPreferencesRecord() }
+    }
+
+    func readSpacePreferences() async throws -> JSONValue? {
+        try await store.withAuthenticatedPDS { try await $0.readPreferencesFromSpace() }
+    }
+
+    func writeSpacePreferences(_ value: JSONValue) async throws {
+        try await store.withAuthenticatedPDS { try await $0.writePreferencesToSpace(value) }
     }
 }
 

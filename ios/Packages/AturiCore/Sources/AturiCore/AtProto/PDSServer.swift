@@ -242,6 +242,66 @@ public struct PDSServer: Sendable {
         guard let base = baseURL(pds) else { throw PDSClientError.invalidBase(pds) }
         return base
     }
+
+    // MARK: Spaces support
+
+    /// Answers are kept ten minutes per host, as on the web: the sign-in
+    /// picker and the sign-in itself both ask, a few seconds apart.
+    private static let spacesSupport = TTLCache<String, Bool>(ttl: 10 * 60)
+
+    /// Whether a PDS serves the `com.atproto.space.*` methods. Port of
+    /// `pdsSupportsSpaces` in `src/utils/atproto/spaceIdentity.ts`.
+    ///
+    /// Nothing in atproto advertises this before sign-in, so it is inferred
+    /// two ways. The reference PDS's `_health` reports a `spacesMigration`
+    /// object on every build that has spaces, which is the cheap first check.
+    /// Otherwise a space method is asked a malformed question: a host that has
+    /// the method rejects the parameter or the missing credential in its own
+    /// words, while one that does not forwards the unknown method to the
+    /// AppView (`AuthMissing`) or says it does not exist.
+    ///
+    /// Any failure answers `false`: "couldn't confirm" and "no" lead to the
+    /// same thing, which is not requesting a space scope.
+    public func supportsSpaces(pds: String) async -> Bool {
+        guard let base = PDSServer.baseURL(pds) else { return false }
+        let key = base.absoluteString
+        if let cached = await Self.spacesSupport.get(key) {
+            return cached
+        }
+        let supported = await probeSpaces(base)
+        await Self.spacesSupport.set(key, supported)
+        return supported
+    }
+
+    /// `supportsSpaces` for the PDS a handle or DID lives on, which is what a
+    /// sign-in picker has in hand. False when the account does not resolve.
+    public func supportsSpaces(account: String, identity: IdentityResolver = .shared) async -> Bool {
+        guard let bundle = try? await identity.resolveIdentifier(account) else { return false }
+        return await supportsSpaces(pds: bundle.pds)
+    }
+
+    private func probeSpaces(_ base: URL) async -> Bool {
+        if let health = try? await http.getJSONValue(from: makeURL(base, path: "/xrpc/_health"), refuseRedirects: true),
+           health["spacesMigration"]?.objectValue != nil {
+            return true
+        }
+        let url = makeURL(base, path: "/xrpc/com.atproto.space.getSpace", query: [("space", "-")])
+        let status: Int
+        let body: String
+        do {
+            let (data, response) = try await http.get(url, headers: ["Accept": "application/json"], refuseRedirects: true)
+            status = response.statusCode
+            body = String(decoding: data, as: UTF8.self)
+        } catch let error as HTTPError {
+            status = error.status
+            body = error.body
+        } catch {
+            return false
+        }
+        if status == 404 || status == 501 { return false }
+        let name = (try? JSONValue.parse(Data(body.utf8)))?["error"]?.stringValue ?? ""
+        return !name.isEmpty && name != "AuthMissing" && name != "MethodNotImplemented"
+    }
 }
 
 /// A PDS base string that cannot be turned into a URL. The web builds these

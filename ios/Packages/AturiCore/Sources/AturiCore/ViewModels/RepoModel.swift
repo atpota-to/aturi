@@ -657,6 +657,10 @@ public final class RepoModel {
     /// Lexicon filter text.
     public var filter = ""
     public var commonFilter: CollectionCommonFilter = .all
+    /// The namespace folder open in the Files display (`?ns=` on the web),
+    /// or nil at the top. Kept here rather than in the tab's view state so
+    /// opening a collection and coming back lands in the same folder.
+    public var openNamespace: String?
     /// Per-group open-state overrides keyed by group key; a missing key
     /// falls back to the `collectionGroupsCollapsedByDefault` preference.
     public private(set) var openOverrides: [String: Bool] = [:]
@@ -1082,6 +1086,17 @@ public final class RepoModel {
 
     public var groups: [CollectionGrouping.MajorGroup] {
         CollectionGrouping.groupHierarchically(groupSource, filter: filter)
+    }
+
+    /// What the Files display draws its folders from (`folderSource` in
+    /// CollectionsTab.tsx): every collection, pins included since folders
+    /// have no Pinned section, narrowed only by the cross-repo filter. The
+    /// text filter is the folders' own business, as it reads differently
+    /// at the top and inside a namespace.
+    public var folderSource: [String] {
+        guard let list = collections.value else { return [] }
+        guard commonFilter != .all, let mine = viewerCollections else { return list }
+        return list.filter { commonFilter == .mutual ? mine.contains($0) : !mine.contains($0) }
     }
 
     /// The cross-repo filter only makes sense when signed in and viewing

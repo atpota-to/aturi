@@ -432,13 +432,15 @@ final class OAuthCheckerScopesTests: XCTestCase {
         XCTAssertEqual(OAuthCheckerScopes.analyze("").problems, [])
     }
 
-    /// The web checks its own metadata scope; the app's (`Scopes`, which
-    /// leaves out the proposed space permissions) has to read cleanly too.
+    /// The web checks its own metadata scope; the app's (`Scopes`) has to
+    /// read cleanly too, space permissions aside: `space:` is a proposal the
+    /// permission spec does not list yet, so the checker calls it unknown.
     func testTheAppsOwnMetadataScopeReadsCleanly() {
         let analysis = OAuthCheckerScopes.analyze(Scopes.metadataScope)
         XCTAssertEqual(analysis.problems, [])
         for scope in analysis.scopes {
-            XCTAssertEqual(scope.status, .valid, "\(scope.raw): \(scope.problems.joined(separator: " "))")
+            let expected: OAuthCheckerScopes.Validity = scope.raw.hasPrefix("space:") ? .unknown : .valid
+            XCTAssertEqual(scope.status, expected, "\(scope.raw): \(scope.problems.joined(separator: " "))")
         }
     }
 

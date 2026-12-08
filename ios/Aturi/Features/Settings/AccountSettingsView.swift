@@ -108,11 +108,11 @@ private struct AccountSignedInView: View {
                 CopyRow(label: "PDS", value: account.pds.host(percentEncoded: false) ?? account.pds.absoluteString)
 
                 Button {
-                    router.open(.repo(account.did), in: .explore)
+                    router.show(.profile)
                 } label: {
-                    Label("My repo", systemImage: "binoculars")
+                    Label("Open Profile", systemImage: "person.crop.circle")
                 }
-                .accessibilityHint("Opens your repository in the explorer")
+                .accessibilityHint("Opens your repository on the Profile tab")
             }
 
             SettingsSection(
@@ -134,7 +134,7 @@ private struct AccountSignedInView: View {
                 }
             }
 
-            SettingsSection("Sync") {
+            SettingsSection("Sync", footer: syncFooter) {
                 syncStatus
             }
 
@@ -171,6 +171,25 @@ private struct AccountSignedInView: View {
         }
     }
 
+    /// Where sync goes, for the status copy. Mirrors `SyncStatus` in
+    /// `AccountTab.tsx`: a personal space is private to the account, and the
+    /// public record is readable by anyone, which people should be told.
+    private var storage: PreferencesStorage? {
+        (sessionStore as? SessionStore)?.preferencesStorage
+    }
+
+    private var syncFooter: String? {
+        guard syncsToPDS, let store = sessionStore as? SessionStore else { return nil }
+        switch store.preferencesStorage {
+        case .publicRecord:
+            return "These settings are stored as a public record, so anyone can read them. If your server supports spaces, sign in again with \u{201C}Sync settings privately\u{201D} on to move them into a private space."
+        case .space where store.publicPreferencesRemain:
+            return "An older public copy of your settings couldn\u{2019}t be removed, most likely because this session can\u{2019}t delete records. Sign in again with \u{201C}Delete\u{201D} on to remove it."
+        default:
+            return nil
+        }
+    }
+
     @ViewBuilder
     private var syncStatus: some View {
         if !syncsToPDS {
@@ -183,7 +202,7 @@ private struct AccountSignedInView: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Syncing preferences to your PDS")
+                Text(storage == .space ? "Syncing preferences to a private space on your PDS" : "Syncing preferences to your PDS")
                     .font(AturiFont.footnote)
                     .foregroundStyle(theme.textSecondary)
             }
@@ -232,6 +251,8 @@ private struct AccountSignInView: View {
 
     @State private var handle = ""
     @State private var selected: Set<ScopeId> = Scopes.defaultScopeIds
+    /// Whether the typed account's PDS serves spaces; nil while unknown.
+    @State private var spacesServer: Bool?
     @State private var busy = false
     @State private var errorMessage: String?
 
@@ -250,21 +271,14 @@ private struct AccountSignInView: View {
 
     var body: some View {
         List {
-            /* A plain section rather than SettingsSection: the shared field
-               draws its own rounded background and suggestion card, so the
-               row gives up its cell chrome instead of nesting one rounded
-               box inside another. */
-            Section {
-                HandleTypeaheadField(text: $handle, disabled: busy, onSubmit: submit)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            } header: {
-                Text("Sign in to sync")
-                    .foregroundStyle(theme.textTertiary)
-            } footer: {
-                Text("Optional. Without it, settings stay on this device.")
-                    .font(AturiFont.footnote)
-                    .foregroundStyle(theme.textSecondary)
+            /* A list row like the permissions below it: the row is the
+               field's surface, so it takes the section's corners. A field
+               drawing its own rounded box here was clipped by them. */
+            SettingsSection(
+                "Sign in to sync",
+                footer: "Optional. Without it, settings stay on this device."
+            ) {
+                HandleTypeaheadField(text: $handle, disabled: busy, chrome: .listRow, onSubmit: submit)
             }
 
             SettingsSection(
@@ -272,16 +286,17 @@ private struct AccountSignInView: View {
                 footer: "Reading records is always allowed: your repo is public."
             ) {
                 ForEach(Scopes.granular) { scope in
-                    Toggle(isOn: scopeBinding(scope.id)) {
+                    let available = scope.isAvailable(spacesServer: spacesServer)
+                    Toggle(isOn: scopeBinding(scope.id, available: available)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(scope.label)
-                                .foregroundStyle(theme.textPrimary)
-                            Text(scope.hint)
+                                .foregroundStyle(available ? theme.textPrimary : theme.textTertiary)
+                            Text(scope.pickerHint(spacesServer: spacesServer, checking: spacesServer == nil && !trimmedHandle.isEmpty))
                                 .font(AturiFont.footnote)
                                 .foregroundStyle(theme.textSecondary)
                         }
                     }
-                    .disabled(busy)
+                    .disabled(busy || !available)
                 }
             }
 
@@ -327,11 +342,35 @@ private struct AccountSignInView: View {
                something else it no longer describes anything on screen. */
             errorMessage = nil
         }
+        .task(id: trimmedHandle) {
+            await checkSpaces(for: trimmedHandle)
+        }
     }
 
-    private func scopeBinding(_ id: ScopeId) -> Binding<Bool> {
+    /// The sheet's spaces check, once typing pauses: the private-settings
+    /// row becomes switchable, and ticked, only for an account whose PDS
+    /// serves spaces.
+    private func checkSpaces(for account: String) async {
+        guard !account.isEmpty else {
+            spacesServer = nil
+            return
+        }
+        /* The last answer stands while typing; clearing it on every
+           keystroke flipped the private-settings switch off and on. */
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        spacesServer = nil
+        let supported = await PDSServer().supportsSpaces(account: account)
+        guard !Task.isCancelled else { return }
+        spacesServer = supported
+        if supported {
+            selected.formUnion(Scopes.defaultScopeIds(spacesServer: true))
+        }
+    }
+
+    private func scopeBinding(_ id: ScopeId, available: Bool) -> Binding<Bool> {
         Binding(
-            get: { selected.contains(id) },
+            get: { available && selected.contains(id) },
             set: { on in
                 /* The keyboard would otherwise stay up over the rest of the
                    form; the field's focus is its own, so it is dropped

@@ -195,4 +195,47 @@ final class PDSServerTests: XCTestCase {
         }
         XCTAssertTrue(transport.requests.isEmpty)
     }
+
+    // MARK: supportsSpaces
+
+    /// Each case uses its own host: answers are cached per host for the run.
+    func testSpacesSupportIsReadOffHealthFirst() async {
+        let transport = ServerRoutedTransport([
+            ("/xrpc/_health", .init(status: 200, body: #"{"version":"0.4.300","spacesMigration":{"done":true}}"#)),
+        ])
+        let supported = await server(transport).supportsSpaces(pds: "https://spaces-health.test")
+        XCTAssertTrue(supported)
+        XCTAssertEqual(transport.urls, ["https://spaces-health.test/xrpc/_health"])
+    }
+
+    func testSpacesSupportFallsBackToAMalformedProbe() async {
+        let answeredInItsOwnWords = ServerRoutedTransport([
+            ("/xrpc/_health", .init(status: 200, body: #"{"version":"1"}"#)),
+            ("com.atproto.space.getSpace", .init(status: 400, body: #"{"error":"InvalidRequest","message":"bad space"}"#)),
+        ])
+        let supported = await server(answeredInItsOwnWords).supportsSpaces(pds: "https://spaces-probe.test")
+        XCTAssertTrue(supported)
+        XCTAssertEqual(answeredInItsOwnWords.urls.last, "https://spaces-probe.test/xrpc/com.atproto.space.getSpace?space=-")
+
+        for (host, reply) in [
+            ("no-spaces-appview.test", ServerRoutedTransport.Reply(status: 401, body: #"{"error":"AuthMissing"}"#)),
+            ("no-spaces-unknown.test", ServerRoutedTransport.Reply(status: 501, body: #"{"error":"MethodNotImplemented"}"#)),
+            ("no-spaces-404.test", ServerRoutedTransport.Reply(status: 404, body: "Not Found")),
+            ("no-spaces-empty.test", ServerRoutedTransport.Reply(status: 400, body: "nope")),
+        ] {
+            let transport = ServerRoutedTransport([("com.atproto.space.getSpace", reply)])
+            let answer = await server(transport).supportsSpaces(pds: "https://\(host)")
+            XCTAssertFalse(answer, host)
+        }
+    }
+
+    func testSpacesSupportIsCachedPerHost() async {
+        let transport = ServerRoutedTransport([
+            ("/xrpc/_health", .init(status: 200, body: #"{"spacesMigration":{}}"#)),
+        ])
+        let pds = server(transport)
+        _ = await pds.supportsSpaces(pds: "https://spaces-cached.test")
+        _ = await pds.supportsSpaces(pds: "https://spaces-cached.test/")
+        XCTAssertEqual(transport.urls.count, 1)
+    }
 }
