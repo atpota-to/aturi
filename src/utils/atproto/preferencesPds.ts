@@ -35,6 +35,7 @@
  *   }>
  *   autoRedirect?: boolean          // skip the picker and open the favorite client
  *   favoriteByFamily?: Record<string, string>  // compat family → waypoint id
+ *   followDeclaredClients?: boolean   // fill empty families from to.aturi.client.declaration; unset → true
  *   waypointLayout?: 'dense' | 'grid' | 'classic'  // picker layout; unknown → 'dense'
  *   knownWaypointIds?: string[]       // built-ins the user has been notified about
  *   lastSeenReleaseId?: string        // newest release whose notes were seen
@@ -250,6 +251,7 @@ function buildPreferencesRecord(prefs: Preferences): Record<string, unknown> {
     // record written here means the same thing when the extension reads it.
     autoRedirect: prefs.autoRedirect,
     favoriteByFamily: prefs.favoriteByFamily,
+    followDeclaredClients: prefs.followDeclaredClients,
     waypointLayout: prefs.waypointLayout,
     knownWaypointIds: prefs.knownWaypointIds,
     lastSeenReleaseId: prefs.lastSeenReleaseId,
