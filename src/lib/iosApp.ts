@@ -33,13 +33,25 @@ export const IOS_CLIENT_METADATA_PATH = '/oauth-client-metadata-ios.json';
 export const IOS_OAUTH_REDIRECT_URI = 'to.aturi:/oauth/callback';
 
 /**
+ * The one `space:` token the iOS app asks for: its own settings space
+ * (`to.aturi.preferences`), the settings collection in it, and permission to
+ * create that space. The app syncs settings through this personal space, and
+ * PAR rejects a requested token the metadata does not declare, so the
+ * metadata has to carry it before a build that requests it can sign in.
+ * Must match `Scopes.preferencesSpaceScope` in the iOS package.
+ */
+export const IOS_PREFERENCES_SPACE_SCOPE =
+  'space:to.aturi.preferences?collection=to.aturi.actor.preferences&manage=create';
+
+/**
  * The web client advertises the permissioned-data (`space:`) scopes so its
- * picker can offer them; the iOS app has no spaces UI, so its metadata leaves
- * them out and the runtime request can never include one.
+ * picker can offer them; the iOS app has no explorer UI for spaces, so its
+ * metadata leaves those out and declares only the private-settings token.
  */
 export const IOS_METADATA_SCOPE = [
   BASE_SCOPE,
   ...GRANULAR_SCOPES.filter((s) => !SPACE_SCOPE_IDS.has(s.id)).map((s) => s.scope),
+  IOS_PREFERENCES_SPACE_SCOPE,
 ].join(' ');
 
 /**
