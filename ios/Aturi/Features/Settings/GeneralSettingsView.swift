@@ -49,13 +49,8 @@ struct GeneralSettingsView: View {
                 "Dark or light",
                 footer: "Saved on this device."
             ) {
-                Picker("Appearance", selection: appearance) {
-                    ForEach(Appearance.allCases) { option in
-                        Text(option.label).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.vertical, 4)
+                AturiSegmented("Appearance", selection: appearance, fills: true) { $0.label }
+                    .padding(.vertical, 4)
             }
 
             SettingsSection("Picker layout") {
@@ -84,12 +79,11 @@ struct GeneralSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Show pinned section on")
                         .foregroundStyle(theme.textPrimary)
-                    Picker("Pin scope", selection: preferences.settingsBinding({ $0.pinScope }, { $0.setPinScope($1) })) {
-                        ForEach(PinScope.allCases, id: \.self) { scope in
-                            Text(Self.scopeLabel(scope)).tag(scope)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    AturiSegmented(
+                        "Pin scope",
+                        selection: preferences.settingsBinding({ $0.pinScope }, { $0.setPinScope($1) }),
+                        fills: true
+                    ) { Self.scopeLabel($0) }
                     Text("My repo: your account only. Every repo: one list everywhere. Separate: one list for yours, one for everyone else\u{2019}s.")
                         .font(AturiFont.footnote)
                         .foregroundStyle(theme.textSecondary)

@@ -48,6 +48,10 @@ struct LexiconDetailView: View {
                 MicrocosmCredit()
             }
             .padding(16)
+            /* On the page rather than each card, so the cards below one
+               that grows move with it. A window change keeps the activity
+               `.loaded` (the old figures stay up), so it does not fade. */
+            .loadingTransition([model.activity.phase, model.siblings.phase, model.samples.phase])
         }
         .scrollDismissesKeyboard(.interactively)
         .background(theme.bgPrimary)
@@ -163,27 +167,48 @@ struct LexiconDetailView: View {
     }
 
     private var windowPicker: some View {
-        @Bindable var model = model
-        return HStack(spacing: 8) {
-            /* Labelled, as the web's is: it governs the tiles and chart. */
-            Text("Last \(model.window.label) \u{00B7} change vs the \(model.window.label) before")
-                .font(AturiFont.footnote)
-                .foregroundStyle(theme.textTertiary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if model.isActivityRefreshing {
-                ProgressView()
-                    .controlSize(.small)
+        /* The note gives way to the switch beside it, down to a narrow
+           column; when the switch outgrows the row at large Dynamic Type,
+           the note goes above it instead. */
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                windowNote
+                    .frame(minWidth: 120, idealWidth: 120, alignment: .leading)
+                Spacer(minLength: 0)
+                windowProgress
+                windowControl
             }
-            Picker("Time window", selection: $model.window) {
-                ForEach(UFOsWindow.allCases, id: \.self) { window in
-                    Text(window.label).tag(window)
+            VStack(alignment: .leading, spacing: 8) {
+                windowNote
+                HStack(spacing: 8) {
+                    windowControl
+                    windowProgress
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
         }
+    }
+
+    /// Labelled, as the web's is: it governs the tiles and chart.
+    private var windowNote: some View {
+        Text("Last \(model.window.label) \u{00B7} change vs the \(model.window.label) before")
+            .font(AturiFont.footnote)
+            .foregroundStyle(theme.textTertiary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var windowProgress: some View {
+        if model.isActivityRefreshing {
+            ProgressView()
+                .controlSize(.small)
+        }
+    }
+
+    private var windowControl: some View {
+        @Bindable var model = model
+        return AturiSegmented("Time window", selection: $model.window) { $0.label }
+            .fixedSize()
     }
 
     // MARK: Stat tiles
@@ -231,12 +256,18 @@ struct LexiconDetailView: View {
         )
     }
 
+    /// The tile's own label, which is known before the figures are, over
+    /// the figure and its delta line.
     private func skeletonTile(_ metric: Metric) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(metric.label)
                 .aturiLabel()
                 .foregroundStyle(theme.textTertiary)
-            SkeletonBar(width: 56, height: 22, cornerRadius: AturiTheme.controlRadius)
+            VStack(alignment: .leading, spacing: 4) {
+                SkeletonLine(AturiFont.title, width: 64)
+                SkeletonLine(.caption2.weight(.medium), width: 44)
+            }
+            .skeletonPulse()
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -254,12 +285,12 @@ struct LexiconDetailView: View {
                 .aturiLabel()
                 .foregroundStyle(theme.textTertiary)
                 .accessibilityAddTraits(.isHeader)
-            Picker("Metric", selection: $model.metric) {
-                ForEach(LexiconDetailModel.metricOrder, id: \.self) { metric in
-                    Text(metric.label).tag(metric)
-                }
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented(
+                "Metric",
+                selection: $model.metric,
+                options: LexiconDetailModel.metricOrder.map { SegmentedOption(value: $0, label: $0.label) },
+                fills: true
+            )
             chart
         }
         .padding(14)
@@ -270,11 +301,10 @@ struct LexiconDetailView: View {
     private var chart: some View {
         switch model.activity {
         case .idle, .loading:
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(theme.bgTertiary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
-                .accessibilityLabel("Loading")
+            /* `ActivityBars`' box. No made-up bars in it: they would read
+               as a shape the data does not have. */
+            SkeletonBar(height: 120, cornerRadius: 6)
+                .skeletonPulse()
         case .failed(let message):
             ErrorPanel(message: model.activityErrorMessage ?? message) {
                 model.reloadActivity()
@@ -295,7 +325,11 @@ struct LexiconDetailView: View {
 
     private var siblingsCard: some View {
         LexiconSectionCard("Collections in this group", systemImage: "arrow.triangle.branch") {
-            LexiconCardBody(state: model.siblings, skeletonRows: 4, retry: { model.reloadSections() }) { siblings in
+            LexiconCardBody(state: model.siblings, retry: { model.reloadSections() }) {
+                LexiconSkeletonRows(count: 4) { index in
+                    LexiconCountRowSkeleton(index)
+                }
+            } content: { siblings in
                 if siblings.isEmpty {
                     Text(model.siblingsEmptyMessage)
                         .font(AturiFont.footnote)
@@ -351,7 +385,11 @@ struct LexiconDetailView: View {
 
     private var samplesCard: some View {
         LexiconSectionCard("Recent records", systemImage: "doc.text") {
-            LexiconCardBody(state: model.samples, skeletonRows: 5, retry: { model.reloadSections() }) { _ in
+            LexiconCardBody(state: model.samples, retry: { model.reloadSections() }) {
+                LexiconSkeletonRows(count: 5) { index in
+                    SampleRowSkeleton(index: index)
+                }
+            } content: { _ in
                 if let rows = model.visibleSamples, !rows.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -448,6 +486,30 @@ struct LexiconDetailView: View {
         model.search = ""
         searchFocused = false
         ExploreNavigator.open(destination, router: router, openURL: openURL)
+    }
+}
+
+/// `sampleRow` before its record arrives: the DID and rkey line over a
+/// line or two of preview, and the age.
+private struct SampleRowSkeleton: View {
+    let index: Int
+
+    private static let keyWidths: [CGFloat] = [210, 180, 230, 190, 200]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                SkeletonLine(AturiFont.monoSmall, width: Self.keyWidths[index % Self.keyWidths.count])
+                SkeletonLine(AturiFont.footnote)
+                if index % 2 == 0 {
+                    SkeletonLine(AturiFont.footnote, width: 140)
+                }
+            }
+            Spacer(minLength: 8)
+            SkeletonLine(AturiFont.monoSmall, width: 24)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
     }
 }
 

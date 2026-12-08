@@ -202,7 +202,7 @@ struct ToolInputBar: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 TextField(placeholder, text: $text)
@@ -279,7 +279,7 @@ struct ToolTextEditor: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
@@ -346,6 +346,7 @@ struct ToolExamples: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow(inset: 16)
     }
 }
 
@@ -563,6 +564,92 @@ struct ToolFactRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Placeholders
+
+/* The shapes several tools wait on, each laid out like the view it stands
+   in for (the same fonts, through `SkeletonLine`, and the same padding), so
+   a section keeps its height when the answer lands. They do not pulse on
+   their own: put a block of them in a `SkeletonCard`, or under one
+   `skeletonPulse` inside a `ToolSection`. */
+
+/// `ToolFactRow` before it has a value: the caption over the value's line.
+struct ToolFactRowSkeleton: View {
+    var labelWidth: CGFloat
+    var valueWidth: CGFloat?
+    var mono: Bool
+
+    init(labelWidth: CGFloat = 64, valueWidth: CGFloat? = 180, mono: Bool = true) {
+        self.labelWidth = labelWidth
+        self.valueWidth = valueWidth
+        self.mono = mono
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SkeletonLine(AturiFont.caption, width: labelWidth)
+            SkeletonLine(mono ? AturiFont.monoSmall : AturiFont.footnote, width: valueWidth)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+    }
+}
+
+/// A button before it can be pressed: as tall as an `.aturiPrimary`
+/// (`prominent`) or `.aturiSecondary` button with its label in `font`,
+/// which is smaller where the label sets footnote. `width` nil fills, as
+/// the primary button does.
+struct ToolButtonSkeleton: View {
+    var width: CGFloat?
+    var prominent: Bool
+    var font: Font
+
+    @Environment(\.aturiTheme) private var theme
+
+    init(width: CGFloat? = nil, prominent: Bool = false, font: Font = AturiFont.sans(.body, weight: .medium)) {
+        self.width = width
+        self.prominent = prominent
+        self.font = font
+    }
+
+    var body: some View {
+        Text(verbatim: "Ag")
+            .font(font)
+            .hidden()
+            .padding(.vertical, prominent ? 12 : 10)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(width: width)
+            .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// `JSONTreeView` before it has a value: the opening brace beside its
+/// chevron's room, `lines` keys indented under it, and the closing brace.
+struct ToolJSONSkeleton: View {
+    var lines: Int
+
+    private static let widths: [CGFloat] = [150, 210, 120, 180, 230, 160]
+
+    init(lines: Int = 5) {
+        self.lines = lines
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            SkeletonLine(AturiFont.monoSmall, width: 12)
+                .padding(.leading, 16)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(0..<max(lines, 1), id: \.self) { index in
+                    SkeletonLine(AturiFont.monoSmall, width: Self.widths[index % Self.widths.count])
+                }
+                SkeletonLine(AturiFont.monoSmall, width: 12)
+            }
+            .padding(.leading, 16)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

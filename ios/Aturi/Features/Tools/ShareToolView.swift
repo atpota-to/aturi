@@ -82,11 +82,12 @@ struct ShareToolView: View {
                 }
                 .padding(.vertical, 2)
             }
+            .bleedingScrollRow(inset: 16)
         }
     }
 
     private var editor: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         return ZStack(alignment: .topLeading) {
             TextEditor(text: $model.text)
                 .font(AturiFont.body)
@@ -109,7 +110,7 @@ struct ShareToolView: View {
     }
 
     private var linkField: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         /* A String, not a localized key: a key is read as markdown, which
            turns the URL into a link and tints the placeholder blue. */
         return TextField("https://example.com/post" as String, text: $model.url)
@@ -224,6 +225,7 @@ struct ShareToolView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                    .bleedingScrollRow(inset: 14)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Label")
@@ -249,7 +251,7 @@ struct ShareToolView: View {
     }
 
     private var labelField: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         let binding = Binding<String>(
             get: { model.buttonLabel },
             set: { model.label = $0 }

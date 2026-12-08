@@ -221,31 +221,32 @@ struct LexiconSectionCard<Content: View>: View {
     }
 }
 
-/// The body of a section card in its three states: a padded skeleton, the
-/// error panel with the UFOs wording the models use, or the rows.
-struct LexiconCardBody<Value, Content: View>: View {
+/// The body of a section card in its three states: the caller's
+/// placeholder rows, the error panel with the UFOs wording the models use,
+/// or the rows. The page around it carries the `loadingTransition`, so the
+/// cards under this one move with it as it grows.
+struct LexiconCardBody<Value, Skeleton: View, Content: View>: View {
     let state: Loadable<Value>
-    let skeletonRows: Int
     let retry: () -> Void
+    let skeleton: () -> Skeleton
     let content: (Value) -> Content
 
     init(
         state: Loadable<Value>,
-        skeletonRows: Int = 4,
         retry: @escaping () -> Void,
+        @ViewBuilder skeleton: @escaping () -> Skeleton,
         @ViewBuilder content: @escaping (Value) -> Content
     ) {
         self.state = state
-        self.skeletonRows = skeletonRows
         self.retry = retry
+        self.skeleton = skeleton
         self.content = content
     }
 
     var body: some View {
         switch state {
         case .idle, .loading:
-            SkeletonRows(count: skeletonRows)
-                .padding(14)
+            skeleton()
         case .failed(let message):
             ErrorPanel(message: "Couldn't reach the UFOs API: \(message)", retry: retry)
                 .padding(12)
@@ -351,5 +352,75 @@ struct LexiconRankingRowView: View {
         .contextMenu {
             LexiconRowMenu(nsid: row.nsid)
         }
+    }
+}
+
+// MARK: Placeholders
+
+/// Placeholder rows inside a card that is already drawn: `count` of the
+/// caller's rows split by hairlines, as the loaded lists are, pulsing
+/// together and read as one "Loading" element. Each row is built to the
+/// padding and fonts of the row it stands in for, so the card keeps its
+/// height when the rows land.
+struct LexiconSkeletonRows<Row: View>: View {
+    let count: Int
+    let row: (Int) -> Row
+
+    init(count: Int, @ViewBuilder row: @escaping (Int) -> Row) {
+        self.count = count
+        self.row = row
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<max(count, 1), id: \.self) { index in
+                if index > 0 {
+                    Divider()
+                }
+                row(index)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .skeletonPulse()
+    }
+}
+
+/// `NsidSplitText` before the NSID arrives: the namespace over the rest,
+/// two mono lines. Widths vary with `index` so a list reads as rows.
+struct NsidSplitSkeleton: View {
+    let index: Int
+
+    init(_ index: Int) {
+        self.index = index
+    }
+
+    private static let heads: [CGFloat] = [70, 86, 62, 78, 94]
+    private static let tails: [CGFloat] = [118, 84, 140, 100, 126, 92, 110]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            SkeletonLine(AturiFont.monoSmall, width: Self.heads[index % Self.heads.count])
+            SkeletonLine(AturiFont.monoSmall, width: Self.tails[index % Self.tails.count])
+        }
+    }
+}
+
+/// A lexicon row with one count (the browser, a lexicon's siblings) before
+/// it arrives: the split NSID and the figure, at the row's padding.
+struct LexiconCountRowSkeleton: View {
+    let index: Int
+
+    init(_ index: Int) {
+        self.index = index
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            NsidSplitSkeleton(index)
+            Spacer(minLength: 8)
+            SkeletonLine(AturiFont.monoSmall, width: 34)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
     }
 }

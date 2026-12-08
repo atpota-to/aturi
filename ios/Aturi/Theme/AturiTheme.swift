@@ -126,11 +126,27 @@ struct AturiTheme: Equatable {
     var stripe: Color {
         Color(hex: Palette.mix(palette.bgTertiary, 0.7, over: palette.bgSecondary) ?? palette.bgTertiary)
     }
+    /// `--fx-fd-folder`: the front of a Files folder, the accent a
+    /// quarter of the way over the card.
+    var folderFront: Color {
+        Color(hex: Palette.mix(palette.textAccent, 0.24, over: palette.bgSecondary) ?? palette.accentSoft)
+    }
+    /// `--fx-fd-folder-back`: the folder's back and tab, and its outline.
+    var folderBack: Color {
+        Color(hex: Palette.mix(palette.textAccent, 0.52, over: palette.bgSecondary) ?? palette.textAccent)
+    }
+    /// `--fx-fd-page`: a Files record's sheet, the card itself in light
+    /// mode and lifted a touch toward the text in dark, so it stands off it.
+    var filePage: Color {
+        isDark ? Color(hex: Palette.mix(palette.textPrimary, 0.09, over: palette.bgSecondary) ?? palette.bgTertiary) : bgSecondary
+    }
 
     /// Field Notes radii: cards 12pt, controls (buttons, fields, rows)
     /// 8pt; pills are capsules.
     static let cardRadius: CGFloat = 12
     static let controlRadius: CGFloat = 8
+    /// The horizontal padding of a scrolling page's content column.
+    static let pagePadding: CGFloat = 16
 
     var colorScheme: SwiftUI.ColorScheme { isDark ? .dark : .light }
 

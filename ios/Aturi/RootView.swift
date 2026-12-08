@@ -23,20 +23,21 @@ struct RootView: View {
             .tabItem { Label(Tab.tools.title, systemImage: Tab.tools.systemImage) }
             .tag(Tab.tools)
 
+            NavigationStack(path: $router.profilePath) {
+                ProfileTabView()
+                    .withRouteDestinations()
+            }
+            .tabItem { Label(Tab.profile.title, systemImage: Tab.profile.systemImage) }
+            .tag(Tab.profile)
+
             NavigationStack(path: $router.settingsPath) {
                 SettingsView()
                     .withRouteDestinations()
             }
             .tabItem { Label(Tab.settings.title, systemImage: Tab.settings.systemImage) }
             .tag(Tab.settings)
-
-            NavigationStack(path: $router.accountPath) {
-                AccountSettingsView()
-                    .withRouteDestinations()
-            }
-            .tabItem { Label(Tab.account.title, systemImage: Tab.account.systemImage) }
-            .tag(Tab.account)
         }
+        .minimizesTabBarOnScroll()
     }
 
     /* A tap on the selected tab reaches the binding as a set to the value
@@ -53,6 +54,21 @@ struct RootView: View {
                 }
             }
         )
+    }
+}
+
+private extension View {
+    /// iOS 26's tab bar shrinks to its selected tab while a page scrolls
+    /// down and comes back on the way up, as Apple's Liquid Glass adoption
+    /// guide suggests for content-first apps. Earlier systems keep a fixed
+    /// bar.
+    @ViewBuilder
+    func minimizesTabBarOnScroll() -> some View {
+        if #available(iOS 26, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
     }
 }
 

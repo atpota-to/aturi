@@ -101,6 +101,7 @@ struct DecodeToolView: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow(inset: 16)
     }
 
     @ViewBuilder

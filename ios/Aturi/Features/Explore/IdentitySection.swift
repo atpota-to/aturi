@@ -27,7 +27,7 @@ struct IdentitySection: View {
                 systemImage: "person.text.rectangle"
             )
         } else {
-            LoadableView(state: model.document, retry: { model.reload() }, skeletonRows: 5) { _ in
+            LoadableView(state: model.document, retry: { model.reload() }, skeleton: { IdentitySectionSkeleton() }) { _ in
                 VStack(alignment: .leading, spacing: 20) {
                     section("Also known as") {
                         if model.alsoKnownAs.isEmpty {
@@ -114,5 +114,48 @@ struct IdentitySection: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
+    }
+}
+
+/// The ID tab before the PLC document arrives: an alias, a service and a
+/// key under their headings, each card with the real rows' label column.
+/// Not private: the repo page draws it for the frame before the tab's
+/// model exists, so the hand-over to the section is seamless.
+struct IdentitySectionSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader("Also known as")
+                SkeletonLine(AturiFont.monoSmall, width: 170)
+                    .skeletonPulse()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader("Services")
+                entryCard(id: 110, values: [190, 210])
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader("Verification methods")
+                entryCard(id: 120, values: [180, 220])
+            }
+            // The "Raw DID document" disclosure.
+            SkeletonLine(AturiFont.footnote, width: 140)
+                .skeletonPulse()
+        }
+    }
+
+    /// `entryCard`: the entry's id over its type and value rows.
+    private func entryCard(id: CGFloat, values: [CGFloat]) -> some View {
+        SkeletonCard(padding: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                SkeletonLine(AturiFont.monoSmall, width: id)
+                ForEach(values.indices, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        SkeletonLine(AturiFont.label, width: 40)
+                            .frame(width: 70, alignment: .leading)
+                        SkeletonLine(AturiFont.monoSmall, width: values[index])
+                    }
+                }
+            }
+        }
     }
 }

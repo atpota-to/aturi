@@ -118,15 +118,19 @@ struct CarToolView: View {
 
     // MARK: Content
 
-    @ViewBuilder
     private var content: some View {
-        if model.hasSource {
-            sourceContent
-        } else if !model.actor.isEmpty {
-            accountContent
-        } else {
-            intro
+        /* A stack of its own, spaced as the frame's, so the account's
+           placeholder crossfades into its section. */
+        VStack(alignment: .leading, spacing: 16) {
+            if model.hasSource {
+                sourceContent
+            } else if !model.actor.isEmpty {
+                accountContent
+            } else {
+                intro
+            }
         }
+        .loadingTransition(model.account.phase)
     }
 
     @ViewBuilder
@@ -212,7 +216,7 @@ struct CarToolView: View {
     private var accountContent: some View {
         switch model.account {
         case .idle, .loading:
-            SkeletonRows(count: 2)
+            CarAccountSkeleton()
         case .failed:
             // The resolver says only that it found nothing, which a second ask will not change.
             ErrorPanel(message: ToolMessages.accountNotFound(model.actor))
@@ -279,6 +283,30 @@ struct CarToolView: View {
                 "The signature isn\u{2019}t verified, and blobs aren\u{2019}t in an export, so images and video show as links."
             ),
         ])
+    }
+}
+
+/// The Account section while the handle resolves: handle, DID and PDS,
+/// then the two ways to fetch the export and the note under them.
+private struct CarAccountSkeleton: View {
+    var body: some View {
+        ToolSection("Account") {
+            VStack(alignment: .leading, spacing: 0) {
+                ToolFactRowSkeleton(labelWidth: 48, valueWidth: 130)
+                ToolFactRowSkeleton(labelWidth: 28, valueWidth: 240)
+                ToolFactRowSkeleton(labelWidth: 28, valueWidth: 170)
+                VStack(alignment: .leading, spacing: 10) {
+                    ToolButtonSkeleton(prominent: true)
+                    ToolButtonSkeleton(width: 250)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonLine(AturiFont.footnote)
+                        SkeletonLine(AturiFont.footnote, width: 190)
+                    }
+                }
+                .padding(.top, 8)
+            }
+            .skeletonPulse()
+        }
     }
 }
 

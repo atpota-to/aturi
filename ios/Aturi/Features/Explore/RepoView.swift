@@ -85,7 +85,7 @@ private struct RepoScreen: View {
                 ExploreBreadcrumb(identity: model.identity.value, repo: model.input)
                 switch model.identity {
                 case .idle, .loading:
-                    SkeletonRows(count: 6)
+                    RepoPageSkeleton(showsProfile: showsProfileSection)
                 case .failed(let message):
                     /* Input that can never resolve gets its own headline and
                        no retry: trying again would fail the same way, and
@@ -103,6 +103,7 @@ private struct RepoScreen: View {
                 }
             }
             .padding(16)
+            .loadingTransition(model.identity.phase)
         }
         .background(theme.bgPrimary)
         .navigationTitle(title)
@@ -142,6 +143,12 @@ private struct RepoScreen: View {
         .onChange(of: tab) { _, _ in
             ensureTabModels()
         }
+    }
+
+    /// Whether the rich preview is on in Settings > Sections, so the
+    /// placeholder only draws a profile card the page will show.
+    private var showsProfileSection: Bool {
+        preferences.prefs.sections(for: .repo).first { $0.id == "profile" }.map { !$0.hidden } ?? true
     }
 
     private var title: String {
@@ -253,7 +260,7 @@ private struct RepoScreen: View {
             if !hidden {
                 switch model.profile {
                 case .idle, .loading:
-                    SkeletonRows(count: 2)
+                    ProfileCardSkeleton()
                 case .failed:
                     /* The AppView not answering is not the repo's fault;
                        the identity row below still covers the account. */
@@ -272,6 +279,7 @@ private struct RepoScreen: View {
                 }
             }
         }
+        .loadingTransition(model.profile.phase)
     }
 
     private var glanceSection: some View {
@@ -315,22 +323,25 @@ private struct RepoScreen: View {
                     .id(identity.did)
             }
         case .identity:
+            /* The tab's model is built on the change after the tab is
+               picked, so for a frame there is none; the section's own
+               placeholder stands in so nothing jumps when it takes over. */
             if let identityModel {
                 IdentitySection(model: identityModel)
             } else {
-                SkeletonRows(count: 4)
+                IdentitySectionSkeleton()
             }
         case .audit:
             if let identityModel {
                 AuditSection(model: identityModel)
             } else {
-                SkeletonRows(count: 4)
+                AuditSectionSkeleton()
             }
         case .backlinks:
             if let backlinks {
                 BacklinksSection(model: backlinks)
             } else {
-                SkeletonRows(count: 4)
+                BacklinksSectionSkeleton()
             }
         }
     }
@@ -740,7 +751,10 @@ private struct RepoStatTile: View {
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
             } else {
-                SkeletonBar(width: 48, height: 14)
+                /* A line of the value's own font, so the tile is already
+                   the height it will be when the number lands. */
+                SkeletonLine(AturiFont.sans(.title3, weight: .medium), width: 48)
+                    .skeletonPulse()
                     .accessibilityHidden(true)
             }
             if let sublabel {
@@ -752,6 +766,7 @@ private struct RepoStatTile: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .loadingTransition(value == nil)
         .cardBackground()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label), \(value ?? "loading")\(sublabel.map { ", \($0)" } ?? "")")
@@ -766,12 +781,15 @@ private struct RepoCollectionsTab: View {
     let repoIdentifier: String
 
     @Environment(\.aturiTheme) private var theme
+    @AppStorage(CollectionsDisplay.storageKey) private var displayRaw = CollectionsDisplay.list.rawValue
+
+    private var files: Bool { displayRaw == CollectionsDisplay.files.rawValue }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch model.collections {
             case .idle, .loading:
-                SkeletonRows(count: 5)
+                RepoCollectionsSkeleton(files: files)
             case .failed(let message):
                 if let notice = model.collectionsInactiveNotice {
                     EmptyState(title: notice, systemImage: "circle.slash")
@@ -795,18 +813,29 @@ private struct RepoCollectionsTab: View {
                     EmptyState(title: model.collectionsEmptyMessage ?? "No collections on this repo.", systemImage: "tray")
                 } else {
                     controls
-                    if !model.pinned.isEmpty {
-                        pinnedSection
-                    }
-                    if let message = model.collectionsEmptyMessage {
-                        EmptyState(title: message, systemImage: "line.3.horizontal.decrease")
-                    }
-                    ForEach(model.groups, id: \.key) { group in
-                        groupCard(group)
+                    if files {
+                        CollectionFoldersView(
+                            collections: model.folderSource,
+                            filter: model.filter,
+                            repoIdentifier: repoIdentifier,
+                            accountLabel: model.identity.value?.handle.map { "@\($0)" } ?? repoIdentifier,
+                            namespace: Binding(get: { model.openNamespace }, set: { model.openNamespace = $0 })
+                        )
+                    } else {
+                        if !model.pinned.isEmpty {
+                            pinnedSection
+                        }
+                        if let message = model.collectionsEmptyMessage {
+                            EmptyState(title: message, systemImage: "line.3.horizontal.decrease")
+                        }
+                        ForEach(model.groups, id: \.key) { group in
+                            groupCard(group)
+                        }
                     }
                 }
             }
         }
+        .loadingTransition(model.collections.phase)
     }
 
     private var controls: some View {
@@ -814,7 +843,7 @@ private struct RepoCollectionsTab: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ExploreFilterField("Filter collections", text: $model.filter, label: "Filter collections on this repo")
-                if !model.groups.isEmpty {
+                if !files, !model.groups.isEmpty {
                     Button {
                         model.toggleAllOpen()
                     } label: {
@@ -828,20 +857,46 @@ private struct RepoCollectionsTab: View {
                     .accessibilityLabel(model.anyOpen ? "Collapse all groups" : "Expand all groups")
                 }
             }
+            /* One row under the field: what to show on the left, how to
+               show it on the right. Without the in-common filter (signed
+               out, or on your own repo) the count takes its place, so the
+               row is never there for the toggle alone. */
             if model.showCommonFilter {
-                Picker("Filter by what you have in common", selection: $model.commonFilter) {
-                    ForEach(CollectionCommonFilter.allCases, id: \.self) { filter in
-                        Text(filter.label).tag(filter)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        commonFilterControl
+                        Spacer(minLength: 0)
+                        CollectionsDisplaySwitch()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        commonFilterControl
+                        CollectionsDisplaySwitch()
                     }
                 }
-                .pickerStyle(.segmented)
+                countText
+            } else {
+                HStack(spacing: 8) {
+                    countText
+                    Spacer(minLength: 0)
+                    CollectionsDisplaySwitch()
+                }
             }
-            if let count = collectionCountLabel {
-                Text(count)
-                    .font(AturiFont.monoSmall)
-                    .foregroundStyle(theme.textTertiary)
-                    .accessibilityLabel(model.narrowed ? "\(count) shown" : count)
-            }
+        }
+    }
+
+    private var commonFilterControl: some View {
+        @Bindable var model = model
+        return AturiSegmented("Filter by what you have in common", selection: $model.commonFilter) { $0.label }
+            .fixedSize()
+    }
+
+    @ViewBuilder
+    private var countText: some View {
+        if let count = collectionCountLabel {
+            Text(count)
+                .font(AturiFont.monoSmall)
+                .foregroundStyle(theme.textTertiary)
+                .accessibilityLabel(model.narrowed ? "\(count) shown" : count)
         }
     }
 
@@ -855,6 +910,11 @@ private struct RepoCollectionsTab: View {
 
     private var pinnedSection: some View {
         let partition = model.pinned
+        let starts = pinnedGroupStarts(partition)
+        let singlesStart = starts.last.map { last in
+            let group = partition.groups[partition.groups.count - 1]
+            return last + 1 + (model.isOpen(CollectionGrouping.pinnedKey(group.entry)) ? group.items.count : 0)
+        } ?? 0
         return VStack(spacing: 0) {
             HStack {
                 Label("Pinned", systemImage: "pin")
@@ -869,9 +929,10 @@ private struct RepoCollectionsTab: View {
             .padding(.vertical, 9)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            ForEach(partition.groups, id: \.entry) { group in
+            ForEach(Array(partition.groups.enumerated()), id: \.element.entry) { index, group in
                 let key = CollectionGrouping.pinnedKey(group.entry)
                 let open = model.isOpen(key)
+                let start = starts[index]
                 Divider()
                 groupHeader(
                     prefix: group.prefix,
@@ -882,26 +943,31 @@ private struct RepoCollectionsTab: View {
                     toggle: { model.toggle(key) },
                     togglePin: { model.toggleGroupPin(prefix: group.prefix) }
                 )
+                .striped(start, theme: theme)
                 if open {
                     Divider()
-                    ForEach(group.items, id: \.self) { nsid in
+                    ForEach(Array(group.items.enumerated()), id: \.element) { offset, nsid in
                         leafRow(nsid, dim: group.prefix + ".", deep: false, pinnable: false)
+                            .striped(start + 1 + offset, theme: theme)
                     }
                 }
             }
             if !partition.singles.isEmpty {
                 Divider()
-                ForEach(partition.singles, id: \.self) { nsid in
+                ForEach(Array(partition.singles.enumerated()), id: \.element) { offset, nsid in
                     leafRow(nsid, dim: "", deep: false, pinnable: true)
+                        .striped(singlesStart + offset, theme: theme)
                 }
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: AturiTheme.cardRadius, style: .continuous))
         .cardBackground()
         .overlay(RoundedRectangle(cornerRadius: AturiTheme.cardRadius, style: .continuous).strokeBorder(theme.textAccent, lineWidth: 1))
     }
 
     private func groupCard(_ group: CollectionGrouping.MajorGroup) -> some View {
         let open = model.isOpen(group.key)
+        let starts = subgroupStarts(group)
         return VStack(spacing: 0) {
             groupHeader(
                 prefix: group.key,
@@ -914,11 +980,13 @@ private struct RepoCollectionsTab: View {
             )
             if open {
                 Divider()
-                ForEach(group.directItems, id: \.self) { nsid in
+                ForEach(Array(group.directItems.enumerated()), id: \.element) { offset, nsid in
                     leafRow(nsid, dim: group.key + ".", deep: false, pinnable: true)
+                        .striped(1 + offset, theme: theme)
                 }
-                ForEach(group.subgroups, id: \.fullKey) { sub in
+                ForEach(Array(group.subgroups.enumerated()), id: \.element.fullKey) { index, sub in
                     let subOpen = model.isOpen(sub.fullKey)
+                    let start = starts[index]
                     Divider()
                     groupHeader(
                         prefix: sub.fullKey,
@@ -929,16 +997,45 @@ private struct RepoCollectionsTab: View {
                         toggle: { model.toggle(sub.fullKey) },
                         togglePin: { model.toggleGroupPin(prefix: sub.fullKey) }
                     )
+                    .striped(start, theme: theme)
                     if subOpen {
                         Divider()
-                        ForEach(sub.items, id: \.self) { nsid in
+                        ForEach(Array(sub.items.enumerated()), id: \.element) { offset, nsid in
                             leafRow(nsid, dim: sub.fullKey + ".", deep: true, pinnable: true)
+                                .striped(start + 1 + offset, theme: theme)
                         }
                     }
                 }
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: AturiTheme.cardRadius, style: .continuous))
         .cardBackground()
+    }
+
+    /* Zebra striping counts the rows as drawn, headers and leaves alike,
+       so the bands run on unbroken through a group's subgroups (the web's
+       `stripeCounter`). Each card starts its own count at its header, so
+       every card opens on an unbanded row. */
+
+    /// The row each subgroup's header is drawn at: after the group's own
+    /// header and direct leaves, and every earlier subgroup's header and,
+    /// if it's open, its leaves.
+    private func subgroupStarts(_ group: CollectionGrouping.MajorGroup) -> [Int] {
+        var next = 1 + group.directItems.count
+        return group.subgroups.map { sub in
+            defer { next += 1 + (model.isOpen(sub.fullKey) ? sub.items.count : 0) }
+            return next
+        }
+    }
+
+    /// The same for the Pinned card's groups. Its "Pinned" label isn't a
+    /// row of the list and isn't counted.
+    private func pinnedGroupStarts(_ partition: CollectionGrouping.PinnedPartition) -> [Int] {
+        var next = 0
+        return partition.groups.map { group in
+            defer { next += 1 + (model.isOpen(CollectionGrouping.pinnedKey(group.entry)) ? group.items.count : 0) }
+            return next
+        }
     }
 
     private func groupHeader(
@@ -1013,8 +1110,11 @@ private struct RepoCollectionsTab: View {
             head = ""
             rest = full
         }
-        return (Text(head).foregroundStyle(theme.textTertiary)
-            + Text(rest).foregroundStyle(theme.textPrimary)
+        // A zero-width space after each dot, so a long NSID wraps at a
+        // segment rather than mid-word.
+        let breakable = { (text: String) in text.replacingOccurrences(of: ".", with: ".\u{200B}") }
+        return (Text(breakable(head)).foregroundStyle(theme.textTertiary)
+            + Text(breakable(rest)).foregroundStyle(theme.textPrimary)
             + Text(tail).foregroundStyle(theme.textTertiary))
             .font(AturiFont.monoSmall)
     }
@@ -1029,6 +1129,103 @@ private struct RepoCollectionsTab: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(pinned ? "Unpin \(name)" : "Pin \(name)")
+    }
+}
+
+/// `RepoCollectionsTab` before `describeRepo` answers: the filter box and
+/// its count, then a few group cards, open or folded the way the
+/// visitor's groups start, with leaf rows at the real indents.
+private struct RepoCollectionsSkeleton: View {
+    /// The Files display: a grid of folders in place of the group cards.
+    var files = false
+
+    @Environment(PreferencesStore.self) private var preferences
+    @Environment(\.aturiTheme) private var theme
+
+    /// Name widths for each group's header and its leaves.
+    private static let groups: [(header: CGFloat, leaves: [CGFloat])] = [
+        (96, [150, 110, 170, 130]),
+        (120, [140, 160]),
+        (84, [120]),
+    ]
+
+    var body: some View {
+        let open = !preferences.prefs.collectionGroupsCollapsedByDefault
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    // `ExploreFilterField`: a mono line in 8pt of padding.
+                    Text(verbatim: "Ag")
+                        .font(AturiFont.monoSmall)
+                        .hidden()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+                    if !files {
+                        SkeletonCircle(size: 36, cornerRadius: AturiTheme.controlRadius)
+                    }
+                }
+                // The count, and the List / Files switch across from it.
+                HStack(spacing: 8) {
+                    SkeletonLine(AturiFont.monoSmall, width: 110)
+                    Spacer(minLength: 0)
+                    CollectionsDisplaySwitch()
+                        .hidden()
+                        .overlay(RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous).fill(theme.skeletonFill))
+                }
+            }
+            .skeletonPulse()
+            if files {
+                FilesGridSkeleton()
+            } else {
+                ForEach(Self.groups.indices, id: \.self) { index in
+                    groupCard(Self.groups[index], open: open)
+                }
+            }
+        }
+    }
+
+    private func groupCard(_ group: (header: CGFloat, leaves: [CGFloat]), open: Bool) -> some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        // The chevron's 12pt column.
+                        Color.clear
+                            .frame(width: 12, height: 1)
+                        SkeletonLine(AturiFont.monoSmall, width: group.header)
+                        Spacer(minLength: 6)
+                        // The count `Chip`: a caption line in 4pt of padding.
+                        SkeletonLine(AturiFont.sans(.caption, weight: .medium), width: 24)
+                            .padding(.vertical, 4)
+                    }
+                    .padding(.leading, 12)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 9)
+                    pinSpace
+                }
+                if open {
+                    Divider()
+                    ForEach(group.leaves.indices, id: \.self) { index in
+                        HStack(spacing: 0) {
+                            SkeletonLine(AturiFont.monoSmall, width: group.leaves[index])
+                                .padding(.leading, 28)
+                                .padding(.trailing, 8)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            pinSpace
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pin button's frame, which sets a row's height when its text is
+    /// shorter.
+    private var pinSpace: some View {
+        Color.clear
+            .frame(width: 40, height: 36)
     }
 }
 
@@ -1055,6 +1252,7 @@ private struct RepoTabBar: View {
                 }
                 .padding(.vertical, 2)
             }
+            .bleedingScrollRow()
             .onChange(of: selection) { _, next in
                 withAnimation(.easeInOut(duration: 0.2)) {
                     proxy.scrollTo(next, anchor: .center)
@@ -1276,11 +1474,13 @@ struct AccountChecksRows: View {
     var body: some View {
         // Moves on every half minute, for "4 min ago" and label expiry.
         TimelineView(.periodic(from: .now, by: 30)) { context in
+            let labels = model.labelState(now: context.date)
             VStack(spacing: 0) {
-                labelsRow(model.labelState(now: context.date), now: context.date)
+                labelsRow(labels, now: context.date)
                 Divider()
                 visibilityRow(model.visibilityState(now: context.date), now: context.date)
             }
+            .loadingTransition(Self.isAsking(labels))
         }
         .onAppear { model.retain() }
         .onDisappear { model.release() }
@@ -1343,6 +1543,12 @@ struct AccountChecksRows: View {
             .foregroundStyle(tone.map { $0.color(theme) } ?? theme.textPrimary)
     }
 
+    /// Whether the labels row is still on its placeholder.
+    private static func isAsking(_ state: AccountChecksModel.LabelCheckState) -> Bool {
+        if case .asking = state { return true }
+        return false
+    }
+
     private static func withTail(_ text: String, _ tail: String) -> String {
         tail.isEmpty ? text : "\(text) \u{00B7} \(tail)"
     }
@@ -1352,7 +1558,11 @@ struct AccountChecksRows: View {
         switch state {
         case .asking:
             row("Labels", accessibility: "Labels: asking Bluesky\u{2019}s moderation service", kind: .labels, retry: nil) {
-                SkeletonBar(width: 56, height: 8)
+                /* A footnote line, the height of the words that take its
+                   place, so the row keeps its height when the answer
+                   lands. */
+                SkeletonLine(AturiFont.footnote, width: 56)
+                    .skeletonPulse()
                 sub("Asking Bluesky")
             }
         case .scanning(let summary, let progress):
@@ -1631,7 +1841,7 @@ private struct RepoLabelsTab: View {
                     tone: .plain,
                     busy: true
                 )
-                SkeletonRows(count: 3)
+                RepoLabelsSkeleton()
             case .error:
                 ErrorPanel(message: model.base.error ?? "Something went wrong") {
                     model.retryLabels()
@@ -1650,6 +1860,7 @@ private struct RepoLabelsTab: View {
                 }
             }
         }
+        .loadingTransition(model.base.status)
         .onAppear { model.retain() }
         .onDisappear { model.release() }
     }
@@ -1774,6 +1985,108 @@ private struct RepoLabelsTab: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
+    }
+}
+
+/// The Labels tab under its verdict while Bluesky's moderation service
+/// answers: the Labels heading over one labeler's card with a label in
+/// it, then the Labelers heading over the scan card.
+private struct RepoLabelsSkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Labels")
+            SkeletonCard(padding: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    // `RepoLabelGroupCard`'s labeler row.
+                    HStack(spacing: 10) {
+                        SkeletonCircle(size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: 130)
+                            SkeletonLine(AturiFont.caption, width: 100)
+                        }
+                        Spacer(minLength: 6)
+                        SkeletonLine(AturiFont.caption, width: 40)
+                    }
+                    .padding(12)
+                    Divider()
+                    // `RepoLabelRow`: name, what it means, the facts.
+                    VStack(alignment: .leading, spacing: 4) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .medium), width: 90)
+                        SkeletonLine(AturiFont.footnote)
+                        SkeletonLine(AturiFont.caption, width: 180)
+                    }
+                    .padding(12)
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Labelers")
+            SkeletonCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonLine(AturiFont.footnote)
+                        SkeletonLine(AturiFont.footnote, width: 120)
+                    }
+                    // Stop, the progress bar and how far it has got.
+                    HStack(spacing: 10) {
+                        Text(verbatim: "Stop")
+                            .font(AturiFont.footnote)
+                            .hidden()
+                            .frame(width: 56)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+                        SkeletonBar(height: 4)
+                        SkeletonLine(AturiFont.monoSmall, width: 64)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The Visibility tab under its verdict before the first check comes
+/// back: the Checks heading and the card of six check rows.
+private struct RepoVisibilitySkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    private static let widths: [(title: CGFloat, summary: CGFloat)] = [
+        (120, 200), (140, 170), (100, 220), (130, 160), (110, 190), (150, 180),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader("Checks")
+                Text("Checking\u{2026}")
+                    .font(AturiFont.footnote)
+                    .foregroundStyle(theme.textTertiary)
+            }
+            SkeletonCard(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Self.widths.indices, id: \.self) { index in
+                        if index > 0 {
+                            Divider()
+                        }
+                        // `RepoVisibilityCheckRow`: the status mark, the
+                        // check's title and what it found.
+                        HStack(alignment: .top, spacing: 10) {
+                            SkeletonCircle(size: 16)
+                                .padding(.top, 2)
+                                .frame(width: 18)
+                            VStack(alignment: .leading, spacing: 3) {
+                                SkeletonLine(AturiFont.sans(.subheadline, weight: .medium), width: Self.widths[index].title)
+                                SkeletonLine(AturiFont.footnote, width: Self.widths[index].summary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1963,7 +2276,7 @@ private struct RepoVisibilityTab: View {
                     tone: .plain,
                     busy: true
                 )
-                SkeletonRows(count: 4)
+                RepoVisibilitySkeleton()
             case .absent(let absence):
                 if absence == .deactivated {
                     EmptyState(
@@ -1988,8 +2301,15 @@ private struct RepoVisibilityTab: View {
                 }
             }
         }
+        .loadingTransition(isWaiting)
         .onAppear { model.retain() }
         .onDisappear { model.release() }
+    }
+
+    /// Whether the tab is still on its placeholder.
+    private var isWaiting: Bool {
+        if case .waiting = model.visibilityState(now: Date()) { return true }
+        return false
     }
 
     @ViewBuilder

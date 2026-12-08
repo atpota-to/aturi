@@ -65,3 +65,32 @@ struct Chip: View {
         .overlay(Capsule().strokeBorder(border, lineWidth: AturiTheme.hairline(displayScale: displayScale)))
     }
 }
+
+/// Lets a horizontal scroll row run into the padding around it, so chips
+/// slide all the way to the edge of the screen (or card) instead of being
+/// cut off where the padding starts. The content keeps its resting place:
+/// the margin puts the first chip back on the column's leading edge.
+///
+/// - Parameter inset: the horizontal padding of whatever holds the row:
+///   `AturiTheme.pagePadding` for a row on the page, the card's own padding
+///   for a row inside a card.
+/// - Parameter edges: the sides to run into. `.trailing` alone for a row
+///   with something fixed beside it on the leading side, such as a label,
+///   so the content never slides under it.
+struct BleedingScrollRow: ViewModifier {
+    var inset: CGFloat
+    var edges: Edge.Set = .horizontal
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(edges, inset, for: .scrollContent)
+            .padding(edges, -inset)
+    }
+}
+
+extension View {
+    /// Apply to a `ScrollView(.horizontal)`; see `BleedingScrollRow`.
+    func bleedingScrollRow(inset: CGFloat = AturiTheme.pagePadding, edges: Edge.Set = .horizontal) -> some View {
+        modifier(BleedingScrollRow(inset: inset, edges: edges))
+    }
+}

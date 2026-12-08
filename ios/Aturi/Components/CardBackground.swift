@@ -21,3 +21,20 @@ extension View {
         modifier(CardBackground(cornerRadius: cornerRadius))
     }
 }
+
+extension View {
+    /// Zebra striping: the web's `--fx-stripe` band behind every odd row
+    /// as drawn (counting from 0), so a list's first row is never the
+    /// banded one. The card it sits in should clip to its corners, or the
+    /// last row's band squares them off.
+    func striped(_ row: Int, theme: AturiTheme) -> some View {
+        /* An explicit full-bleed rectangle: a bare style background
+           follows the container's shape, which inside a card rounds
+           every band at the corners when only the card should be. */
+        background {
+            if row % 2 == 1 {
+                Rectangle().fill(theme.stripe)
+            }
+        }
+    }
+}

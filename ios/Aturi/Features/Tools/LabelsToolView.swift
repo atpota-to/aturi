@@ -77,47 +77,51 @@ struct LabelsToolView: View {
         .onAppear(perform: readQuery)
     }
 
-    @ViewBuilder
     private var results: some View {
-        if let reason = invalidReason {
-            ToolCheckRow(status: .warn, title: reason)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
-                .cardBackground()
-        }
-        if target != nil {
-            switch model.base.status {
-            case .idle:
-                EmptyView()
-            case .loading:
-                AccountCheckVerdict(
-                    title: "Checking \(raw.trimmingCharacters(in: .whitespacesAndNewlines))",
-                    text: "Asking Bluesky\u{2019}s moderation service.",
-                    tone: .plain,
-                    busy: true
-                )
-                SkeletonRows(count: 3)
-            case .error:
-                ErrorPanel(message: model.base.error ?? "Something went wrong") {
-                    model.retry()
-                }
-            case .done:
-                if let base = model.base.data {
-                    if let unavailable = base.unavailable {
-                        AccountCheckVerdict(
-                            title: "Bluesky will not show this",
-                            text: "The AppView answered \u{201C}\(unavailable)\u{201D}. That isn\u{2019}t a label: there is no \(isPost(base) ? "post" : "profile") here to label.",
-                            tone: .warn
-                        )
-                    } else {
-                        loaded(base)
+        /* A stack of its own, spaced as the frame's, so the placeholder
+           crossfades into the answer. */
+        VStack(alignment: .leading, spacing: 16) {
+            if let reason = invalidReason {
+                ToolCheckRow(status: .warn, title: reason)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                    .cardBackground()
+            }
+            if target != nil {
+                switch model.base.status {
+                case .idle:
+                    EmptyView()
+                case .loading:
+                    AccountCheckVerdict(
+                        title: "Checking \(raw.trimmingCharacters(in: .whitespacesAndNewlines))",
+                        text: "Asking Bluesky\u{2019}s moderation service.",
+                        tone: .plain,
+                        busy: true
+                    )
+                    LabelsSkeleton()
+                case .error:
+                    ErrorPanel(message: model.base.error ?? "Something went wrong") {
+                        model.retry()
+                    }
+                case .done:
+                    if let base = model.base.data {
+                        if let unavailable = base.unavailable {
+                            AccountCheckVerdict(
+                                title: "Bluesky will not show this",
+                                text: "The AppView answered \u{201C}\(unavailable)\u{201D}. That isn\u{2019}t a label: there is no \(isPost(base) ? "post" : "profile") here to label.",
+                                tone: .warn
+                            )
+                        } else {
+                            loaded(base)
+                        }
                     }
                 }
             }
+            if input == nil {
+                intro
+            }
         }
-        if input == nil {
-            intro
-        }
+        .loadingTransition(model.base.status)
     }
 
     private func isPost(_ base: LabelsClient.BaseResult) -> Bool {
@@ -296,8 +300,8 @@ struct LabelsToolView: View {
                         .onSubmit(addLabeler)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 40)
-                        .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.borderStrong, lineWidth: 1))
+                        .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous).strokeBorder(theme.borderStrong, lineWidth: 1))
                     Button("Add", action: addLabeler)
                         .buttonStyle(.aturiSecondary)
                         .disabled(labelerDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -431,6 +435,51 @@ struct LabelsToolView: View {
 }
 
 /// A section's title over cards of its own, in `ToolSection`'s type.
+/// The answer's first two sections while Bluesky's moderation service is
+/// asked: the Labels heading over one labeler's card (its face, name and
+/// count, then a label with its meaning and facts), and the Labelers card
+/// with its note and scan button.
+private struct LabelsSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                LabelsSectionHeading(title: "Labels", detail: nil)
+                SkeletonCard(padding: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 10) {
+                            SkeletonCircle(size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: 140)
+                                SkeletonLine(AturiFont.caption, width: 110)
+                            }
+                            Spacer(minLength: 6)
+                            SkeletonLine(AturiFont.caption, width: 40)
+                        }
+                        .padding(12)
+                        Divider()
+                        VStack(alignment: .leading, spacing: 4) {
+                            SkeletonLine(AturiFont.sans(.subheadline, weight: .medium), width: 100)
+                            SkeletonLine(AturiFont.footnote)
+                            SkeletonLine(AturiFont.caption, width: 190)
+                        }
+                        .padding(12)
+                    }
+                }
+            }
+            ToolSection("Labelers") {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonLine(AturiFont.footnote)
+                        SkeletonLine(AturiFont.footnote, width: 120)
+                    }
+                    ToolButtonSkeleton(width: 130, font: AturiFont.footnote)
+                }
+                .skeletonPulse()
+            }
+        }
+    }
+}
+
 private struct LabelsSectionHeading: View {
     let title: String
     let detail: String?
