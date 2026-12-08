@@ -88,7 +88,7 @@ private struct XrpcMethodPicker: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -231,13 +231,13 @@ private struct XrpcMethodCatalog: View {
         let count = groups.reduce(0) { $0 + $1.methods.count }
         return VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Queries", detail: "\(count) methods")
-            Picker("Namespace", selection: $family) {
-                Text("All").tag(String?.none)
-                ForEach(model.families, id: \.self) { name in
-                    Text(name).tag(String?.some(name))
-                }
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented(
+                "Namespace",
+                selection: $family,
+                options: [SegmentedOption<String?>(value: nil, label: "All")]
+                    + model.families.map { SegmentedOption<String?>(value: $0, label: $0) },
+                fills: true
+            )
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -358,12 +358,11 @@ private struct XrpcRequestSection: View {
     private var hostBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
             blockTitle("Send to")
-            Picker("Where to send the request", selection: Binding(get: { model.draft.host }, set: { model.draft.host = $0 })) {
-                ForEach(XrpcHostChoice.allCases, id: \.self) { choice in
-                    Text(choice.label).tag(choice)
-                }
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented(
+                "Where to send the request",
+                selection: Binding(get: { model.draft.host }, set: { model.draft.host = $0 }),
+                fills: true
+            ) { $0.label }
             Text(model.draft.host.hint + ".")
                 .font(AturiFont.caption)
                 .foregroundStyle(theme.textTertiary)
@@ -395,7 +394,7 @@ private struct XrpcRequestSection: View {
         VStack(alignment: .leading, spacing: 12) {
             blockTitle("Parameters")
             if model.lexicon.isLoading {
-                SkeletonRows(count: 2)
+                XrpcParamFieldsSkeleton()
             } else {
                 if model.fields.isEmpty && model.lexiconKnown {
                     Text("This method takes no parameters.")
@@ -424,6 +423,7 @@ private struct XrpcRequestSection: View {
                 }
             }
         }
+        .loadingTransition(model.lexicon.phase)
     }
 
     private var sendBlock: some View {
@@ -578,6 +578,7 @@ private struct XrpcParamField: View {
                         }
                     }
                 }
+                .bleedingScrollRow(inset: 14)
             }
         }
     }
@@ -585,12 +586,11 @@ private struct XrpcParamField: View {
     @ViewBuilder
     private var control: some View {
         if spec.kind == .boolean {
-            Picker(spec.name, selection: Binding(get: { booleanChoice }, set: { setBoolean($0) })) {
-                ForEach(BooleanChoice.allCases, id: \.self) { choice in
-                    Text(choice.rawValue).tag(choice)
-                }
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented(
+                spec.name,
+                selection: Binding(get: { booleanChoice }, set: { setBoolean($0) }),
+                fills: true
+            ) { $0.rawValue }
         } else if spec.kind == .array {
             XrpcListEditor(
                 text: Binding(
@@ -704,7 +704,63 @@ private struct XrpcAddParam: View {
     }
 }
 
+/// Two parameters before the lexicon says what they are: each name and
+/// type over its field, and a line of description.
+private struct XrpcParamFieldsSkeleton: View {
+    private static let names: [(name: CGFloat, type: CGFloat)] = [(64, 90), (48, 120)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(Self.names.enumerated()), id: \.offset) { _, widths in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        SkeletonLine(AturiFont.monoFont(.footnote, weight: .medium), width: widths.name)
+                        SkeletonLine(AturiFont.caption, width: widths.type)
+                    }
+                    // `XrpcTextField`'s 40pt box.
+                    SkeletonBar(height: 40, cornerRadius: AturiTheme.controlRadius)
+                    SkeletonLine(AturiFont.caption, width: 210)
+                }
+            }
+        }
+        .skeletonPulse()
+    }
+}
+
 // MARK: - The response
+
+/// A response before it arrives, laid out as a text result: the status
+/// card (`ToolCheckRow` in the section's small card), then the body's tree.
+private struct XrpcResponseSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SkeletonCard(padding: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    // The status mark, centred on the title's line.
+                    Text(verbatim: "Ag")
+                        .font(AturiFont.sans(.subheadline, weight: .semibold))
+                        .hidden()
+                        .frame(width: 18)
+                        .overlay {
+                            SkeletonCircle(size: 15)
+                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: 90)
+                        SkeletonLine(AturiFont.footnote)
+                        SkeletonLine(AturiFont.footnote, width: 170)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            SkeletonCard {
+                ToolJSONSkeleton(lines: 6)
+            }
+        }
+    }
+}
 
 /// What came back (`XrpcConsoleResponse`).
 private struct XrpcResponseSection: View {
@@ -729,6 +785,7 @@ private struct XrpcResponseSection: View {
             SectionHeader("Response", detail: heading)
             content
         }
+        .loadingTransition(model.run.phase)
     }
 
     private var heading: String? {
@@ -742,10 +799,7 @@ private struct XrpcResponseSection: View {
         case .idle:
             EmptyState(title: "No response yet", detail: "Send the request to see it here.", systemImage: "arrow.up.circle")
         case .loading:
-            SkeletonRows(count: 5)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground()
+            XrpcResponseSkeleton()
         case .failed(let message):
             ErrorPanel(message: message) {
                 model.retry()

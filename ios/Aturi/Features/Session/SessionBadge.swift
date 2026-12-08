@@ -36,19 +36,18 @@ struct SessionBadge: View {
         let name = account.handle ?? shortDid(account.did)
         return Menu {
             /* The web's session menu (SessionMenu.tsx): the account's own
-               repo, the account page, then Sign out. The web labels its
-               link to /account "Settings"; here that page is the Account
-               tab, so the item says so and goes there. */
+               repo, the account page, then Sign out. Here the repo is the
+               Profile tab and the account page sits in Settings. */
             if let router {
                 Button {
-                    router.open(.repo(account.did), in: .explore)
+                    router.show(.profile)
                 } label: {
-                    Label("My repo in Explorer", systemImage: "binoculars")
+                    Label("Profile", systemImage: "person.crop.circle")
                 }
                 Button {
                     router.show(.account)
                 } label: {
-                    Label("Account", systemImage: "person.crop.circle")
+                    Label("Account", systemImage: "gearshape")
                 }
                 Divider()
             }
@@ -58,25 +57,7 @@ struct SessionBadge: View {
                 Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
             }
         } label: {
-            /* The web's account chip (1d9c62b): a squared-off avatar in a
-               control-radius chip with the strong edge, the handle in the
-               sans at 600. */
-            HStack(spacing: 7) {
-                AvatarView(url: avatar, size: 24, squareCornerRadius: 6)
-                Text(name)
-                    .font(AturiFont.sans(.subheadline, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .padding(.leading, 4)
-            .padding(.trailing, 10)
-            .padding(.vertical, 4)
-            .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
-                    .strokeBorder(theme.borderStrong, lineWidth: AturiTheme.hairline(displayScale: displayScale))
-            )
+            chipContent(name: name)
         }
         .accessibilityLabel("Signed in as \(name)")
         .task(id: account.did) {
@@ -84,6 +65,39 @@ struct SessionBadge: View {
                A miss (an account it has not indexed) just leaves the
                placeholder. */
             avatar = await AppViewClient().getProfile(account.did)?.avatar
+        }
+    }
+}
+
+extension SessionBadge {
+    /// Avatar and handle. From iOS 26 a toolbar item already sits on the
+    /// bar's Liquid Glass, and Apple's adoption guide asks apps to drop
+    /// custom backgrounds there, so the chip draws none of its own; a chip
+    /// background inside the system glass read as glass nested in glass.
+    /// Before iOS 26 the bar is flat, and the web's account chip (1d9c62b),
+    /// a control-radius card with the strong edge, gives the item its shape.
+    @ViewBuilder
+    fileprivate func chipContent(name: String) -> some View {
+        let content = HStack(spacing: 7) {
+            AvatarView(url: avatar, size: 24, squareCornerRadius: 6)
+            Text(name)
+                .font(AturiFont.sans(.subheadline, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        if #available(iOS 26, *) {
+            content
+        } else {
+            content
+                .padding(.leading, 4)
+                .padding(.trailing, 10)
+                .padding(.vertical, 4)
+                .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
+                        .strokeBorder(theme.borderStrong, lineWidth: AturiTheme.hairline(displayScale: displayScale))
+                )
         }
     }
 }
@@ -99,7 +113,12 @@ struct SessionSyncStatusLabel: View {
         if let store = sessionStore as? SessionStore, store.state.isSignedIn {
             switch store.syncStatus {
             case .idle:
-                Label("Settings are synced to your PDS", systemImage: "checkmark.icloud")
+                Label(
+                    store.preferencesStorage == .space
+                        ? "Settings are synced to a private space on your PDS"
+                        : "Settings are synced to your PDS",
+                    systemImage: "checkmark.icloud"
+                )
                     .font(AturiFont.footnote)
                     .foregroundStyle(theme.textSecondary)
             case .syncing:

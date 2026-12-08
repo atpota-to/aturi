@@ -37,7 +37,7 @@ struct SearchResultsView: View {
                     .foregroundStyle(theme.textPrimary)
                 switch outcome {
                 case .resolving:
-                    SkeletonRows(count: 2)
+                    ResolvedCardSkeleton()
                 case .destination(let destination):
                     resolved(destination)
                 case .nothing:
@@ -49,6 +49,7 @@ struct SearchResultsView: View {
                 }
             }
             .padding(16)
+            .loadingTransition(outcomePhase)
         }
         .background(theme.bgPrimary)
         .navigationTitle("Search")
@@ -59,6 +60,15 @@ struct SearchResultsView: View {
         }
         .refreshable {
             await resolve(push: false)
+        }
+    }
+
+    /// What the crossfade keys on: resolving, then whichever answer came.
+    private var outcomePhase: LoadPhase {
+        switch outcome {
+        case .resolving: return .loading
+        case .destination: return .loaded
+        case .nothing: return .failed
         }
     }
 
@@ -92,6 +102,28 @@ struct SearchResultsView: View {
         if push, !hasPushed {
             hasPushed = true
             ExploreNavigator.open(destination, router: router, openURL: openURL)
+        }
+    }
+}
+
+/// The "Resolved to" card while the query routes: its label, the path
+/// and the full-width Open button.
+private struct ResolvedCardSkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        SkeletonCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SkeletonLine(AturiFont.label, width: 84)
+                SkeletonLine(AturiFont.monoSmall, width: 200)
+                // `aturiPrimary`: a body line in 12pt of padding.
+                Text(verbatim: "Open")
+                    .font(AturiFont.sans(.body, weight: .medium))
+                    .hidden()
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                    .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+            }
         }
     }
 }

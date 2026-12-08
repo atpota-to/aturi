@@ -262,6 +262,7 @@ private struct StreamPresetStrip: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow(inset: 16)
     }
 }
 
@@ -284,10 +285,7 @@ private struct StreamListSection: View {
                 list(rows)
             }
             if model.showsSkeleton {
-                SkeletonRows(count: 8)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardBackground()
+                StreamListSkeleton(count: 8)
             } else if !rows.contains(where: { $0.event != nil }) {
                 Text(model.emptyMessage)
                     .font(AturiFont.footnote)
@@ -303,6 +301,9 @@ private struct StreamListSection: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
+        /* Keyed on the placeholder alone: it crossfades into the first
+           events, and the events after them arrive as they always have. */
+        .loadingTransition(model.showsSkeleton)
         .id(StreamListSection.topID)
         .background(alignment: .top) {
             GeometryReader { geometry in
@@ -334,6 +335,51 @@ private struct StreamListSection: View {
         .cardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Events, newest first")
+    }
+}
+
+/// The list before its first events: `StreamEventLine`s with the badge,
+/// the account and the time over a collection and key.
+private struct StreamListSkeleton: View {
+    let count: Int
+
+    @Environment(\.aturiTheme) private var theme
+
+    private static let accounts: [CGFloat] = [120, 150, 100, 135]
+    private static let summaries: [CGFloat] = [210, 170, 240, 190, 150]
+
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(0..<max(count, 1), id: \.self) { index in
+                    if index > 0 {
+                        Divider()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            badge
+                            SkeletonLine(AturiFont.monoSmall, width: Self.accounts[index % Self.accounts.count])
+                            Spacer(minLength: 4)
+                            SkeletonLine(AturiFont.monoFont(.caption), width: 58)
+                        }
+                        SkeletonLine(AturiFont.monoSmall, width: Self.summaries[index % Self.summaries.count])
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    /// `StreamKindBadge`: a caption word on a small rounded block.
+    private var badge: some View {
+        Text(verbatim: "create")
+            .font(AturiFont.sans(.caption, weight: .semibold))
+            .hidden()
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -540,7 +586,9 @@ private struct StreamGapLine: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.stripe)
+            // A plain rectangle: a bare style background takes the card's
+            // rounded shape on iOS 26, and this band sits mid-list.
+            .background { Rectangle().fill(theme.stripe) }
     }
 }
 
@@ -747,12 +795,11 @@ private struct StreamFiltersSheet: View {
                         StreamPresetStrip(model: model)
                     }
                     section("Source") {
-                        Picker("Source", selection: Binding(get: { model.filters.source }, set: { model.setSource($0) })) {
-                            ForEach(StreamSourceChoice.allCases, id: \.self) { choice in
-                                Text(choice.label).tag(choice)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        AturiSegmented(
+                            "Source",
+                            selection: Binding(get: { model.filters.source }, set: { model.setSource($0) }),
+                            fills: true
+                        ) { $0.label }
                     }
                     section("Event types") {
                         StreamKindToggles(model: model)
@@ -1233,12 +1280,12 @@ private struct StreamEventSheet: View {
             }
 
             if views.count > 1 {
-                Picker("Event view", selection: Binding(get: { shown }, set: { preferred = $0 })) {
-                    ForEach(views, id: \.self) { view in
-                        Text(view.rawValue).tag(view)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented(
+                    "Event view",
+                    selection: Binding(get: { shown }, set: { preferred = $0 }),
+                    options: views.map { SegmentedOption(value: $0, label: $0.rawValue) },
+                    fills: true
+                )
             }
 
             detail(shown, item: item)

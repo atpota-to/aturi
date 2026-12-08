@@ -541,15 +541,18 @@ private struct WaypointLayoutToggle: View {
     @Binding var layout: WaypointLayout
 
     var body: some View {
-        Picker("Waypoint layout", selection: $layout) {
-            ForEach(WaypointLayout.allCases, id: \.self) { option in
-                Image(systemName: Self.symbol(for: option))
-                    .accessibilityLabel("\(Self.label(for: option)) layout, \(Self.hint(for: option))")
-                    .tag(option)
+        AturiSegmented(
+            "Waypoint layout",
+            selection: $layout,
+            options: WaypointLayout.allCases.map { option in
+                SegmentedOption(
+                    value: option,
+                    label: "\(Self.label(for: option)) layout, \(Self.hint(for: option))",
+                    systemImage: Self.symbol(for: option)
+                )
             }
-        }
-        .pickerStyle(.segmented)
-        .frame(maxWidth: 200)
+        )
+        .fixedSize()
     }
 
     /// The labels describe the shape rather than the stored value, so

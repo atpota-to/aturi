@@ -301,6 +301,7 @@ struct MarginRecordCard: View {
                         }
                     }
                 }
+                .bleedingScrollRow(inset: 16)
                 .accessibilityLabel("Tags: \(tags.joined(separator: ", "))")
             }
         }

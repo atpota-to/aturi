@@ -105,6 +105,10 @@ private struct PreviewScreen: View {
                         .id(Self.pickerAnchor)
                         .background { pickerPositionReader }
                 }
+                /* The card and the picker each swap a placeholder for
+                   content, the picker as soon as the identity resolves. */
+                .loadingTransition(model.state.phase)
+                .loadingTransition(model.link != nil)
                 .background { scrollDistanceReader }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -157,9 +161,7 @@ private struct PreviewScreen: View {
     private var preview: some View {
         switch model.state {
         case .idle, .loading:
-            SkeletonRows(count: 5)
-                .padding(16)
-                .cardBackground()
+            previewSkeleton
         case .failed(let message):
             ErrorPanel(message: message) {
                 model.reload()
@@ -177,6 +179,20 @@ private struct PreviewScreen: View {
             case .unavailable(let message):
                 EmptyState(title: "No preview", detail: message, systemImage: "eye.slash")
             }
+        }
+    }
+
+    /// The card the link will get, known from its shape before anything
+    /// loads. A post the AppView has lost falls back to the record card.
+    @ViewBuilder
+    private var previewSkeleton: some View {
+        switch parseURI(handle: components.identifier, collection: components.collection, rkey: components.rkey).type {
+        case .profile:
+            ProfilePreviewSkeleton()
+        case .post:
+            PostPreviewSkeleton()
+        case .list, .record, .unknown:
+            RecordPreviewSkeleton()
         }
     }
 
@@ -233,9 +249,7 @@ private struct PreviewScreen: View {
                 openedFromLink: openedFromLink
             )
         } else if model.state.isIdle || model.state.isLoading {
-            SkeletonRows(count: 4)
-                .padding(16)
-                .cardBackground()
+            PickerSkeleton()
         }
     }
 
@@ -489,5 +503,238 @@ private struct PickerScrollHint: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 12)
+    }
+}
+
+// MARK: Placeholders
+
+/* Each laid out like the card it stands in for: the same padding, row
+   heights and fonts, so the page keeps its shape when the content lands.
+   Change one with the other. */
+
+/// `ProfileCardView`: the banner, the avatar rising into it, names, a
+/// short bio, the counts and the explorer link.
+private struct ProfilePreviewSkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonBar(height: 120, cornerRadius: 0)
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SkeletonCircle(size: 88)
+                            .overlay(Circle().strokeBorder(theme.bgSecondary, lineWidth: 3))
+                            .offset(y: -40)
+                            .padding(.bottom, -40)
+                        SkeletonLine(AturiFont.title, width: 160)
+                        SkeletonLine(AturiFont.monoSmall, width: 130)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonLine(AturiFont.body)
+                        SkeletonLine(AturiFont.body, width: 190)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 16) {
+                            SkeletonLine(AturiFont.footnote, width: 96)
+                            SkeletonLine(AturiFont.footnote, width: 86)
+                            SkeletonLine(AturiFont.footnote, width: 70)
+                        }
+                        SkeletonLine(AturiFont.footnote, width: 110)
+                    }
+                    Divider()
+                    SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: 180)
+                }
+                .padding(16)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(RoundedRectangle(cornerRadius: AturiTheme.cardRadius, style: .continuous))
+        }
+    }
+}
+
+/// `PostCardView`'s main card: author row, a few lines of text, the
+/// counts and the explorer link. A reply's parent is left out; most posts
+/// have none.
+private struct PostPreviewSkeleton: View {
+    var body: some View {
+        SkeletonCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    SkeletonCircle(size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        SkeletonLine(AturiFont.sans(.body, weight: .semibold), width: 140)
+                        SkeletonLine(AturiFont.monoSmall, width: 120)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    SkeletonLine(AturiFont.body)
+                    SkeletonLine(AturiFont.body)
+                    SkeletonLine(AturiFont.body, width: 170)
+                }
+                Divider()
+                HStack(spacing: 18) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        SkeletonLine(AturiFont.footnote, width: 34)
+                    }
+                    Spacer(minLength: 0)
+                    SkeletonLine(AturiFont.caption, width: 44)
+                }
+                Divider()
+                SkeletonLine(AturiFont.footnote, width: 210)
+            }
+        }
+    }
+}
+
+/// `GenericRecordCardView`: the path and type badge, the title, the first
+/// fields, the JSON disclosure, the two buttons and the CID row.
+private struct RecordPreviewSkeleton: View {
+    private static let fieldWidths: [CGFloat?] = [140, nil, 180]
+
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonLine(AturiFont.monoSmall)
+                        SkeletonLine(AturiFont.monoSmall, width: 120)
+                    }
+                    HStack(spacing: 10) {
+                        BlockSkeleton(font: AturiFont.sans(.caption, weight: .semibold), width: 72, verticalPadding: 4, cornerRadius: nil)
+                        SkeletonLine(AturiFont.footnote, width: 80)
+                    }
+                }
+                .padding(16)
+                Divider()
+                VStack(alignment: .leading, spacing: 14) {
+                    SkeletonLine(AturiFont.title, width: 180)
+                    VStack(spacing: 0) {
+                        ForEach(Self.fieldWidths.indices, id: \.self) { index in
+                            if index > 0 {
+                                Divider()
+                            }
+                            fieldRow(valueWidth: Self.fieldWidths[index])
+                        }
+                    }
+                    SkeletonLine(AturiFont.sans(.footnote, weight: .medium), width: 90)
+                    HStack(spacing: 10) {
+                        BlockSkeleton(font: AturiFont.sans(.body, weight: .medium), width: 124, verticalPadding: 10, cornerRadius: AturiTheme.controlRadius)
+                        BlockSkeleton(font: AturiFont.sans(.body, weight: .medium), width: 168, verticalPadding: 10, cornerRadius: AturiTheme.controlRadius)
+                    }
+                }
+                .padding(16)
+                Divider()
+                /* `CopyRow` for the CID: the label over a mono value, clear
+                   of the copy button. */
+                VStack(alignment: .leading, spacing: 4) {
+                    SkeletonLine(AturiFont.label, width: 28)
+                    SkeletonLine(AturiFont.monoSmall, width: 220)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    /// `RecordFieldRow`: the key over its value.
+    private func fieldRow(valueWidth: CGFloat?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SkeletonLine(AturiFont.monoFont(.caption, weight: .semibold), width: 56)
+            SkeletonLine(AturiFont.body, width: valueWidth)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// `WaypointPickerView` before the identity resolves: the heading, the
+/// first recommended row, the layout bar and a group of compact rows, the
+/// default layout.
+private struct PickerSkeleton: View {
+    private static let nameWidths: [CGFloat] = [90, 120, 70, 100]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonLine(AturiFont.display)
+                SkeletonLine(AturiFont.display, width: 150)
+            }
+            .skeletonPulse()
+            SkeletonBar(height: 56, cornerRadius: AturiTheme.cardRadius)
+                .skeletonPulse()
+            HStack(spacing: 12) {
+                SkeletonLine(AturiFont.label, width: 50)
+                Spacer(minLength: 0)
+                SkeletonBar(width: 200, height: 32, cornerRadius: AturiTheme.controlRadius)
+            }
+            .skeletonPulse()
+            VStack(alignment: .leading, spacing: 0) {
+                /* Where the group's drawer tab stands. */
+                SkeletonLine(AturiFont.sans(.footnote, weight: .bold), width: 80)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, AturiTheme.cardRadius)
+                    .skeletonPulse()
+                SkeletonCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Self.nameWidths.indices, id: \.self) { index in
+                            if index > 0 {
+                                Divider()
+                            }
+                            denseRow(nameWidth: Self.nameWidths[index])
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `PickerDenseRow`: mark, name and host, with room for the copy
+    /// button.
+    private func denseRow(nameWidth: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 10) {
+                SkeletonCircle(size: 18, cornerRadius: 4)
+                SkeletonLine(AturiFont.body, width: nameWidth)
+                Spacer(minLength: 8)
+                SkeletonLine(AturiFont.monoSmall, width: 80)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            Color.clear
+                .frame(width: 36, height: 36)
+                .padding(.trailing, 6)
+        }
+    }
+}
+
+/// A chip or button that has not arrived: one line of `font` plus the
+/// control's padding, so it follows Dynamic Type like the real one.
+/// `cornerRadius` nil draws a capsule.
+private struct BlockSkeleton: View {
+    let font: Font
+    let width: CGFloat
+    let verticalPadding: CGFloat
+    let cornerRadius: CGFloat?
+
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        Text(verbatim: "Ag")
+            .font(font)
+            .hidden()
+            .padding(.vertical, verticalPadding)
+            .frame(width: width)
+            .background {
+                if let cornerRadius {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(theme.skeletonFill)
+                } else {
+                    Capsule()
+                        .fill(theme.skeletonFill)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }

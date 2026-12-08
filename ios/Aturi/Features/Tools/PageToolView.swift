@@ -170,6 +170,16 @@ struct PageToolView: View {
         .padding(.vertical, 8)
     }
 
+    /// A step's case without its value, so the crossfade does not hash the
+    /// whole record on every draw.
+    private static func phase<Value>(_ step: ServiceStep<Value>) -> LoadPhase {
+        switch step {
+        case .pending: return .loading
+        case .failed: return .failed
+        case .done: return .loaded
+        }
+    }
+
     /// An at:// URI as an explorer page: a bare DID is the account.
     private static func route(for uri: String) -> Route? {
         let did = uri.hasPrefix("at://") ? String(uri.dropFirst("at://".count)) : uri
@@ -184,27 +194,35 @@ struct PageToolView: View {
     private var primaryRecordSection: some View {
         if let primary = model.reading?.primary, let state = model.primaryRecord {
             ToolSection("The record behind the page", detail: primary) {
-                switch state {
-                case .pending:
-                    SkeletonRows(count: 2)
-                case .failed:
-                    Text("No record could be read at this address. It may be deleted, or the tag may be wrong.")
-                        .font(AturiFont.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                case .done(let record):
-                    VStack(alignment: .leading, spacing: 10) {
-                        JSONTreeView(value: record.value, expandedDepth: 1)
-                        if let route = Self.route(for: primary) {
-                            Button {
-                                open(route)
-                            } label: {
-                                Label("Open the record in the Explorer", systemImage: "arrow.right.circle")
+                VStack(alignment: .leading, spacing: 0) {
+                    switch state {
+                    case .pending:
+                        // The record's tree, opened a level, and the button under it.
+                        VStack(alignment: .leading, spacing: 10) {
+                            ToolJSONSkeleton(lines: 4)
+                            ToolButtonSkeleton(width: 290)
+                        }
+                        .skeletonPulse()
+                    case .failed:
+                        Text("No record could be read at this address. It may be deleted, or the tag may be wrong.")
+                            .font(AturiFont.footnote)
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .done(let record):
+                        VStack(alignment: .leading, spacing: 10) {
+                            JSONTreeView(value: record.value, expandedDepth: 1)
+                            if let route = Self.route(for: primary) {
+                                Button {
+                                    open(route)
+                                } label: {
+                                    Label("Open the record in the Explorer", systemImage: "arrow.right.circle")
+                                }
+                                .buttonStyle(.aturiSecondary)
                             }
-                            .buttonStyle(.aturiSecondary)
                         }
                     }
                 }
+                .loadingTransition(Self.phase(state))
             }
         }
     }

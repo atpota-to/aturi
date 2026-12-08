@@ -28,6 +28,10 @@ struct PrimaryButtonStyle: ButtonStyle {
 /// `--border-strong` hairline the web's `fn-btn` rests on, going to the
 /// subtle surface with a `--text-tertiary` edge while pressed.
 struct SecondaryButtonStyle: ButtonStyle {
+    /// 10pt by default; less where the button sits beside a system control
+    /// of a fixed height.
+    var verticalPadding: CGFloat = 10
+
     @Environment(\.aturiTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.displayScale) private var displayScale
@@ -38,7 +42,7 @@ struct SecondaryButtonStyle: ButtonStyle {
         return configuration.label
             .font(AturiFont.sans(.body, weight: .medium))
             .foregroundStyle(theme.textPrimary)
-            .padding(.vertical, 10)
+            .padding(.vertical, verticalPadding)
             .padding(.horizontal, 14)
             .background(configuration.isPressed ? theme.surfaceSubtle : theme.bgSecondary, in: shape)
             .overlay(shape.strokeBorder(configuration.isPressed ? theme.textTertiary : theme.borderStrong, lineWidth: AturiTheme.hairline(displayScale: displayScale)))

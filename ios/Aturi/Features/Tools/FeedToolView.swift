@@ -207,11 +207,15 @@ struct FeedToolView: View {
     private func skeletonSection(_ skeleton: FeedInspector.SkeletonProbe) -> some View {
         ToolSection("Skeleton", detail: model.skeletonMeta) {
             VStack(alignment: .leading, spacing: 12) {
-                Picker("How to show the skeleton", selection: $display) {
-                    Text("Posts").tag(SkeletonDisplay.posts)
-                    Text("JSON").tag(SkeletonDisplay.json)
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented(
+                    "How to show the skeleton",
+                    selection: $display,
+                    options: [
+                        SegmentedOption(value: .posts, label: "Posts"),
+                        SegmentedOption(value: .json, label: "JSON"),
+                    ],
+                    fills: true
+                )
 
                 if display == .json {
                     JSONTreeView(value: skeleton.json, expandedDepth: 3)
@@ -361,6 +365,7 @@ struct ServicesExamples: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow(inset: 16)
     }
 }
 

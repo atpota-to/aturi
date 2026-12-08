@@ -81,22 +81,37 @@ public struct OAuthClientMetadata: Codable, Hashable, Sendable {
     /// authorization server's redirect_uri validation.
     public static let nativeRedirectURI = "to.aturi:/oauth/callback"
 
+    /// `iosRedirectUriFor(origin)`: the scheme is the origin's whole host
+    /// reversed, which the authorization server checks against the
+    /// client_id. aturi.to gives `nativeRedirectURI`.
+    public static func redirectURI(origin: String) -> String {
+        let host = URL(string: origin)?.host ?? "aturi.to"
+        return host.split(separator: ".").reversed().joined(separator: ".") + ":/oauth/callback"
+    }
+
     /// `buildIosClientMetadata('https://aturi.to')` from `src/lib/iosApp.ts`.
-    public static let native = OAuthClientMetadata(
-        clientId: clientOrigin + nativeMetadataPath,
-        clientName: "Aturi for iOS",
-        clientUri: clientOrigin,
-        logoUri: clientOrigin + "/icon.svg",
-        tosUri: clientOrigin + "/terms",
-        policyUri: clientOrigin + "/terms",
-        redirectUris: [nativeRedirectURI],
-        scope: Scopes.metadataScope,
-        grantTypes: ["authorization_code", "refresh_token"],
-        responseTypes: ["code"],
-        tokenEndpointAuthMethod: "none",
-        applicationType: "native",
-        dpopBoundAccessTokens: true
-    )
+    public static let native = native(origin: clientOrigin)
+
+    /// `buildIosClientMetadata(origin)`: the same document as served by
+    /// another deployment of the site, e.g. a testing one whose metadata
+    /// declares scopes production does not have yet.
+    public static func native(origin: String) -> OAuthClientMetadata {
+        OAuthClientMetadata(
+            clientId: origin + nativeMetadataPath,
+            clientName: "Aturi for iOS",
+            clientUri: origin,
+            logoUri: origin + "/icon.svg",
+            tosUri: origin + "/terms",
+            policyUri: origin + "/terms",
+            redirectUris: [redirectURI(origin: origin)],
+            scope: Scopes.metadataScope,
+            grantTypes: ["authorization_code", "refresh_token"],
+            responseTypes: ["code"],
+            tokenEndpointAuthMethod: "none",
+            applicationType: "native",
+            dpopBoundAccessTokens: true
+        )
+    }
 
     /// The redirect the flow uses: the first registered one.
     public var redirectURI: String {

@@ -4,12 +4,14 @@ import AturiCore
 
 /// The tab bar, in order. Links and Lexicons are not tabs: a pasted or
 /// incoming link opens its preview on Explore, and the lexicon browser is a
-/// page pushed from Explore, as `/explore/lexicons` is on the web.
+/// page pushed from Explore, as `/explore/lexicons` is on the web. Profile
+/// is the signed-in account's own repo page; the Account page (sign-in,
+/// scopes, sign-out) is a page in Settings.
 enum Tab: String, CaseIterable, Identifiable, Hashable, Sendable {
     case explore
     case tools
+    case profile
     case settings
-    case account
 
     var id: String { rawValue }
 
@@ -17,8 +19,8 @@ enum Tab: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .explore: return "Explore"
         case .tools: return "Tools"
+        case .profile: return "Profile"
         case .settings: return "Settings"
-        case .account: return "Account"
         }
     }
 
@@ -26,8 +28,8 @@ enum Tab: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .explore: return "magnifyingglass"
         case .tools: return "wrench.and.screwdriver"
+        case .profile: return "person.crop.circle"
         case .settings: return "gearshape"
-        case .account: return "person.crop.circle"
         }
     }
 }
@@ -43,6 +45,7 @@ enum AppSection: String, CaseIterable, Hashable, Sendable {
     case links
     case lexicons
     case tools
+    case profile
     case settings
     case account
 
@@ -263,8 +266,8 @@ final class AppRouter {
     var selectedTab: Tab = .explore
     var explorePath = NavigationPath()
     var toolsPath = NavigationPath()
+    var profilePath = NavigationPath()
     var settingsPath = NavigationPath()
-    var accountPath = NavigationPath()
     /// Set by the "Open Copied Link" shortcut, cleared by the Explore
     /// landing when it reads the clipboard. The read waits for the landing
     /// because iOS asks before an app reads what another app copied, and
@@ -298,8 +301,8 @@ final class AppRouter {
         switch target {
         case .explore: explorePath.append(route)
         case .tools: toolsPath.append(route)
+        case .profile: profilePath.append(route)
         case .settings: settingsPath.append(route)
-        case .account: accountPath.append(route)
         }
     }
 
@@ -308,8 +311,8 @@ final class AppRouter {
         switch tab {
         case .explore: return explorePath.count
         case .tools: return toolsPath.count
+        case .profile: return profilePath.count
         case .settings: return settingsPath.count
-        case .account: return accountPath.count
         }
     }
 
@@ -332,8 +335,8 @@ final class AppRouter {
         switch tab ?? selectedTab {
         case .explore: explorePath = NavigationPath()
         case .tools: toolsPath = NavigationPath()
+        case .profile: profilePath = NavigationPath()
         case .settings: settingsPath = NavigationPath()
-        case .account: accountPath = NavigationPath()
         }
     }
 
@@ -377,14 +380,16 @@ final class AppRouter {
             popToRoot(.tools)
             requestTop(.tools)
             selectedTab = .tools
+        case .profile:
+            popToRoot(.profile)
+            requestTop(.profile)
+            selectedTab = .profile
         case .settings:
             popToRoot(.settings)
             requestTop(.settings)
             selectedTab = .settings
         case .account:
-            popToRoot(.account)
-            requestTop(.account)
-            selectedTab = .account
+            openSettings(.account)
         }
     }
 
@@ -418,13 +423,9 @@ final class AppRouter {
     }
 
     /// Show one settings screen over the Settings root, as a link to
-    /// `/account#redirects` does on the web. The account page is its own
-    /// tab, so a link to `/account#account` lands there.
+    /// `/account#redirects` does on the web; `/account#account` and the
+    /// Account section land on the Account page.
     func openSettings(_ page: SettingsPage) {
-        if page == .account {
-            show(.account)
-            return
-        }
         settingsPath = NavigationPath()
         settingsPath.append(page)
         selectedTab = .settings

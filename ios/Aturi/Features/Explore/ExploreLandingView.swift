@@ -56,6 +56,17 @@ private struct ExploreLandingScreen: View {
                 JetstreamView(compact: false)
             }
             .padding(16)
+            /* The conditions and pulse cards fade from their placeholders
+               here, on the page, so the cards below them move as they grow
+               instead of jumping. A metric or window change keeps the
+               pulse's rows `.loaded`, and a new reading keeps `hasLoaded`,
+               so neither fades. */
+            .loadingTransition(LandingLoadPhases(
+                conditionsLoaded: conditions.hasLoaded,
+                top: pulse.top.phase,
+                rising: pulse.rising.phase,
+                new: pulse.newLexicons.phase
+            ))
         }
         .scrollDismissesKeyboard(.interactively)
         .background(theme.bgPrimary)
@@ -147,7 +158,7 @@ private struct ExploreLandingScreen: View {
 
     private var searchArea: some View {
         @Bindable var model = model
-        let fieldShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let fieldShape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         /* On a phone the button drops under the field, as the web's phone
            rule for `.fn-searchbox` does (src/app/globals.css), so the
            placeholder gets the full width instead of being cut short. */
@@ -185,33 +196,43 @@ private struct ExploreLandingScreen: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear search")
-                    } else {
-                        pasteAndGo
                     }
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
-                /* The web's search field (globals.css): 10pt corners on the
-                   strong edge, turning to the text accent with a 3pt soft
-                   halo while focused. */
+                /* The web's search field (globals.css): the strong edge,
+                   turning to the text accent with a 3pt soft halo while
+                   focused. The web rounds it to 10px; here it takes the
+                   control radius every other field and button uses, so it
+                   matches the Look up button under it. */
                 .background(theme.bgSecondary, in: fieldShape)
                 .overlay(fieldShape.strokeBorder(fieldFocused ? theme.textAccent : theme.borderStrong, lineWidth: 1))
                 .background(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    RoundedRectangle(cornerRadius: AturiTheme.controlRadius + 3, style: .continuous)
                         .fill(theme.accentSoft)
                         .padding(-3)
                         .opacity(fieldFocused ? 1 : 0)
                 )
                 .animation(AturiMotion.animation(.easeOut(duration: AturiMotion.quick), reduceMotion: reduceMotion), value: fieldFocused)
 
-                /* The width goes on the label, not the button: the button
-                   style draws its background around the label. */
-                Button(action: submit) {
-                    Text(model.isResolving ? "Looking\u{2026}" : "Look up")
-                        .frame(maxWidth: compact ? .infinity : nil)
+                /* Paste sits beside Look up rather than inside the field:
+                   the system paste button keeps its own filled look, which
+                   read as a stray circle in a rectangular field. Here it
+                   takes the control radius and size of the button next to
+                   it. The width goes on the label, not the button: the
+                   button style draws its background around the label. */
+                HStack(spacing: 8) {
+                    pasteAndGo
+                    Button(action: submit) {
+                        Text(model.isResolving ? "Looking\u{2026}" : "Look up")
+                            .frame(maxWidth: compact ? .infinity : nil)
+                    }
+                    /* The system paste button keeps its own height (34pt at
+                       the large size, whatever size is asked for), so Look
+                       up comes down to it instead. */
+                    .buttonStyle(SecondaryButtonStyle(verticalPadding: 6))
+                    .disabled(model.isResolving)
                 }
-                .buttonStyle(.aturiSecondary)
-                .disabled(model.isResolving)
             }
 
             if model.showsSuggestionList {
@@ -368,6 +389,7 @@ private struct ExploreLandingScreen: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow()
     }
 
     private func exampleChip(_ repo: String, systemImage: String?, accented: Bool) -> some View {
@@ -412,9 +434,10 @@ private struct ExploreLandingScreen: View {
                 }
             }
         }
-        .labelStyle(.iconOnly)
-        .buttonBorderShape(.capsule)
-        .controlSize(.small)
+        .labelStyle(.titleAndIcon)
+        .buttonBorderShape(.roundedRectangle(radius: AturiTheme.controlRadius))
+        .controlSize(.large)
+        .tint(theme.accent)
         .accessibilityLabel("Paste and go")
     }
 
@@ -605,11 +628,14 @@ private struct AtmosphericConditionsCard: View {
                 }
                 .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: 4)))
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    SkeletonBar(width: 72, height: 22, cornerRadius: 6)
-                    SkeletonBar(width: 120, height: 10)
+                /* The figure's line and two of the note's, which wraps in
+                   a half-width column. */
+                VStack(alignment: .leading, spacing: 4) {
+                    SkeletonLine(AturiFont.title, width: 72)
+                    SkeletonLine(AturiFont.footnote)
+                    SkeletonLine(AturiFont.footnote, width: 80)
                 }
-                .padding(.top, 2)
+                .skeletonPulse()
                 .accessibilityHidden(true)
             }
         }
@@ -673,21 +699,13 @@ private struct AtmospherePulseSection: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            Picker("Metric", selection: $model.metric) {
-                ForEach(Metric.allCases, id: \.self) { metric in
-                    Text(metric.label).tag(metric)
-                }
+            AturiSegmented("Metric", selection: $model.metric, fills: true) { $0.label }
+            AturiSegmented("Time window", selection: $model.window, fills: true) {
+                AtmospherePulseModel.windowLabel($0)
             }
-            .pickerStyle(.segmented)
-            Picker("Time window", selection: $model.window) {
-                ForEach(UFOsWindow.allCases, id: \.self) { window in
-                    Text(AtmospherePulseModel.windowLabel(window)).tag(window)
-                }
-            }
-            .pickerStyle(.segmented)
 
             pulseCard(title: "Most active", subtitle: model.topSubtitle) {
-                cardBody(rows: model.visibleTop, error: model.topErrorMessage, empty: AtmospherePulseModel.rankingEmptyMessage) { rows in
+                cardBody(rows: model.visibleTop, error: model.topErrorMessage, empty: AtmospherePulseModel.rankingEmptyMessage, skeleton: .active) { rows in
                     let max = rows.map(\.value).max() ?? 1
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
@@ -703,7 +721,7 @@ private struct AtmospherePulseSection: View {
             }
 
             pulseCard(title: "Rising", subtitle: model.risingSubtitle) {
-                cardBody(rows: model.visibleRising, error: model.risingErrorMessage, empty: AtmospherePulseModel.rankingEmptyMessage) { rows in
+                cardBody(rows: model.visibleRising, error: model.risingErrorMessage, empty: AtmospherePulseModel.rankingEmptyMessage, skeleton: .rising) { rows in
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
                         risingRow(row, rank: index + 1)
@@ -717,7 +735,7 @@ private struct AtmospherePulseSection: View {
             }
 
             pulseCard(title: model.newTitle, subtitle: model.newSubtitle) {
-                cardBody(rows: model.visibleNew, error: model.newErrorMessage, empty: AtmospherePulseModel.newEmptyMessage) { rows in
+                cardBody(rows: model.visibleNew, error: model.newErrorMessage, empty: AtmospherePulseModel.newEmptyMessage, skeleton: .new) { rows in
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, lexicon in
                         if index > 0 { Divider() }
                         newRow(lexicon, rank: index + 1)
@@ -772,6 +790,7 @@ private struct AtmospherePulseSection: View {
         rows: [Row]?,
         error: String?,
         empty: String,
+        skeleton: PulseRowSkeleton.Kind,
         @ViewBuilder content: @escaping ([Row]) -> Rows
     ) -> some View {
         if let error {
@@ -792,8 +811,9 @@ private struct AtmospherePulseSection: View {
                 }
             }
         } else {
-            SkeletonRows(count: 5)
-                .padding(14)
+            LexiconSkeletonRows(count: skeleton == .new ? AtmospherePulseModel.newResultCount : AtmospherePulseModel.resultCount) { index in
+                PulseRowSkeleton(kind: skeleton, index: index)
+            }
         }
     }
 
@@ -929,5 +949,60 @@ private struct AtmospherePulseSection: View {
         .contextMenu { LexiconRowMenu(nsid: lexicon.nsid) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(rank), \(lexicon.nsid), \(lexicon.didsEstimate.formatted()) accounts, \(lexicon.creates.formatted()) records")
+    }
+}
+
+/// What the landing's loading cards are waiting on, for
+/// `loadingTransition`.
+private struct LandingLoadPhases: Hashable {
+    let conditionsLoaded: Bool
+    let top: LoadPhase
+    let rising: LoadPhase
+    let new: LoadPhase
+}
+
+/// A pulse card's row before it arrives, laid out as `activeRow`,
+/// `risingRow` or `newRow`: the rank, the split NSID and the card's own
+/// figures.
+private struct PulseRowSkeleton: View {
+    enum Kind {
+        /// Most active: the NSID over its bar, the count over the delta.
+        case active
+        /// Rising: "prior → now".
+        case rising
+        /// New this week: the accounts.
+        case new
+    }
+
+    let kind: Kind
+    let index: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SkeletonLine(AturiFont.monoSmall, width: 12)
+                .frame(minWidth: 20, alignment: .leading)
+            switch kind {
+            case .active:
+                VStack(alignment: .leading, spacing: 5) {
+                    NsidSplitSkeleton(index)
+                    SkeletonBar(height: 3)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 3) {
+                    SkeletonLine(AturiFont.monoSmall, width: 52)
+                    SkeletonLine(.caption2.weight(.medium), width: 38)
+                }
+            case .rising:
+                NsidSplitSkeleton(index)
+                Spacer(minLength: 6)
+                SkeletonLine(AturiFont.monoSmall, width: 96)
+            case .new:
+                NsidSplitSkeleton(index)
+                Spacer(minLength: 6)
+                SkeletonLine(AturiFont.monoSmall, width: 36)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
     }
 }

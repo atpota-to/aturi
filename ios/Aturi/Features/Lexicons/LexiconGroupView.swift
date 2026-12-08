@@ -48,6 +48,9 @@ struct LexiconGroupView: View {
                 MicrocosmCredit()
             }
             .padding(16)
+            /* On the page, so the summary line, the filter bar and the
+               list change together and the credit below moves with them. */
+            .loadingTransition(model.entries.phase)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(theme.bgPrimary)
@@ -97,8 +100,8 @@ struct LexiconGroupView: View {
                     .foregroundStyle(theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if model.isPrefixView, model.entries.isIdle || model.entries.isLoading {
-                SkeletonBar(width: 200, height: 11)
-                    .accessibilityLabel("Loading")
+                SkeletonLine(AturiFont.monoSmall, width: 200)
+                    .skeletonPulse()
             }
             if let appDomain, let url = URL(string: "https://\(appDomain)") {
                 Button {
@@ -144,6 +147,7 @@ struct LexiconGroupView: View {
                 }
             }
         }
+        .bleedingScrollRow(inset: 16)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(model.prefix)
     }
@@ -170,9 +174,16 @@ struct LexiconGroupView: View {
     private var listCard: some View {
         switch model.entries {
         case .idle, .loading:
-            SkeletonRows(count: 5)
-                .padding(14)
-                .cardBackground()
+            SkeletonCard(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(0..<5, id: \.self) { index in
+                        if index > 0 {
+                            Divider()
+                        }
+                        GroupEntrySkeleton(index: index)
+                    }
+                }
+            }
         case .failed:
             ErrorPanel(message: model.errorMessage ?? LexiconsModel.apiUnavailableMessage) {
                 model.load()
@@ -280,5 +291,25 @@ struct LexiconGroupView: View {
         .buttonStyle(.aturiSecondary)
         .disabled(model.isLoadingMore)
         .padding(12)
+    }
+}
+
+/// `entryRow` before its entry arrives: the folder or document icon, the
+/// name on one mono line and the creates count.
+private struct GroupEntrySkeleton: View {
+    let index: Int
+
+    private static let nameWidths: [CGFloat] = [150, 110, 180, 130, 160]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SkeletonBar(width: 14, height: 12, cornerRadius: 3)
+                .frame(width: 16)
+            SkeletonLine(AturiFont.monoSmall, width: Self.nameWidths[index % Self.nameWidths.count])
+            Spacer(minLength: 8)
+            SkeletonLine(AturiFont.monoSmall, width: 34)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
     }
 }

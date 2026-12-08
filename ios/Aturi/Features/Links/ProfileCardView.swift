@@ -139,6 +139,7 @@ struct ProfileCardView: View {
                     }
                 }
             }
+            .bleedingScrollRow(inset: 16)
         }
     }
 

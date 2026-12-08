@@ -7,7 +7,7 @@ import {
   buildAppleAppSiteAssociation,
   buildIosClientMetadata,
 } from '@/lib/iosApp';
-import { METADATA_SCOPE } from '@/lib/oauth/scopes';
+import { GRANULAR_SCOPES, METADATA_SCOPE } from '@/lib/oauth/scopes';
 
 test('the iOS scope string is pinned, so the Swift constant can be checked against it', () => {
   // `OAuthMetadata.swift` in the iOS package carries this exact string. If
@@ -15,16 +15,20 @@ test('the iOS scope string is pinned, so the Swift constant can be checked again
   // the app fails PAR validation with an unknown-scope error.
   assert.equal(
     IOS_METADATA_SCOPE,
-    'atproto rpc:*?aud=did:web:api.bsky.app%23bsky_appview repo:*?action=create repo:*?action=update repo:*?action=delete blob:*/*',
+    'atproto rpc:*?aud=did:web:api.bsky.app%23bsky_appview repo:*?action=create repo:*?action=update repo:*?action=delete blob:*/* space:to.aturi.preferences?collection=to.aturi.actor.preferences&manage=create',
   );
 });
 
-test('the iOS scope is a subset of the web scope, minus the space tokens', () => {
+test('the iOS scope is a subset of the web scope, with only the private-settings space token', () => {
   const web = new Set(METADATA_SCOPE.split(' '));
+  const preferences = GRANULAR_SCOPES.find((s) => s.id === 'preferences')!.scope;
   for (const token of IOS_METADATA_SCOPE.split(' ')) {
     assert.ok(web.has(token), `${token} is not advertised by the web client`);
-    assert.ok(!token.startsWith('space:'), `${token} is a space scope`);
+    if (token.startsWith('space:')) {
+      assert.equal(token, preferences, `${token} is a space scope the app does not use`);
+    }
   }
+  assert.ok(IOS_METADATA_SCOPE.split(' ').includes(preferences));
 });
 
 test('native client metadata uses the reverse-domain scheme redirect', () => {
@@ -36,6 +40,12 @@ test('native client metadata uses the reverse-domain scheme redirect', () => {
   assert.equal(meta.token_endpoint_auth_method, 'none');
   assert.equal(meta.dpop_bound_access_tokens, true);
   assert.equal(meta.scope, IOS_METADATA_SCOPE);
+});
+
+test('another deployment gets its own host reversed as the scheme', () => {
+  const meta = buildIosClientMetadata('https://testing.aturi.to');
+  assert.equal(meta.client_id, 'https://testing.aturi.to/oauth-client-metadata-ios.json');
+  assert.deepEqual(meta.redirect_uris, ['to.aturi.testing:/oauth/callback']);
 });
 
 test('the association file is withheld until a Team ID is configured', () => {

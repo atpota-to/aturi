@@ -129,7 +129,7 @@ A native port of the web app, in [`ios/`](ios/). Same catalog, same parsers, sam
 - **Universal links.** With the site's association file published (`IOS_APP_TEAM_ID`), `aturi.to/profile/…`, `/explore/…` and `/at/…` links open in the app. The picker shows the same personalised groups as the web, and auto-redirect is a one-tap "Open in" rather than a silent jump.
 - **Explorer.** Repos, collections, records, identity history, PLC audit log, backlinks, PDS listings, trending lexicons and a live Jetstream tap, all against the same public services the web app reads.
 - **Share sheet.** "Open in Aturi" from any browser or client hands the link to the picker.
-- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited. The app still reads and writes the public record; moving it to the private space is not done yet, so a web session that has moved your settings will fold any newer iOS changes back into the space and remove the public copy on its next sign-in.
+- **Sign in with atproto.** The same OAuth flow, as a native client with DPoP-bound tokens, so preferences sync to `to.aturi.actor.preferences/self` and records can be edited. Like the web app, it keeps that record in your personal space when your PDS supports spaces and you leave “Sync settings privately” on, and moves an older public copy there; otherwise it stays a public record.
 
 The logic lives in a Foundation-only Swift package (`ios/Packages/AturiCore`) that builds and tests on Linux and macOS alike; the SwiftUI app and share extension sit on top. See [`ios/README.md`](ios/README.md) for building, signing and what is verified.
 

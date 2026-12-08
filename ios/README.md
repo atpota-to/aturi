@@ -124,6 +124,8 @@ Universal links only work once the site publishes its association file. The web 
 
 Sign-in is the same atproto OAuth flow the web app uses, run as a native client: the app's metadata is served by the site at `/oauth-client-metadata-ios.json` with `application_type: native` and the reverse-domain redirect `to.aturi:/oauth/callback`, tokens are DPoP-bound to a P-256 key kept in the Keychain, and the granted scope is chosen in the same picker (create, update, delete records, upload blobs) with the AppView `rpc:` grant always included. Signing in reads your preferences record and writes local changes back to it, debounced, so groups, favourites, custom waypoints and colour scheme follow you between the site and the phone.
 
+Where that record lives follows the web app. When the account's PDS serves spaces, the picker adds “Sync settings privately” (on by default), which asks for one narrow `space:` grant: the `to.aturi.preferences` space type, the `to.aturi.actor.preferences` collection, and permission to create that one space. A session granted it keeps the record in the personal space `at:space/{did}/to.aturi.preferences/self`, which only the account can read. On each sign-in it reads the space and public copies, keeps the newest of those and the local copy, writes it to the space, and deletes the public record once the space copy reads back. If either read fails, nothing is written. Sessions without the grant, and accounts on servers without spaces, keep using the public record, and Settings says that anyone can read it. The logic is `PreferencesMirror` in `AturiCore`.
+
 Nothing about the account is stored anywhere but the device: there is no Aturi server in the loop.
 
 ## Shortcuts, Siri and Spotlight

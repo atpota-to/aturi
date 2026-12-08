@@ -47,12 +47,7 @@ struct LexiconsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 pinnedSection
-                Picker("Section", selection: $segment) {
-                    ForEach(Segment.allCases) { segment in
-                        Text(segment.label).tag(segment)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented("Section", selection: $segment, fills: true) { $0.label }
                 switch segment {
                 case .trending:
                     trendingSection
@@ -83,6 +78,10 @@ struct LexiconsView: View {
                 MicrocosmCredit()
             }
             .padding(16)
+            /* On the page rather than each card, so what sits below a card
+               moves with it as it grows. A toggle's refetch keeps its rows
+               `.loaded`, so it changes no phase and does not fade. */
+            .loadingTransition([model.ranking.phase, newModel.answer.phase, model.browse.phase])
         }
         .scrollDismissesKeyboard(.interactively)
         .background(theme.bgPrimary)
@@ -228,24 +227,24 @@ struct LexiconsView: View {
                             .controlSize(.small)
                     }
                 }
-                Picker("Ranking", selection: $model.mode) {
-                    ForEach(LexiconRankingMode.allCases, id: \.self) { mode in
-                        Text(mode.label).tag(mode)
+                /* Ranking and window are short, so they share a row, ends
+                   apart, and the metric gets the full width below: two
+                   rows of controls rather than three stacked bars. Large
+                   text falls back to one per row. */
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        AturiSegmented("Ranking", selection: $model.mode) { $0.label }
+                            .fixedSize()
+                        Spacer(minLength: 0)
+                        AturiSegmented("Time window", selection: $model.window) { $0.label }
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        AturiSegmented("Ranking", selection: $model.mode, fills: true) { $0.label }
+                        AturiSegmented("Time window", selection: $model.window, fills: true) { $0.label }
                     }
                 }
-                .pickerStyle(.segmented)
-                Picker("Time window", selection: $model.window) {
-                    ForEach(UFOsWindow.allCases, id: \.self) { window in
-                        Text(window.label).tag(window)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Picker("Metric", selection: $model.metric) {
-                    ForEach(Metric.allCases, id: \.self) { metric in
-                        Text(metric.label).tag(metric)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented("Metric", selection: $model.metric, fills: true) { $0.label }
             }
             .padding(14)
             Divider()
@@ -290,8 +289,9 @@ struct LexiconsView: View {
                 }
             }
         } else {
-            SkeletonRows(count: model.rankingLimit)
-                .padding(14)
+            LexiconSkeletonRows(count: model.rankingLimit) { index in
+                RankingRowSkeleton(index: index, showsDelta: model.mode == .trending)
+            }
         }
     }
 
@@ -318,12 +318,7 @@ struct LexiconsView: View {
                     .font(AturiFont.footnote)
                     .foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("Time window", selection: $newModel.window) {
-                    ForEach(UFOsWindow.allCases, id: \.self) { window in
-                        Text(window.label).tag(window)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented("Time window", selection: $newModel.window, fills: true) { $0.label }
             }
             .padding(14)
             Divider()
@@ -370,8 +365,9 @@ struct LexiconsView: View {
                 }
             }
         } else {
-            SkeletonRows(count: NewLexiconsModel.resultCount)
-                .padding(14)
+            LexiconSkeletonRows(count: NewLexiconsModel.resultCount) { index in
+                NewLexiconRowSkeleton(index: index)
+            }
         }
     }
 
@@ -427,22 +423,19 @@ struct LexiconsView: View {
                             .controlSize(.small)
                     }
                 }
-                Picker("Browse view", selection: $model.browseView) {
-                    ForEach(LexiconBrowseView.allCases, id: \.self) { view in
-                        Text(view.label).tag(view)
+                AturiSegmented("Browse view", selection: $model.browseView, fills: true) { $0.label }
+                /* The order switch sizes to its two words and shares the row
+                   with the toggle; at large Dynamic Type they stack. */
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        browseOrderControl
+                        Spacer(minLength: 0)
+                        onePerGroupToggle
                     }
-                }
-                .pickerStyle(.segmented)
-                HStack(spacing: 8) {
-                    Picker(model.browseOrderLabel, selection: $model.browseOrder) {
-                        Text("Repos").tag(CollectionOrder.didsEstimate)
-                        Text("Creates").tag(CollectionOrder.recordsCreated)
+                    VStack(alignment: .leading, spacing: 8) {
+                        browseOrderControl
+                        onePerGroupToggle
                     }
-                    .pickerStyle(.segmented)
-                    Toggle("One per group", isOn: $model.onePerGroup)
-                        .toggleStyle(.button)
-                        .font(AturiFont.footnote)
-                        .accessibilityHint("Shows only the top lexicon from each namespace")
                 }
             }
             .padding(14)
@@ -461,6 +454,23 @@ struct LexiconsView: View {
             browseContent
         }
         .cardBackground()
+    }
+
+    private var browseOrderControl: some View {
+        @Bindable var model = model
+        return AturiSegmented(model.browseOrderLabel, selection: $model.browseOrder, options: [
+            SegmentedOption(value: .didsEstimate, label: "Repos"),
+            SegmentedOption(value: .recordsCreated, label: "Creates"),
+        ])
+        .fixedSize()
+    }
+
+    private var onePerGroupToggle: some View {
+        @Bindable var model = model
+        return Toggle("One per group", isOn: $model.onePerGroup)
+            .toggleStyle(.button)
+            .font(AturiFont.footnote)
+            .accessibilityHint("Shows only the top lexicon from each namespace")
     }
 
     @ViewBuilder
@@ -498,8 +508,9 @@ struct LexiconsView: View {
                 }
             }
         } else {
-            SkeletonRows(count: 8)
-                .padding(14)
+            LexiconSkeletonRows(count: 8) { index in
+                LexiconCountRowSkeleton(index)
+            }
         }
     }
 
@@ -700,5 +711,57 @@ struct LexiconsView: View {
         guard let destination = model.browseNamespace() else { return }
         searchFocused = false
         ExploreNavigator.open(destination, router: router, openURL: openURL)
+    }
+}
+
+/// `LexiconRankingRowView` before its row arrives: the two-digit rank, the
+/// split NSID, the sparkline's box with a flat line through it, and the
+/// count over the delta (Trending only).
+private struct RankingRowSkeleton: View {
+    let index: Int
+    let showsDelta: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SkeletonLine(AturiFont.monoSmall, width: 16)
+            NsidSplitSkeleton(index)
+            Spacer(minLength: 4)
+            SkeletonBar(width: 90, height: 2)
+                .frame(width: 90, height: 24)
+            VStack(alignment: .trailing, spacing: 2) {
+                SkeletonLine(AturiFont.monoSmall, width: 34)
+                if showsDelta {
+                    SkeletonLine(.caption2.weight(.medium), width: 38)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+}
+
+/// `newLexiconRow` before its row arrives: rank, the split NSID, then
+/// records and accounts, each figure over its unit.
+private struct NewLexiconRowSkeleton: View {
+    let index: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SkeletonLine(AturiFont.monoSmall, width: 12)
+                .frame(minWidth: 20, alignment: .leading)
+            NsidSplitSkeleton(index)
+            Spacer(minLength: 8)
+            count(unitWidth: 40)
+            count(unitWidth: 48)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+
+    private func count(unitWidth: CGFloat) -> some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            SkeletonLine(AturiFont.monoSmall, width: 30)
+            SkeletonLine(AturiFont.caption2, width: unitWidth)
+        }
     }
 }

@@ -93,7 +93,7 @@ struct PDSView: View {
             }
             switch model.server {
             case .idle, .loading:
-                SkeletonRows(count: 2)
+                PDSServerCellsSkeleton()
             case .failed, .loaded:
                 serverCells
             }
@@ -104,6 +104,7 @@ struct PDSView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .loadingTransition(model.server.phase)
         .cardBackground()
     }
 
@@ -145,6 +146,7 @@ struct PDSView: View {
                             }
                         }
                     }
+                    .bleedingScrollRow(inset: 14)
                 }
             }
             if let invite = info?.inviteCodeRequired {
@@ -266,7 +268,7 @@ struct PDSView: View {
                 ExploreFilterField("Find a handle, name or DID", text: $bindable.filter, label: "Find an account on this PDS")
                 filterBar(model.facets)
                 if model.showsSkeleton {
-                    SkeletonRows(count: 8)
+                    PDSAccountRowsSkeleton()
                 } else if let message = model.noMatchText(listing) {
                     EmptyState(title: message, systemImage: "line.3.horizontal.decrease")
                 } else if !listing.drawn.isEmpty {
@@ -283,6 +285,7 @@ struct PDSView: View {
                 }
             }
         }
+        .loadingTransition(model.showsSkeleton)
     }
 
     private func accountRows(_ listing: PDSAccountListing, now: Date) -> some View {
@@ -301,12 +304,13 @@ struct PDSView: View {
         .cardBackground()
     }
 
-    /// One account: avatar, handle (or its DID while there is none),
-    /// display name, DID, status and last commit.
+    /// One account: avatar, handle (or its DID while there is none) and
+    /// last commit, then DID and status. No display name: on a PDS list
+    /// it mostly repeats the handle and makes every row a line taller.
     private func accountRow(_ row: PDSRepoRow, now: Date) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             avatar(row)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.label)
                         .font(AturiFont.monoSmall)
@@ -318,12 +322,6 @@ struct PDSView: View {
                         .font(AturiFont.caption2)
                         .foregroundStyle(row.isDormant(now: now) ? theme.textFaint : theme.textTertiary)
                         .accessibilityLabel(row.commitTitle)
-                }
-                if let name = row.displayName {
-                    Text(name)
-                        .font(AturiFont.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if row.handle != nil {
@@ -421,6 +419,7 @@ struct PDSView: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow()
     }
 
     /// All, active and inactive, then each inactive status the listing
@@ -512,5 +511,71 @@ struct PDSView: View {
         .background(active ? theme.accentSoft : theme.bgSecondary, in: Capsule())
         .overlay(Capsule().strokeBorder(active ? theme.accentSoftRing : theme.borderMedium, lineWidth: 1))
         .contentShape(Capsule())
+    }
+}
+
+/// The server's facts before `describeServer` answers, inside the header
+/// card: the Endpoint and Server DID copy rows, then the Version, Sign-in
+/// and Invite code cells most servers fill, each a label over its value.
+private struct PDSServerCellsSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            cell(label: 64, value: AturiFont.monoSmall, width: 200)
+            Divider()
+            cell(label: 80, value: AturiFont.monoSmall, width: 230)
+            Divider()
+            cell(label: 56, value: AturiFont.monoSmall, width: 60)
+            Divider()
+            cell(label: 56, value: AturiFont.footnote, width: 90)
+            Divider()
+            cell(label: 76, value: AturiFont.footnote, width: 110)
+        }
+        .skeletonPulse()
+    }
+
+    private func cell(label: CGFloat, value: Font, width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SkeletonLine(AturiFont.label, width: label)
+            SkeletonLine(value, width: width)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The first page of accounts not yet in, laid out like `accountRow`:
+/// avatar, handle and last commit, then DID and standing.
+private struct PDSAccountRowsSkeleton: View {
+    var count: Int = 8
+
+    private static let widths: [CGFloat] = [150, 120, 180, 110, 160, 130, 170, 140]
+
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(0..<max(count, 1), id: \.self) { index in
+                    if index > 0 {
+                        Divider()
+                    }
+                    HStack(alignment: .center, spacing: 10) {
+                        SkeletonCircle(size: 32)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                SkeletonLine(AturiFont.monoSmall, width: Self.widths[index % Self.widths.count])
+                                Spacer(minLength: 4)
+                                SkeletonLine(AturiFont.caption2, width: 32)
+                            }
+                            HStack(spacing: 8) {
+                                SkeletonLine(AturiFont.monoFont(.caption2), width: 180)
+                                Spacer(minLength: 4)
+                                SkeletonLine(AturiFont.caption2, width: 40)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                }
+            }
+        }
     }
 }

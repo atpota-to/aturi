@@ -56,35 +56,47 @@ struct MembershipsToolView: View {
         .onAppear(perform: readQuery)
     }
 
-    @ViewBuilder
     private var results: some View {
-        if let reason = input?.reason {
-            ToolCheckRow(status: .warn, title: reason)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
-                .cardBackground()
-        }
-        switch model.account {
-        case .idle:
-            EmptyView()
-        case .failed(let message):
-            ErrorPanel(message: message) {
-                model.retry()
+        /* A stack of its own, spaced as the frame's, so the placeholder
+           crossfades into the answer. */
+        VStack(alignment: .leading, spacing: 16) {
+            if let reason = input?.reason {
+                ToolCheckRow(status: .warn, title: reason)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                    .cardBackground()
             }
-        case .loading:
-            AccountCheckVerdict(
-                title: "Looking up \(model.actor ?? "")",
-                text: "Resolving the account.",
-                tone: .plain,
-                busy: true
-            )
-            SkeletonRows(count: 4)
-        case .loaded(let account):
-            loaded(account)
+            switch model.account {
+            case .idle:
+                EmptyView()
+            case .failed(let message):
+                ErrorPanel(message: message) {
+                    model.retry()
+                }
+            case .loading:
+                AccountCheckVerdict(
+                    title: "Looking up \(model.actor ?? "")",
+                    text: "Resolving the account.",
+                    tone: .plain,
+                    busy: true
+                )
+                /* The two sections the answer opens with, as they look
+                   while their own lookups run, so they stay put when the
+                   account resolves. */
+                ToolSection("Verifications") {
+                    MembershipsVerificationRowsSkeleton(count: 2)
+                }
+                ToolSection("Lists") {
+                    MembershipsListRowsSkeleton(count: 4)
+                }
+            case .loaded(let account):
+                loaded(account)
+            }
+            if input == nil {
+                intro
+            }
         }
-        if input == nil {
-            intro
-        }
+        .loadingTransition(model.account.phase)
     }
 
     // MARK: The answer
@@ -122,75 +134,80 @@ struct MembershipsToolView: View {
     private var verificationsSection: some View {
         let count = model.verifications.value?.count
         return ToolSection("Verifications", detail: count.flatMap(Memberships.verificationsMeta)) {
-            switch model.verifications {
-            case .idle, .loading:
-                SkeletonRows(count: 2)
-            case .failed(let message):
-                MembershipsInlineError(message: message) {
-                    model.retry()
-                }
-            case .loaded(let list):
-                if list.items.isEmpty {
-                    Text("No account has published a verification of this one.")
-                        .font(AturiFont.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    let shown = showAllVerifications ? list.items : Array(list.items.prefix(Self.verificationsShown))
-                    ForEach(Array(shown.enumerated()), id: \.offset) { pair in
-                        if pair.offset > 0 {
-                            Divider()
-                        }
-                        MembershipsVerificationRow(item: pair.element)
+            VStack(alignment: .leading, spacing: 0) {
+                switch model.verifications {
+                case .idle, .loading:
+                    MembershipsVerificationRowsSkeleton(count: 2)
+                case .failed(let message):
+                    MembershipsInlineError(message: message) {
+                        model.retry()
                     }
-                    if list.items.count > Self.verificationsShown && !showAllVerifications {
-                        Button("Show all \(Labels.formatCount(list.items.count))") {
-                            showAllVerifications = true
+                case .loaded(let list):
+                    if list.items.isEmpty {
+                        Text("No account has published a verification of this one.")
+                            .font(AturiFont.footnote)
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        let shown = showAllVerifications ? list.items : Array(list.items.prefix(Self.verificationsShown))
+                        ForEach(Array(shown.enumerated()), id: \.offset) { pair in
+                            if pair.offset > 0 {
+                                Divider()
+                            }
+                            MembershipsVerificationRow(item: pair.element)
                         }
-                        .buttonStyle(.aturiSecondary)
-                        .padding(.top, 10)
+                        if list.items.count > Self.verificationsShown && !showAllVerifications {
+                            Button("Show all \(Labels.formatCount(list.items.count))") {
+                                showAllVerifications = true
+                            }
+                            .buttonStyle(.aturiSecondary)
+                            .padding(.top, 10)
+                        }
                     }
                 }
             }
+            .loadingTransition(model.verifications.phase)
         }
     }
 
     // MARK: Lists
 
-    @ViewBuilder
     private var listsSections: some View {
-        switch model.lists {
-        case .idle, .loading:
-            ToolSection("Lists") {
-                SkeletonRows(count: 4)
-            }
-        case .failed(let message):
-            ToolSection("Lists") {
-                MembershipsInlineError(message: message) {
-                    model.retry()
-                }
-            }
-        case .loaded:
-            let items = model.items
-            if items.isEmpty {
+        VStack(alignment: .leading, spacing: 16) {
+            switch model.lists {
+            case .idle, .loading:
                 ToolSection("Lists") {
-                    Text("No list includes this account.")
-                        .font(AturiFont.footnote)
-                        .foregroundStyle(theme.textSecondary)
+                    MembershipsListRowsSkeleton(count: 4)
                 }
-            } else {
-                let groups = model.groups
-                listSection("Curation lists", hint: "Lists people follow or build feeds from.", items: groups.curate)
-                listSection("Moderation lists", hint: "Lists whose subscribers mute or block everyone on them.", items: groups.mod)
-                listSection("Starter packs", hint: "", items: groups.reference)
-                listSection(
-                    "Unavailable lists",
-                    hint: "Deleted, or the account behind it is gone. The index still counts the membership.",
-                    items: groups.unavailable
-                )
-                moreControls
+            case .failed(let message):
+                ToolSection("Lists") {
+                    MembershipsInlineError(message: message) {
+                        model.retry()
+                    }
+                }
+            case .loaded:
+                let items = model.items
+                if items.isEmpty {
+                    ToolSection("Lists") {
+                        Text("No list includes this account.")
+                            .font(AturiFont.footnote)
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                } else {
+                    let groups = model.groups
+                    listSection("Curation lists", hint: "Lists people follow or build feeds from.", items: groups.curate)
+                    listSection("Moderation lists", hint: "Lists whose subscribers mute or block everyone on them.", items: groups.mod)
+                    listSection("Starter packs", hint: "", items: groups.reference)
+                    listSection(
+                        "Unavailable lists",
+                        hint: "Deleted, or the account behind it is gone. The index still counts the membership.",
+                        items: groups.unavailable
+                    )
+                    moreControls
+                }
             }
         }
+        .loadingTransition(model.lists.phase)
     }
 
     @ViewBuilder
@@ -425,6 +442,70 @@ private struct MembershipsListRow: View {
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// `MembershipsListRow`s before the lists load: the list's square face,
+/// its name, who made it, and when the account was added.
+private struct MembershipsListRowsSkeleton: View {
+    let count: Int
+
+    private static let widths: [CGFloat] = [150, 190, 120, 170]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<max(count, 1), id: \.self) { index in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    SkeletonCircle(size: 32, cornerRadius: 6)
+                    VStack(alignment: .leading, spacing: 3) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: Self.widths[index % Self.widths.count])
+                        SkeletonLine(AturiFont.caption, width: 170)
+                        SkeletonLine(AturiFont.caption, width: 90)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8)
+            }
+        }
+        .skeletonPulse()
+    }
+}
+
+/// `MembershipsVerificationRow`s before they load: the issuer's face and
+/// name, what it vouched for, and the standing pill.
+private struct MembershipsVerificationRowsSkeleton: View {
+    let count: Int
+
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<max(count, 1), id: \.self) { index in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    SkeletonCircle(size: 32)
+                    VStack(alignment: .leading, spacing: 4) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: index == 0 ? 130 : 110)
+                        SkeletonLine(AturiFont.caption, width: 200)
+                        // `AccountCheckPill`: a caption line in a capsule.
+                        Text(verbatim: "Ag")
+                            .font(AturiFont.sans(.caption, weight: .semibold))
+                            .hidden()
+                            .padding(.vertical, 3)
+                            .frame(width: 112)
+                            .background(theme.skeletonFill, in: Capsule())
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8)
+            }
+        }
+        .skeletonPulse()
     }
 }
 

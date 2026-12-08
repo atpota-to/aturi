@@ -23,6 +23,11 @@ struct CollectionView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.sessionStore) private var session
     @Environment(\.aturiTheme) private var theme
+    @AppStorage(CollectionsDisplay.storageKey) private var displayRaw = CollectionsDisplay.list.rawValue
+
+    /// Records as file tiles rather than rows, the repo page's List / Files
+    /// choice carried down.
+    private var files: Bool { displayRaw == CollectionsDisplay.files.rawValue }
 
     init(repo: String, collection: String) {
         _model = State(initialValue: CollectionModel(repo: repo, collection: collection))
@@ -34,7 +39,10 @@ struct CollectionView: View {
                 ExploreBreadcrumb(identity: model.identity.value, repo: model.repo, collection: model.collection)
                 switch model.identity {
                 case .idle, .loading:
-                    SkeletonRows(count: 6)
+                    /* The controls first, as they will stand, then the
+                       rows, so the page does not shift when either lands. */
+                    CollectionControlsSkeleton()
+                    recordsSkeleton
                 case .failed(let message):
                     ExploreNotFoundPanel(
                         eyebrow: RecordModel.identityFailureEyebrow,
@@ -54,15 +62,23 @@ struct CollectionView: View {
                 }
             }
             .padding(16)
+            /* The identity, then the first page, each replace a
+               placeholder. */
+            .loadingTransition(model.identity.phase)
+            .loadingTransition(model.awaitingFirstPage)
         }
         .background(theme.bgPrimary)
         .navigationTitle(model.collection)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                /* Icons only, as on the record page: the two share one
+                   Liquid Glass capsule. */
                 if showsEditButton {
-                    Button(model.isEditing ? "Done" : "Edit") {
+                    Button {
                         editTapped()
+                    } label: {
+                        Label(model.isEditing ? "Done" : "Edit", systemImage: model.isEditing ? "checkmark" : "pencil")
                     }
                     .disabled(model.isDeleting)
                     .accessibilityHint(editHint)
@@ -161,9 +177,13 @@ struct CollectionView: View {
                 VStack(alignment: .leading, spacing: 8) { controlButtons }
             }
             ExploreFilterField("Search records", text: $model.filter, label: "Search records in this collection")
-            Text(model.countLabel)
-                .font(AturiFont.monoSmall)
-                .foregroundStyle(theme.textTertiary)
+            HStack(spacing: 8) {
+                Text(model.countLabel)
+                    .font(AturiFont.monoSmall)
+                    .foregroundStyle(theme.textTertiary)
+                Spacer(minLength: 0)
+                CollectionsDisplaySwitch()
+            }
         }
     }
 
@@ -316,33 +336,31 @@ struct CollectionView: View {
             }
         }
         if model.awaitingFirstPage {
-            SkeletonRows(count: 6)
+            recordsSkeleton
         } else if model.isEmpty {
             EmptyState(title: "No records in this collection.", systemImage: "tray")
         } else if let message = model.noMatchMessage {
             EmptyState(title: message, systemImage: "line.3.horizontal.decrease")
+        } else if files {
+            let kind = fileKind(of: model.collection)
+            FilesGrid {
+                ForEach(model.visibleRows) { row in
+                    recordLink(row) { selected in
+                        RecordFileTile(row: row, kind: kind, selected: selected)
+                    }
+                }
+            }
         } else {
             LazyVStack(spacing: 0) {
-                ForEach(model.visibleRows) { row in
-                    if model.isEditing {
-                        Button {
-                            model.toggleSelected(row.uri)
-                        } label: {
-                            rowView(row, selected: model.isSelected(row.uri))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.isDeleting)
-                        .accessibilityAddTraits(model.isSelected(row.uri) ? AccessibilityTraits.isSelected : AccessibilityTraits())
-                        .accessibilityHint("Toggles selection")
-                    } else {
-                        NavigationLink(value: Route.record(repo: model.repo, collection: model.collection, rkey: row.rkey)) {
-                            rowView(row, selected: nil)
-                        }
-                        .buttonStyle(.plain)
+                ForEach(Array(model.visibleRows.enumerated()), id: \.element.id) { index, row in
+                    recordLink(row) { selected in
+                        rowView(row, selected: selected)
                     }
+                    .striped(index, theme: theme)
                     Divider()
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: AturiTheme.cardRadius, style: .continuous))
             .cardBackground()
         }
         /* The web's records foot: how much is in, and Load more while the
@@ -371,6 +389,39 @@ struct CollectionView: View {
                     .accessibilityHint("Fetches the next \(CollectionModel.recordsPerPage) records")
                 }
             }
+        }
+    }
+
+    /// The placeholder for the records, rows or tiles as they'll land.
+    @ViewBuilder
+    private var recordsSkeleton: some View {
+        if files {
+            FilesGridSkeleton(folders: false)
+        } else {
+            CollectionRowsSkeleton()
+        }
+    }
+
+    /// A record as a row or a tile: a link to its page while browsing, a
+    /// selection toggle while editing. `content` gets the selection state,
+    /// nil outside selection mode.
+    @ViewBuilder
+    private func recordLink<Content: View>(_ row: CollectionRow, @ViewBuilder content: (Bool?) -> Content) -> some View {
+        if model.isEditing {
+            Button {
+                model.toggleSelected(row.uri)
+            } label: {
+                content(model.isSelected(row.uri))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isDeleting)
+            .accessibilityAddTraits(model.isSelected(row.uri) ? AccessibilityTraits.isSelected : AccessibilityTraits())
+            .accessibilityHint("Toggles selection")
+        } else {
+            NavigationLink(value: Route.record(repo: model.repo, collection: model.collection, rkey: row.rkey)) {
+                content(nil)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -409,5 +460,93 @@ struct CollectionView: View {
         .padding(.vertical, 9)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Placeholders
+
+/* Each laid out like what it stands in for, as in ExploreSkeletons.swift:
+   change one with the other. */
+
+/// `controls`: the Live, order and Lexicon buttons in their row, the
+/// search field, the count line.
+private struct CollectionControlsSkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ControlBlockSkeleton(font: AturiFont.sans(.body, weight: .medium), width: 78, verticalPadding: 10)
+                ControlBlockSkeleton(font: AturiFont.sans(.body, weight: .medium), width: 112, verticalPadding: 10)
+                ControlBlockSkeleton(font: AturiFont.sans(.body, weight: .medium), width: 110, verticalPadding: 10)
+                Spacer(minLength: 0)
+            }
+            ControlBlockSkeleton(font: AturiFont.monoSmall, width: nil, verticalPadding: 8)
+            // The count, and the List / Files switch across from it.
+            HStack(spacing: 8) {
+                SkeletonLine(AturiFont.monoSmall, width: 120)
+                Spacer(minLength: 0)
+                CollectionsDisplaySwitch()
+                    .hidden()
+                    .overlay(RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous).fill(theme.skeletonFill))
+            }
+        }
+        .skeletonPulse()
+    }
+}
+
+/// A button or field that has not arrived: as tall as one line of `font`
+/// plus the control's padding, so it follows Dynamic Type like the real
+/// one. `width` nil fills the row.
+private struct ControlBlockSkeleton: View {
+    let font: Font
+    let width: CGFloat?
+    let verticalPadding: CGFloat
+
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        Text(verbatim: "Ag")
+            .font(font)
+            .hidden()
+            .padding(.vertical, verticalPadding)
+            .frame(maxWidth: width ?? .infinity, alignment: .leading)
+            .frame(width: width)
+            .background(
+                theme.skeletonFill,
+                in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// The records card: per row the rkey over its date in the left column,
+/// two lines of preview beside it, a divider under each as in `list`.
+private struct CollectionRowsSkeleton: View {
+    var count: Int = 8
+
+    private static let previewWidths: [CGFloat] = [120, 160, 90, 140, 70, 150]
+
+    var body: some View {
+        SkeletonCard(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            SkeletonLine(AturiFont.monoSmall, width: 104)
+                            SkeletonLine(AturiFont.caption2, width: 56)
+                        }
+                        .frame(minWidth: 100, maxWidth: 160, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SkeletonLine(AturiFont.footnote)
+                            SkeletonLine(AturiFont.footnote, width: Self.previewWidths[index % Self.previewWidths.count])
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    Divider()
+                }
+            }
+        }
     }
 }

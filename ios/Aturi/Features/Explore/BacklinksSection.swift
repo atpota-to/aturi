@@ -42,6 +42,7 @@ struct BacklinksSection: View {
                 tabBody
             }
         }
+        .loadingTransition(model.sources.phase)
         .onAppear {
             /* A list a `cancel()` cut off is dropped; asking again on
                appear starts it afresh. A no-op for a list already there. */
@@ -91,7 +92,7 @@ struct BacklinksSection: View {
     private var cardBody: some View {
         switch model.sources {
         case .idle, .loading:
-            SkeletonRows(count: 3)
+            BacklinksCardSkeleton()
         case .failed:
             unavailable
         case .loaded(let sources):
@@ -105,7 +106,7 @@ struct BacklinksSection: View {
     private var tabBody: some View {
         switch model.sources {
         case .idle, .loading:
-            SkeletonRows(count: 4)
+            BacklinksSectionSkeleton()
         case .failed:
             unavailable
         case .loaded(let sources):
@@ -253,6 +254,7 @@ struct BacklinksSection: View {
                 }
             }
         }
+        .bleedingScrollRow(inset: 12)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kinds of backlink")
     }
@@ -282,6 +284,7 @@ struct BacklinksSection: View {
             linkList
             sourcesDisclosure(group)
         }
+        .loadingTransition(model.rows.isEmpty && model.isListLoading)
     }
 
     private func appFilter(_ group: BacklinkGroup) -> some View {
@@ -310,6 +313,7 @@ struct BacklinksSection: View {
                 }
             }
         }
+        .bleedingScrollRow(inset: showsSummary ? 12 : AturiTheme.pagePadding)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter by app")
     }
@@ -342,7 +346,8 @@ struct BacklinksSection: View {
         let rows = model.rows
         if rows.isEmpty {
             if model.isListLoading {
-                SkeletonRows(count: 3)
+                BacklinkRowsSkeleton(count: 3)
+                    .skeletonPulse()
             } else {
                 Text(model.listEmptyMessage)
                     .font(AturiFont.footnote)
@@ -554,6 +559,91 @@ struct BacklinksSection: View {
         case "subscribe": return "dot.radiowaves.left.and.right"
         case "via": return "signpost.right"
         default: return "link"
+        }
+    }
+}
+
+/// The tab before Constellation answers: relationship tiles like the
+/// "Repo at a glance" ones, then the open relationship's heading and its
+/// first links. Not private: the repo page draws it for the frame before
+/// the tab's model exists.
+struct BacklinksSectionSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                ForEach([80, 64, 72, 56] as [CGFloat], id: \.self) { width in
+                    // `relationTile`: label, count, who.
+                    SkeletonCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            SkeletonLine(AturiFont.label, width: width)
+                            SkeletonLine(AturiFont.sans(.title3, weight: .medium), width: 48)
+                            SkeletonLine(AturiFont.caption, width: 90)
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SkeletonLine(AturiFont.subtitle, width: 90)
+                    SkeletonLine(AturiFont.footnote, width: 220)
+                }
+                BacklinkRowsSkeleton(count: 4)
+            }
+            .skeletonPulse()
+        }
+    }
+}
+
+/// The record card's body before Constellation answers: a row of
+/// relationship chips over the open one's heading and its first links.
+private struct BacklinksCardSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach([72, 60, 84] as [CGFloat], id: \.self) { width in
+                    // `BacklinkChip`: a caption line in 4pt of padding.
+                    SkeletonLine(AturiFont.sans(.caption, weight: .medium), width: width)
+                        .padding(.vertical, 4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                SkeletonLine(AturiFont.subtitle, width: 90)
+                BacklinkRowsSkeleton(count: 3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .skeletonPulse()
+    }
+}
+
+/// Linking records not yet listed, laid out like `rowContent`: avatar,
+/// name and handle over the context, the date at the trailing edge. No
+/// pulse of its own; the block it sits in pulses once.
+private struct BacklinkRowsSkeleton: View {
+    let count: Int
+
+    private static let widths: [CGFloat] = [110, 140, 90, 125]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<max(count, 1), id: \.self) { index in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    SkeletonCircle(size: 28)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: Self.widths[index % Self.widths.count])
+                            SkeletonLine(AturiFont.caption, width: 70)
+                        }
+                        SkeletonLine(AturiFont.footnote)
+                    }
+                    Spacer(minLength: 4)
+                    SkeletonLine(AturiFont.caption, width: 24)
+                }
+                .padding(.vertical, 8)
+            }
         }
     }
 }

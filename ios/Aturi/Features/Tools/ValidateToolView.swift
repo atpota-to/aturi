@@ -80,30 +80,34 @@ struct ValidateToolView: View {
 
     // MARK: Results
 
-    @ViewBuilder
     private var results: some View {
-        if let problem = model.inputProblem {
-            RecordToolsError(message: problem)
-        }
-        switch model.state {
-        case .idle:
-            if model.input == nil {
-                intro
+        /* A stack of its own, spaced as the frame's, so the check's
+           placeholder crossfades into the outcome. */
+        VStack(alignment: .leading, spacing: 16) {
+            if let problem = model.inputProblem {
+                RecordToolsError(message: problem)
             }
-        case .loading:
-            RecordToolsVerdict(
-                status: .pending,
-                title: "Checking the record",
-                text: "Reading the record and the schema published for its type."
-            )
-            SkeletonRows(count: 3)
-        case .failed(let message):
-            RecordToolsError(message: message) {
-                model.retry()
+            switch model.state {
+            case .idle:
+                if model.input == nil {
+                    intro
+                }
+            case .loading:
+                RecordToolsVerdict(
+                    status: .pending,
+                    title: "Checking the record",
+                    text: "Reading the record and the schema published for its type."
+                )
+                ValidateOutcomeSkeleton()
+            case .failed(let message):
+                RecordToolsError(message: message) {
+                    model.retry()
+                }
+            case .loaded(let outcome):
+                outcomeView(outcome)
             }
-        case .loaded(let outcome):
-            outcomeView(outcome)
         }
+        .loadingTransition(model.state.phase)
     }
 
     @ViewBuilder
@@ -288,6 +292,34 @@ struct ValidateToolView: View {
         case .unpublished: return "Not published"
         case .noAuthority: return "No authority"
         case .invalid: return "Not an NSID"
+        }
+    }
+}
+
+/// The Schema and Record sections while the check runs: the lexicon's
+/// facts and the link to its checker, then the record's tree. Problems are
+/// left out, since most records have none.
+private struct ValidateOutcomeSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ToolSection("Schema") {
+                VStack(alignment: .leading, spacing: 4) {
+                    ToolFactRowSkeleton(labelWidth: 52, valueWidth: 150)
+                    ToolFactRowSkeleton(labelWidth: 84, valueWidth: 240)
+                    ToolFactRowSkeleton(labelWidth: 60, valueWidth: 250, mono: false)
+                    ToolFactRowSkeleton(labelWidth: 92, valueWidth: 30, mono: false)
+                    ToolButtonSkeleton(width: 270)
+                        .padding(.top, 6)
+                }
+                .skeletonPulse()
+            }
+            ToolSection("Record") {
+                VStack(alignment: .leading, spacing: 12) {
+                    ToolButtonSkeleton(width: 200)
+                    ToolJSONSkeleton(lines: 4)
+                }
+                .skeletonPulse()
+            }
         }
     }
 }

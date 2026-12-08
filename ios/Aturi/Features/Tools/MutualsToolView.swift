@@ -92,25 +92,49 @@ struct MutualsToolView: View {
 
     // MARK: Content
 
-    @ViewBuilder
     private var content: some View {
-        if let reason = model.inputError {
-            ErrorPanel(message: reason)
-        }
-        if let error = model.runError {
-            ErrorPanel(message: error) {
-                model.rescan()
+        /* A stack of its own, spaced as the frame's, so the placeholder
+           crossfades into the scan. */
+        VStack(alignment: .leading, spacing: 16) {
+            if let reason = model.inputError {
+                ErrorPanel(message: reason)
+            }
+            if let error = model.runError {
+                ErrorPanel(message: error) {
+                    model.rescan()
+                }
+            }
+            if model.phase == .resolving {
+                /* The running card as the scan will draw it, its bar not
+                   yet moving, then the stats it fills in. */
+                VStack(alignment: .leading, spacing: 10) {
+                    MutualsVerdict(title: model.progressLine, text: "Resolving the account.", running: true)
+                    HStack(spacing: 10) {
+                        SkeletonBar(height: 4)
+                        ToolButtonSkeleton(width: 64)
+                    }
+                    .skeletonPulse()
+                }
+                MutualsStatsSkeleton()
+            }
+            if model.account != nil, model.phase != .failed, model.phase != .resolving {
+                scanSections
+            }
+            if model.raw.isEmpty {
+                intro
             }
         }
-        if model.phase == .resolving {
-            MutualsVerdict(title: model.progressLine, text: "Resolving the account.", running: true)
-            SkeletonRows(count: 4)
-        }
-        if model.account != nil, model.phase != .failed, model.phase != .resolving {
-            scanSections
-        }
-        if model.raw.isEmpty {
-            intro
+        .loadingTransition(loadPhase)
+    }
+
+    /// Where the page stands, for the crossfade: only resolving has a
+    /// placeholder, and the scan's own phases fill in as they come.
+    private var loadPhase: LoadPhase {
+        switch model.phase {
+        case .idle: return .idle
+        case .resolving: return .loading
+        case .failed: return .failed
+        case .follows, .mutuals, .blocks, .done: return .loaded
         }
     }
 
@@ -329,6 +353,70 @@ private struct MutualsStat: View {
     }
 }
 
+/// The four stat cards before there are numbers for them: label, figure
+/// and the line under it, at the cards' height.
+private struct MutualsStatsSkeleton: View {
+    var body: some View {
+        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach([64, 44, 96, 110] as [CGFloat], id: \.self) { labelWidth in
+                SkeletonCard(padding: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SkeletonLine(AturiFont.label, width: labelWidth)
+                        SkeletonLine(AturiFont.sans(.title3, weight: .semibold), width: 56)
+                        SkeletonLine(AturiFont.caption, width: 84)
+                    }
+                    // `MutualsStat`'s 92pt floor, less its padding.
+                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+                }
+            }
+        }
+    }
+}
+
+/// `MutualsCandidateRow`s while the ranked accounts' profiles load: the
+/// buttons over the list, then each row's tick, face, name and handle, and
+/// the count with its bar.
+private struct MutualsCandidateRowsSkeleton: View {
+    let count: Int
+
+    private static let widths: [CGFloat] = [140, 110, 170, 125, 150, 100]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ToolButtonSkeleton(width: 84)
+                    ToolButtonSkeleton(width: 104)
+                }
+                SkeletonLine(AturiFont.footnote, width: 240)
+            }
+            .padding(.bottom, 8)
+            ForEach(0..<max(count, 1), id: \.self) { index in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    SkeletonCircle(size: 20, cornerRadius: 5)
+                        .frame(width: 28, height: 28)
+                    SkeletonCircle(size: 36)
+                    VStack(alignment: .leading, spacing: 3) {
+                        SkeletonLine(AturiFont.sans(.subheadline, weight: .semibold), width: Self.widths[index % Self.widths.count])
+                        SkeletonLine(AturiFont.footnote, width: 100)
+                    }
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        SkeletonLine(AturiFont.caption, width: 44)
+                        SkeletonBar(width: 56, height: 4)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+        }
+        .skeletonPulse()
+    }
+}
+
 /// Every mutual, in the order they were found, marked as it is read: a face
 /// each while they fit, a dot each past that, shaded by how many accounts it
 /// blocks. Choosing one shows only the accounts it blocks. Port of
@@ -540,16 +628,19 @@ private struct MutualsAccountsSection: View {
     var body: some View {
         let shown = model.shownCandidates
         ToolSection("Accounts", detail: "\(Mutuals.count(model.selected.count)) of \(Mutuals.count(model.ranked.count)) ticked for the list") {
-            if !shown.isEmpty, !model.described {
-                SkeletonRows(count: 6)
-            } else if shown.isEmpty {
-                Text("No account is blocked by that many mutuals. Lower the threshold above.")
-                    .font(AturiFont.footnote)
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                list
+            VStack(alignment: .leading, spacing: 0) {
+                if !shown.isEmpty, !model.described {
+                    MutualsCandidateRowsSkeleton(count: min(shown.count, 6))
+                } else if shown.isEmpty {
+                    Text("No account is blocked by that many mutuals. Lower the threshold above.")
+                        .font(AturiFont.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    list
+                }
             }
+            .loadingTransition(model.described)
         }
     }
 
@@ -912,7 +1003,7 @@ private struct MutualsSaveCard: View {
         let points = model.savePoints
         let allowed = model.scopeAllows(session.state.session?.scope)
         let ready = selected > 0 && model.listNameProblem == nil && model.listDescriptionProblem == nil && allowed != false
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 10) {
             if did != model.account?.did {
                 Text("The list will be made on the account you are signed in with, not the one that was scanned.")

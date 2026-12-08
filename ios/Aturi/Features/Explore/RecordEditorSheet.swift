@@ -156,14 +156,9 @@ struct RecordEditorSheet: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             if lexicon != nil {
-                Picker("Editor mode", selection: modeSelection) {
-                    ForEach(Mode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-                .disabled(busy)
+                AturiSegmented("Editor mode", selection: modeSelection) { $0.label }
+                    .fixedSize()
+                    .disabled(busy)
             } else {
                 Text("Edit JSON")
                     .aturiLabel()

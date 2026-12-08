@@ -52,36 +52,48 @@ struct ActivityToolView: View {
         .onAppear(perform: readQuery)
     }
 
-    @ViewBuilder
     private var results: some View {
-        if let reason = input?.reason {
-            ToolCheckRow(status: .warn, title: reason)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
-                .cardBackground()
-        }
-        if model.status == .failed, let message = model.errorMessage {
-            ErrorPanel(message: message) {
-                model.rerun()
+        /* A stack of its own, spaced as the frame's, so the placeholder
+           crossfades into the year. */
+        VStack(alignment: .leading, spacing: 16) {
+            if let reason = input?.reason {
+                ToolCheckRow(status: .warn, title: reason)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                    .cardBackground()
+            }
+            if model.status == .failed, let message = model.errorMessage {
+                ErrorPanel(message: message) {
+                    model.rerun()
+                }
+            }
+            if input?.actor != nil, model.scan == nil, model.isRunning {
+                ToolSection("The last 12 months", detail: "Finding the account\u{2026}") {
+                    ActivityCalendarSkeleton()
+                }
+            }
+            if let scan = model.scan {
+                ActivityResultsView(
+                    scan: scan,
+                    running: model.isRunning,
+                    stop: { model.stop() },
+                    more: { model.rerun() }
+                )
+                .id(scan.did)
+            }
+            if input == nil {
+                intro
             }
         }
-        if input?.actor != nil, model.scan == nil, model.isRunning {
-            ToolSection("The last 12 months", detail: "Finding the account\u{2026}") {
-                SkeletonRows(count: 3)
-            }
-        }
-        if let scan = model.scan {
-            ActivityResultsView(
-                scan: scan,
-                running: model.isRunning,
-                stop: { model.stop() },
-                more: { model.rerun() }
-            )
-            .id(scan.did)
-        }
-        if input == nil {
-            intro
-        }
+        .loadingTransition(phase)
+    }
+
+    /// Where the results stand, for the crossfade. Not the scan itself,
+    /// which changes with every page read and would animate each one.
+    private var phase: LoadPhase {
+        if model.status == .failed { return .failed }
+        if model.scan != nil { return .loaded }
+        return model.isRunning ? .loading : .idle
     }
 
     private var intro: some View {
@@ -124,6 +136,71 @@ struct ActivityToolView: View {
         } else {
             model.clear()
         }
+    }
+}
+
+/// The calendar section's inside before the account is found: the total
+/// and who wrote it, the year of empty days opened on its latest weeks as
+/// the grid opens, the legend and the time-zone note. Sized from
+/// `ActivityHeatmapGrid`'s cells so nothing moves when the year lands.
+private struct ActivityCalendarSkeleton: View {
+    @Environment(\.aturiTheme) private var theme
+
+    private static let cell: CGFloat = 13
+    private static let gap: CGFloat = 3
+    private static let monthRow: CGFloat = 14
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                SkeletonLine(AturiFont.body, width: 190)
+                SkeletonLine(AturiFont.footnote, width: 120)
+            }
+            grid
+            VStack(alignment: .leading, spacing: 6) {
+                SkeletonLine(AturiFont.caption, width: 150)
+                SkeletonLine(AturiFont.caption2, width: 110)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonLine(AturiFont.caption)
+                SkeletonLine(AturiFont.caption, width: 150)
+            }
+        }
+        .skeletonPulse()
+    }
+
+    private var grid: some View {
+        HStack(alignment: .top, spacing: 6) {
+            // The weekday labels' column, kept for its width.
+            VStack(alignment: .trailing, spacing: Self.gap) {
+                Color.clear
+                    .frame(width: 1, height: Self.monthRow)
+                ForEach(0..<7, id: \.self) { _ in
+                    Text(verbatim: "Wed")
+                        .font(AturiFont.caption2)
+                        .hidden()
+                        .frame(height: Self.cell)
+                }
+            }
+            HStack(alignment: .top, spacing: Self.gap) {
+                ForEach(0..<53, id: \.self) { _ in
+                    VStack(spacing: Self.gap) {
+                        Color.clear
+                            .frame(width: Self.cell, height: Self.monthRow)
+                        ForEach(0..<7, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                .fill(theme.skeletonFill)
+                                .frame(width: Self.cell, height: Self.cell)
+                        }
+                    }
+                }
+            }
+            .padding(.trailing, 18)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .clipped()
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -452,11 +529,10 @@ private struct ActivityResultsView: View {
             detail: "\(ActivityWords.plural(shares.count, noun)) with records this year"
         ) {
             VStack(alignment: .leading, spacing: 10) {
-                Picker("Group records by", selection: $groupBy) {
-                    Text("By app").tag(ActivityCalendar.GroupBy.app)
-                    Text("By collection").tag(ActivityCalendar.GroupBy.collection)
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented("Group records by", selection: $groupBy, options: [
+                    SegmentedOption(value: .app, label: "By app"),
+                    SegmentedOption(value: .collection, label: "By collection"),
+                ], fills: true)
                 HStack(alignment: .firstTextBaseline) {
                     Text("Pick a row to filter the calendar.")
                         .font(AturiFont.caption)
@@ -747,6 +823,7 @@ private struct ActivityHeatmapGrid: View {
                     .padding(.trailing, 18)
                     .padding(.vertical, 2)
                 }
+                .bleedingScrollRow(inset: 14, edges: .trailing)
                 .onAppear {
                     // A phone shows a few months at a time; open on the most recent.
                     proxy.scrollTo(window.weeks.count - 1, anchor: .trailing)

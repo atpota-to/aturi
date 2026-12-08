@@ -101,6 +101,7 @@ struct ResolveToolView: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow(inset: 16)
     }
 
     // MARK: Results

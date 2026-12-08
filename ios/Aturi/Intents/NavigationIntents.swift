@@ -26,6 +26,11 @@ extension AppSection: AppEnum {
             subtitle: "Handle, record, feed and network checks",
             image: DisplayRepresentation.Image(systemName: "wrench.and.screwdriver")
         ),
+        .profile: DisplayRepresentation(
+            title: "Profile",
+            subtitle: "Your own repo",
+            image: DisplayRepresentation.Image(systemName: "person.crop.circle")
+        ),
         .settings: DisplayRepresentation(
             title: "Settings",
             subtitle: "Waypoints, redirects and appearance",
@@ -42,9 +47,9 @@ extension AppSection: AppEnum {
 struct OpenSectionIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Section in Aturi"
     static let description = IntentDescription(
-        "Opens Aturi on a section: Explore, Links, Lexicons, Tools, Settings or Account.",
+        "Opens Aturi on a section: Explore, Links, Lexicons, Tools, Profile, Settings or Account.",
         categoryName: "Navigation",
-        searchKeywords: ["tab", "explore", "links", "lexicons", "tools", "settings", "account"]
+        searchKeywords: ["tab", "explore", "links", "lexicons", "tools", "profile", "settings", "account"]
     )
     static let openAppWhenRun = true
 

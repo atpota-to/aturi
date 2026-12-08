@@ -68,6 +68,7 @@ struct ExploreBreadcrumb: View {
             }
             .padding(.vertical, 2)
         }
+        .bleedingScrollRow()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Location")
     }
@@ -344,6 +345,7 @@ struct WaypointOpenRow: View {
                         }
                         .padding(.vertical, 2)
                     }
+                    .bleedingScrollRow()
                 }
             }
         }

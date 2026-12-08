@@ -39,9 +39,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .redirects: return "Open links in a preferred client"
         case .clients: return "Tell other apps your clients"
         case .custom: return "Your own URL templates"
-        /* Not listed in Settings any more: the account page is its own tab,
-           and `AppRouter.openSettings(.account)` sends links there. */
-        case .account: return "Sign in to sync"
+        /* The root shows the signed-in handle in its place
+           (`SettingsView.accountRow`). */
+        case .account: return "Sign in to sync your settings"
         case .safari: return "Turn on Aturi in Safari"
         case .about: return "Version, licence, privacy"
         }
@@ -63,25 +63,22 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
 }
 
 /// The Settings tab's root: port of `SettingsShell.tsx` with the tab strip
-/// turned into a list of pages. Anyone can change every preference; the
-/// banner at the top says where those changes live until they sign in.
+/// turned into a list of pages, the Account page first. Anyone can change
+/// every preference; the Account row says whether they sync.
 struct SettingsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.sessionStore) private var sessionStore
     @Environment(\.aturiTheme) private var theme
 
-    /// Ids of the rows the router's scroll-to-top lands on: the banner
-    /// when it shows, else the first Preferences row.
-    private static let bannerID = "settings-banner"
-    private static let firstPageID = "settings-first-page"
+    /// Id of the row the router's scroll-to-top lands on.
+    private static let accountID = "settings-account"
 
     var body: some View {
         ScrollViewReader { proxy in
             list
                 .onChange(of: router.scrollToTopRequest[.settings, default: 0]) { _, _ in
-                    let top = sessionStore.state.isSignedIn ? Self.firstPageID : Self.bannerID
                     withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo(top, anchor: .top)
+                        proxy.scrollTo(Self.accountID, anchor: .top)
                     }
                 }
         }
@@ -93,38 +90,15 @@ struct SettingsView: View {
 
     private var list: some View {
         List {
-            /* Signing in lives on the Account tab; the banner points there. */
-            if !sessionStore.state.isSignedIn {
-                SettingsSection {
-                    Button {
-                        router.show(.account)
-                    } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "icloud.slash")
-                                .foregroundStyle(theme.textAccent)
-                                .accessibilityHidden(true)
-                            Text("Settings are saved on this device only. Sign in on the Account tab to sync them.")
-                                .font(AturiFont.footnote)
-                                .foregroundStyle(theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(AturiFont.footnote)
-                                .foregroundStyle(theme.textTertiary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the Account tab")
-                    .id(Self.bannerID)
-                }
+            /* Account first, as in the system Settings app: who is signed
+               in, or the way to sign in so preferences sync. */
+            SettingsSection {
+                accountRow
+                    .id(Self.accountID)
             }
 
             SettingsSection("Preferences") {
                 pageLink(.general)
-                    .id(Self.firstPageID)
                 pageLink(.sections)
                 pageLink(.waypoints)
                 pageLink(.redirects)
@@ -138,6 +112,18 @@ struct SettingsView: View {
             }
         }
         .settingsList()
+    }
+
+    private var accountRow: some View {
+        let detail: String
+        if let session = sessionStore.state.session {
+            detail = session.handle.map { "Signed in as @\($0)" } ?? "Signed in"
+        } else {
+            detail = SettingsPage.account.detail
+        }
+        return NavigationLink(value: SettingsPage.account) {
+            SettingsRowLabel(SettingsPage.account.title, detail: detail, systemImage: SettingsPage.account.systemImage)
+        }
     }
 
     private func pageLink(_ page: SettingsPage) -> some View {

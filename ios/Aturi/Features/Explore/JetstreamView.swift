@@ -67,6 +67,9 @@ struct JetstreamView: View {
             }
         }
         .cardBackground()
+        /* Prompt to skeleton to rows. Flushes once rows are up change no
+           phase, so arrivals keep landing without a fade. */
+        .loadingTransition(rowsPhase)
         .task(id: scenePhase) {
             switch scenePhase {
             case .active:
@@ -284,13 +287,32 @@ struct JetstreamView: View {
 
     // MARK: Rows
 
+    private enum RowsPhase: Hashable {
+        case prompt
+        case skeleton
+        case rows
+    }
+
+    /// Which of `rows`' three branches is showing.
+    private var rowsPhase: RowsPhase {
+        if model.rows.isEmpty && !wantsLive { return .prompt }
+        return model.showsSkeleton ? .skeleton : .rows
+    }
+
     @ViewBuilder
     private var rows: some View {
         if model.rows.isEmpty && !wantsLive {
             idlePrompt
         } else if model.showsSkeleton {
-            SkeletonRows(count: compact ? 5 : 8)
-                .padding(14)
+            VStack(spacing: 0) {
+                ForEach(0..<(compact ? 5 : 8), id: \.self) { index in
+                    if index > 0 {
+                        Divider()
+                    }
+                    JetstreamRowSkeleton(index: index, showsOp: !compact)
+                }
+            }
+            .skeletonPulse()
         } else {
             /* Rows only re-render when a flush lands, so a paused list would
                freeze its ages; the timeline ticks them along regardless. */
@@ -386,6 +408,46 @@ struct JetstreamView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(value) \(label)")
         .accessibilityHint(hint)
+    }
+}
+
+/// `JetstreamRowView` before the first flush: the op pill, the collection
+/// tail and DID, a preview on most rows (records without text have none)
+/// and the age.
+private struct JetstreamRowSkeleton: View {
+    let index: Int
+    let showsOp: Bool
+
+    @Environment(\.aturiTheme) private var theme
+
+    private static let tailWidths: [CGFloat] = [64, 48, 80, 56, 72]
+    private static let didWidths: [CGFloat] = [120, 140, 100, 130, 110]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if showsOp {
+                /* A hidden glyph in the pill's font, so the pill sits on the
+                   row's first baseline as the real one does. */
+                Text(verbatim: "+")
+                    .font(AturiFont.monoSmall)
+                    .hidden()
+                    .frame(width: 18, height: 18)
+                    .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    SkeletonLine(AturiFont.monoSmall, width: Self.tailWidths[index % Self.tailWidths.count])
+                    SkeletonLine(AturiFont.monoSmall, width: Self.didWidths[index % Self.didWidths.count])
+                }
+                if index % 3 != 2 {
+                    SkeletonLine(AturiFont.footnote)
+                }
+            }
+            Spacer(minLength: 4)
+            SkeletonLine(AturiFont.monoSmall, width: 24)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
     }
 }
 

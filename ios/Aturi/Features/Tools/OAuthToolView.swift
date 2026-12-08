@@ -48,12 +48,7 @@ struct OAuthToolView: View {
     var body: some View {
         ToolFrame(slug: "oauth", shareQuery: model.shareQuery) {
             VStack(alignment: .leading, spacing: 10) {
-                Picker("What to do", selection: $model.mode) {
-                    ForEach(OAuthCheckerModel.Mode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AturiSegmented("What to do", selection: $model.mode, fills: true) { $0.label }
 
                 if model.mode == .client {
                     ToolInputBar(
@@ -333,6 +328,7 @@ struct OAuthToolView: View {
                 }
                 .padding(.vertical, 2)
             }
+            .bleedingScrollRow(inset: 14)
             Text(form.kind.hint)
                 .font(AturiFont.footnote)
                 .foregroundStyle(theme.textSecondary)
@@ -392,22 +388,19 @@ struct OAuthToolView: View {
                 hint: "MIME types or patterns such as image/* or video/mp4."
             )
         case .account:
-            Picker("Attribute", selection: $form.accountAttr) {
-                Text("Email address").tag(OAuthCheckerScopes.AccountAttr.email)
-                Text("Repository import").tag(OAuthCheckerScopes.AccountAttr.repo)
-            }
-            .pickerStyle(.segmented)
-            Picker("Access", selection: $form.accountAction) {
-                Text("Read").tag(OAuthCheckerScopes.AccountAction.read)
-                Text("Manage").tag(OAuthCheckerScopes.AccountAction.manage)
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented("Attribute", selection: $form.accountAttr, options: [
+                SegmentedOption(value: .email, label: "Email address"),
+                SegmentedOption(value: .repo, label: "Repository import"),
+            ], fills: true)
+            AturiSegmented("Access", selection: $form.accountAction, options: [
+                SegmentedOption(value: .read, label: "Read"),
+                SegmentedOption(value: .manage, label: "Manage"),
+            ], fills: true)
         case .identity:
-            Picker("Attribute", selection: $form.identityAttr) {
-                Text("Handle").tag(OAuthCheckerScopes.IdentityAttr.handle)
-                Text("Handle and DID document").tag(OAuthCheckerScopes.IdentityAttr.all)
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented("Attribute", selection: $form.identityAttr, options: [
+                SegmentedOption(value: .handle, label: "Handle"),
+                SegmentedOption(value: .all, label: "Handle and DID document"),
+            ], fills: true)
         case .include:
             ScopeField(
                 label: "Permission set",
@@ -422,12 +415,11 @@ struct OAuthToolView: View {
                 hint: "Passed down to the API calls in the set that inherit their audience."
             )
         case .transition:
-            Picker("Scope", selection: $form.transition) {
-                Text("generic").tag("generic")
-                Text("chat.bsky").tag("chat.bsky")
-                Text("email").tag("email")
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented("Scope", selection: $form.transition, options: [
+                SegmentedOption(value: "generic", label: "generic"),
+                SegmentedOption(value: "chat.bsky", label: "chat.bsky"),
+                SegmentedOption(value: "email", label: "email"),
+            ], fills: true)
         }
     }
 

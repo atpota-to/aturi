@@ -20,6 +20,8 @@ struct SignInSheet: View {
     @State private var input: String
     @State private var pendingAccount = ""
     @State private var selected: Set<ScopeId> = Scopes.defaultScopeIds
+    /// Whether the account's PDS serves spaces; nil while that is unknown.
+    @State private var spacesServer: Bool?
     @State private var busy = false
     @State private var errorMessage: String?
 
@@ -112,7 +114,7 @@ struct SignInSheet: View {
                         .truncationMode(.middle)
                 }
             }
-            ScopePicker(selected: $selected, disabled: busy)
+            ScopePicker(selected: $selected, spacesServer: spacesServer, disabled: busy)
             Button(action: submitScopes) {
                 HStack(spacing: 8) {
                     if busy {
@@ -131,6 +133,24 @@ struct SignInSheet: View {
             if let errorMessage {
                 errorText(errorMessage)
             }
+        }
+        .task(id: pendingAccount) {
+            await checkSpaces(for: pendingAccount)
+        }
+    }
+
+    /// The web picker's spaces check: the private-settings row becomes
+    /// switchable, and arrives ticked, only once the account's PDS is known
+    /// to serve spaces.
+    /// It only ever adds, so a row unticked afterwards stays unticked.
+    private func checkSpaces(for account: String) async {
+        spacesServer = nil
+        guard !account.isEmpty else { return }
+        let supported = await PDSServer().supportsSpaces(account: account)
+        guard !Task.isCancelled else { return }
+        spacesServer = supported
+        if supported {
+            selected.formUnion(Scopes.defaultScopeIds(spacesServer: true))
         }
     }
 
@@ -189,42 +209,46 @@ struct SignInSheet: View {
 /// subset actually requested.
 struct ScopePicker: View {
     @Binding var selected: Set<ScopeId>
+    var spacesServer: Bool? = nil
     var disabled: Bool = false
 
     @Environment(\.aturiTheme) private var theme
 
-    init(selected: Binding<Set<ScopeId>>, disabled: Bool = false) {
+    init(selected: Binding<Set<ScopeId>>, spacesServer: Bool? = nil, disabled: Bool = false) {
         _selected = selected
+        self.spacesServer = spacesServer
         self.disabled = disabled
     }
 
     var body: some View {
         VStack(spacing: 8) {
             ForEach(Scopes.granular) { scope in
-                Toggle(isOn: binding(for: scope.id)) {
+                let available = scope.isAvailable(spacesServer: spacesServer)
+                Toggle(isOn: binding(for: scope.id, available: available)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(scope.label)
                             .font(AturiFont.body)
-                            .foregroundStyle(theme.textPrimary)
-                        Text(scope.hint)
+                            .foregroundStyle(available ? theme.textPrimary : theme.textTertiary)
+                        Text(scope.pickerHint(spacesServer: spacesServer, checking: spacesServer == nil))
                             .font(AturiFont.footnote)
                             .foregroundStyle(theme.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .disabled(disabled)
+                .disabled(disabled || !available)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .cardBackground()
             }
         }
+        .animation(.easeOut(duration: 0.2), value: spacesServer)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Permissions")
     }
 
-    private func binding(for id: ScopeId) -> Binding<Bool> {
+    private func binding(for id: ScopeId, available: Bool) -> Binding<Bool> {
         Binding(
-            get: { selected.contains(id) },
+            get: { available && selected.contains(id) },
             set: { on in
                 if on {
                     selected.insert(id)
@@ -233,6 +257,28 @@ struct ScopePicker: View {
                 }
             }
         )
+    }
+}
+
+/// How a permission row reads while the account's PDS is still being asked
+/// whether it serves spaces. The web hides the space rows until it knows;
+/// here they are always drawn and only become switchable on a spaces
+/// server, so the list never grows or shrinks under the person's thumb.
+extension GranularScope {
+    func isAvailable(spacesServer: Bool?) -> Bool {
+        !Scopes.spaceScopeIds.contains(id) || spacesServer == true
+    }
+
+    /// - Parameter checking: whether a check is in flight, as opposed to
+    ///   there being no account to check yet.
+    func pickerHint(spacesServer: Bool?, checking: Bool) -> String {
+        guard Scopes.spaceScopeIds.contains(id), spacesServer != true else { return hint }
+        if spacesServer == false {
+            return "Your server doesn\u{2019}t offer private spaces yet, so settings sync to a public record."
+        }
+        return checking
+            ? "Checking whether your server offers private spaces\u{2026}"
+            : "Available when your server offers private spaces."
     }
 }
 
@@ -245,8 +291,21 @@ struct ScopePicker: View {
 /// stops there; the next step opens an OAuth provider, and a tap that
 /// meant "use this name" should not also mean "send me there".
 struct HandleTypeaheadField: View {
+    /// How the field draws its surface.
+    enum Chrome {
+        /// Its own control-radius box and border, and a card for the
+        /// suggestions: for a free-standing field, as in the sign-in sheet.
+        case standalone
+        /// Nothing of its own: the list row it sits in is the surface,
+        /// and the suggestions continue the row under a divider. A rounded
+        /// box inside an inset-grouped row is clipped by the section's far
+        /// larger corners.
+        case listRow
+    }
+
     @Binding var text: String
     var disabled: Bool = false
+    var chrome: Chrome = .standalone
     var onSubmit: () -> Void = {}
 
     @Environment(\.aturiTheme) private var theme
@@ -256,6 +315,8 @@ struct HandleTypeaheadField: View {
     /// The handle a suggestion just filled in, so the change it causes does
     /// not reopen the list under the person's finger.
     @State private var picked: String?
+    /// The field's height, so the floating suggestions start just under it.
+    @State private var fieldHeight: CGFloat = 44
     @FocusState private var focused: Bool
 
     /// Longer than the explorer's search debounce: this field asks a third
@@ -264,9 +325,10 @@ struct HandleTypeaheadField: View {
     private static let debounce: Duration = .milliseconds(250)
     private static let limit = 6
 
-    init(text: Binding<String>, disabled: Bool = false, onSubmit: @escaping () -> Void = {}) {
+    init(text: Binding<String>, disabled: Bool = false, chrome: Chrome = .standalone, onSubmit: @escaping () -> Void = {}) {
         _text = text
         self.disabled = disabled
+        self.chrome = chrome
         self.onSubmit = onSubmit
     }
 
@@ -277,32 +339,80 @@ struct HandleTypeaheadField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("handle or DID", text: $text)
-                .font(AturiFont.mono)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .textContentType(.username)
-                .submitLabel(.go)
-                .focused($focused)
-                .disabled(disabled)
-                .onSubmit(onSubmit)
-                .padding(12)
-                .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
-                        .strokeBorder(theme.borderMedium, lineWidth: AturiTheme.hairline(displayScale: displayScale))
-                )
-                .accessibilityLabel("Handle or DID")
-                .onChange(of: text) { _, newValue in
-                    open = newValue != picked
+        switch chrome {
+        case .standalone:
+            /* The suggestions float under the field instead of joining the
+               layout, so the button and copy below stay put while the list
+               comes and goes. zIndex lifts it over the field's later
+               siblings, which would otherwise draw on top of it. */
+            field
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
+                .overlay(alignment: .topLeading) {
+                    if !visible.isEmpty {
+                        suggestionList
+                            .cardBackground()
+                            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                            .padding(.top, fieldHeight + 6)
+                            .transition(.opacity)
+                    }
                 }
-                .task(id: text) {
-                    await lookup()
+                .animation(.easeOut(duration: 0.15), value: visible.isEmpty)
+                .zIndex(1)
+        case .listRow:
+            /* Inline: an inset-grouped list clips whatever overflows a
+               row, so here the row grows to hold the list, as system
+               search fields in a form do. */
+            VStack(alignment: .leading, spacing: 8) {
+                field
+                if !visible.isEmpty {
+                    Divider()
+                        .overlay(theme.borderSubtle)
+                    suggestionList
                 }
-            if !visible.isEmpty {
-                suggestionList
+            }
+        }
+    }
+
+    private var field: some View {
+        TextField("handle or DID", text: $text)
+            .font(AturiFont.mono)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+            .textContentType(.username)
+            .submitLabel(.go)
+            .focused($focused)
+            .disabled(disabled)
+            .onSubmit(onSubmit)
+            .modifier(FieldChrome(chrome: chrome))
+            .accessibilityLabel("Handle or DID")
+            .onChange(of: text) { _, newValue in
+                open = newValue != picked
+            }
+            .task(id: text) {
+                await lookup()
+            }
+    }
+
+    private struct FieldChrome: ViewModifier {
+        let chrome: Chrome
+
+        @Environment(\.aturiTheme) private var theme
+        @Environment(\.displayScale) private var displayScale
+
+        func body(content: Content) -> some View {
+            switch chrome {
+            case .standalone:
+                content
+                    .padding(12)
+                    .background(theme.bgSecondary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous)
+                            .strokeBorder(theme.borderMedium, lineWidth: AturiTheme.hairline(displayScale: displayScale))
+                    )
+            case .listRow:
+                content
+                    .padding(.vertical, 4)
             }
         }
     }
@@ -330,7 +440,9 @@ struct HandleTypeaheadField: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12)
+                    /* In a list row the row's own inset already lines the
+                       avatars up with the field's text. */
+                    .padding(.horizontal, chrome == .listRow ? 0 : 12)
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
                 }
@@ -342,7 +454,6 @@ struct HandleTypeaheadField: View {
                 }
             }
         }
-        .cardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Matching accounts")
     }
