@@ -42,6 +42,12 @@ test('native client metadata uses the reverse-domain scheme redirect', () => {
   assert.equal(meta.scope, IOS_METADATA_SCOPE);
 });
 
+test('another deployment gets its own host reversed as the scheme', () => {
+  const meta = buildIosClientMetadata('https://testing.aturi.to');
+  assert.equal(meta.client_id, 'https://testing.aturi.to/oauth-client-metadata-ios.json');
+  assert.deepEqual(meta.redirect_uris, ['to.aturi.testing:/oauth/callback']);
+});
+
 test('the association file is withheld until a Team ID is configured', () => {
   assert.equal(buildAppleAppSiteAssociation(undefined), null);
   assert.equal(buildAppleAppSiteAssociation(''), null);

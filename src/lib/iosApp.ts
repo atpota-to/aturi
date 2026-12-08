@@ -33,6 +33,17 @@ export const IOS_CLIENT_METADATA_PATH = '/oauth-client-metadata-ios.json';
 export const IOS_OAUTH_REDIRECT_URI = 'to.aturi:/oauth/callback';
 
 /**
+ * The redirect for a native client whose metadata is served from `origin`.
+ * The scheme has to be that origin's whole host reversed, so a testing
+ * deployment (`testing.aturi.to`) gets `to.aturi.testing:` rather than
+ * borrowing production's `to.aturi:`, which its authorization server rejects.
+ */
+export function iosRedirectUriFor(origin: string): string {
+  const host = new URL(origin).hostname;
+  return `${host.split('.').reverse().join('.')}:/oauth/callback`;
+}
+
+/**
  * The web client advertises the permissioned-data (`space:`) scopes so its
  * picker can offer them. The iOS app has no explorer UI for spaces, so its
  * metadata leaves the generic ones out and the runtime request can never
@@ -76,7 +87,7 @@ export function buildIosClientMetadata(origin: string): Record<string, unknown> 
     logo_uri: `${origin}/icon.svg`,
     tos_uri: `${origin}/terms`,
     policy_uri: `${origin}/terms`,
-    redirect_uris: [IOS_OAUTH_REDIRECT_URI],
+    redirect_uris: [iosRedirectUriFor(origin)],
     scope: IOS_METADATA_SCOPE,
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
