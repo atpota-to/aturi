@@ -34,12 +34,17 @@ export const IOS_OAUTH_REDIRECT_URI = 'to.aturi:/oauth/callback';
 
 /**
  * The web client advertises the permissioned-data (`space:`) scopes so its
- * picker can offer them; the iOS app has no spaces UI, so its metadata leaves
- * them out and the runtime request can never include one.
+ * picker can offer them. The iOS app has no explorer UI for spaces, so its
+ * metadata leaves the generic ones out and the runtime request can never
+ * include one. It keeps the private-settings token (`preferences`): the app
+ * syncs its settings through the same personal space the web does, and PAR
+ * rejects a requested token the metadata does not declare.
  */
 export const IOS_METADATA_SCOPE = [
   BASE_SCOPE,
-  ...GRANULAR_SCOPES.filter((s) => !SPACE_SCOPE_IDS.has(s.id)).map((s) => s.scope),
+  ...GRANULAR_SCOPES.filter((s) => !SPACE_SCOPE_IDS.has(s.id) || s.id === 'preferences').map(
+    (s) => s.scope,
+  ),
 ].join(' ');
 
 /**
