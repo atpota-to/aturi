@@ -46,6 +46,8 @@ private struct RecordScreen: View {
     /// Set by the editor once the PDS confirmed the delete; the pop waits
     /// for the sheet to finish dismissing so the two do not race.
     @State private var wasDeleted = false
+    /// The Video button's download, on a post that holds a video.
+    @State private var videoDownloads = VideoFileDownloads()
 
     @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
@@ -251,6 +253,7 @@ private struct RecordScreen: View {
                 if !section.hidden {
                     richCard
                 }
+                videoButton
                 if let label = section.toggleLabel {
                     ExploreTextSwitch(label) {
                         model.toggleRichPreview()
@@ -324,6 +327,43 @@ private struct RecordScreen: View {
                 /* No live post or profile in the AppView: no card, as on
                    the web. */
                 EmptyView()
+            }
+        }
+    }
+
+    /// The video a post record holds, its own or as a quote's media.
+    private var video: VideoDownload.PostVideo? {
+        guard model.isPost, let record = model.recordValue else { return nil }
+        return VideoDownload.videoOfPost(record.value)
+    }
+
+    /// The web's Video chip beside the record's title: saves the stored MP4
+    /// from the author's PDS, then hands it to the share sheet. The video
+    /// downloader, linked from the copy card, has the other formats.
+    @ViewBuilder
+    private var videoButton: some View {
+        if let video, let identity = model.identityBundle {
+            let url = VideoDownload.videoFileUrl(pds: identity.pds, did: identity.did, cid: video.cid)
+            let state = videoDownloads.state("video")
+            VStack(alignment: .leading, spacing: 6) {
+                VideoFileButton(url: url, state: state, idleTitle: "Video") {
+                    let author = identity.handle.flatMap { $0.isEmpty ? nil : $0 } ?? identity.did
+                    let name = VideoDownload.fileStem(author: author, rkey: model.decodedRkey)
+                        + "." + VideoDownload.extensionFor(video.mimeType, fallback: "mp4")
+                    videoDownloads.start(id: "video", url: url, fileName: name, expected: video.size)
+                }
+                switch state {
+                case .blocked:
+                    Text(VideoFileDownloads.blockedNote)
+                        .font(AturiFont.caption)
+                        .foregroundStyle(theme.textSecondary)
+                case .failed(let message):
+                    Text(message)
+                        .font(AturiFont.caption)
+                        .foregroundStyle(theme.danger)
+                default:
+                    EmptyView()
+                }
             }
         }
     }
@@ -412,7 +452,8 @@ private struct RecordScreen: View {
                 /* Any tool with something to say about this kind of record
                    (Inspect post, Inspect feed, Check publishing), under
                    Open as on the web. */
-                ForEach(ToolLinks.forRecord(collection: model.collection, atUri: row.atUri, rkey: model.decodedRkey)) { link in
+                ForEach(ToolLinks.forRecord(collection: model.collection, atUri: row.atUri, rkey: model.decodedRkey)
+                    + (video == nil ? [] : [ToolLinks.forVideo(atUri: row.atUri)])) { link in
                     Divider()
                     ToolLinkRow(link: link)
                 }

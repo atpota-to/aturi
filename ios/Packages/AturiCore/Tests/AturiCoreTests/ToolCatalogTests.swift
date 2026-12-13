@@ -59,6 +59,13 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertEqual(ToolLinks.forRecord(collection: "app.bsky.feed.like", atUri: "at://\(did)/app.bsky.feed.like/3k", rkey: "3k"), [])
     }
 
+    func testTheVideoLinkNamesAParameterItsToolReads() {
+        let uri = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3k"
+        let link = ToolLinks.forVideo(atUri: uri)
+        XCTAssertNotNil(ToolCatalog.tool(link.slug))
+        XCTAssertEqual(link.query, ["post": uri])
+    }
+
     func testAccountLinksCarryTheDidAndNameCatalogTools() {
         let did = "did:plc:z72i7hdynmk6r22z27h6tvur"
         let links = ToolLinks.forAccount(did: did)

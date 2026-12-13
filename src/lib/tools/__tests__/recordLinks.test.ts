@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOLS, TOOL_GROUPS, toolBySlug, toolsByGroup } from '@/lib/tools/catalog';
-import { toolLinksForAccount, toolLinksForRecord, type ToolLink } from '@/lib/tools/recordLinks';
+import { toolLinkForVideo, toolLinksForAccount, toolLinksForRecord, type ToolLink } from '@/lib/tools/recordLinks';
 
 const root = process.cwd();
 const DID = 'did:plc:z72i7hdynmk6r22z27h6tvur';
@@ -88,6 +88,13 @@ test('each record link names a parameter its tool reads', () => {
       assertToolReadsItsParameter(link);
     }
   }
+});
+
+test('the video link names a parameter its tool reads', () => {
+  const link = toolLinkForVideo(`at://${DID}/app.bsky.feed.post/3k`);
+  assert.equal(link.slug, 'video');
+  assert.equal(new URL(link.href, 'https://aturi.to').searchParams.get('post'), `at://${DID}/app.bsky.feed.post/3k`);
+  assertToolReadsItsParameter(link);
 });
 
 test('each account link names a parameter its tool reads', () => {

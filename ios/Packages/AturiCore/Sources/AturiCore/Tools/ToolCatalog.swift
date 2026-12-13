@@ -179,6 +179,14 @@ public enum ToolCatalog {
             keywords: ["post", "facets", "richtext", "bytes", "threadgate", "postgate", "embed", "inspect"]
         ),
         ToolEntry(
+            slug: "video",
+            title: "Video downloader",
+            desc: "Save a post\u{2019}s video, captions and thumbnail.",
+            lead: nil,
+            group: .records,
+            keywords: ["video", "download", "save", "mp4", "hls", "m3u8", "captions", "vtt", "thumbnail"]
+        ),
+        ToolEntry(
             slug: "lexicon",
             title: "Lexicon publishing checker",
             desc: "Trace an NSID from DNS to its schema record.",

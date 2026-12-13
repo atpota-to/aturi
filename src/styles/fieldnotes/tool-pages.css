@@ -5245,3 +5245,76 @@ a.fn-tool-feed-uri:hover {
     width: auto;
   }
 }
+
+/* ==========================================================================
+   Video downloader (/tools/video)
+   ========================================================================== */
+
+.fn-tool-video-player {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  margin-bottom: 14px;
+  border-radius: var(--radius-control);
+  background: #000;
+}
+
+.fn-tool-video-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Two columns, the label and its button, with a note and a progress bar
+   spanning both underneath when there is one. */
+.fn-tool-video-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+}
+
+.fn-tool-video-file + .fn-tool-video-file {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.fn-tool-video-file:first-child {
+  padding-top: 0;
+}
+
+.fn-tool-video-file:last-child {
+  padding-bottom: 0;
+}
+
+.fn-tool-video-file-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.fn-tool-video-file-text span {
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.fn-tool-video-file-note,
+.fn-tool-video-file .fn-tool-progress {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.fn-tool-video-file-note {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.fn-tool-video-file-note[data-error] {
+  color: var(--danger);
+}
+
+.fn-tool-video-stream .fn-tool-code + .fn-tool-code {
+  margin-top: 8px;
+}
