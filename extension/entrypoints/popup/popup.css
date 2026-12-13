@@ -1051,6 +1051,36 @@ a.popup-page-btn:hover,
   color: var(--accent-soft-fg);
 }
 
+/* ---------- Download video ----------
+   A post with a video (its own, or the post it quotes) gets a second row of
+   verbs under Copy and Open: the download, and More formats on aturi.to for
+   the captions, thumbnail and stream. */
+.popup-video-more {
+  flex: none;
+}
+
+.popup-video-more > svg,
+.popup-video-btn > svg:last-child:not(:first-child) {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.popup-video-btn:disabled {
+  cursor: progress;
+}
+
+.popup-video-size {
+  font-weight: 500;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.popup-video-note {
+  margin: -4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
 /* ---------- The Copy ledger ----------
    Copy unfolds the record's identifiers inside the card, below the verbs:
    a ledger of six rows, label then value in mono, each row a button that

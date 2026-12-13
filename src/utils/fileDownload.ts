@@ -1,6 +1,6 @@
 /**
- * Saving a file from another host in the browser, for the video downloader
- * and the explorer's video button.
+ * Saving a file from another host in the browser, for the video downloader,
+ * the explorer's video button and the browser extension's popup.
  *
  * A plain `<a download>` does not work across origins: the browser ignores
  * the attribute and opens the file instead. So the bytes are fetched, counted

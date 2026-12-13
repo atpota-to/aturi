@@ -41,6 +41,7 @@ import { WaypointIcon } from '../../lib/Icons';
 import { cachedRepoCollections, scanRepoCollections } from '../../lib/repoScan';
 import { useInspectScan } from '../../lib/inspectScan';
 import { buildExploreUrl } from '../../lib/aturiUrl';
+import { POST_COLLECTION, findPageVideo, type ReadPost } from '../../lib/pageVideo';
 import { IS_SAFARI } from '../../lib/platform';
 import { activeTabOnSafari, retryOnceIfUnanswered } from '../../lib/activeTab';
 import {
@@ -118,12 +119,34 @@ const LOADING_DETAILS: RecordDetails = {
   pds: null,
   cid: null,
   preview: '',
+  video: null,
 };
+
+/** Read a post by its AT URI, for a quote's video. */
+async function readPost(atUri: string): Promise<ReadPost | null> {
+  const parsed = parseAtUri(atUri)?.parsed;
+  if (!parsed?.rkey) return null;
+  const identity = await resolveIdentifier(parsed.did ?? parsed.handle);
+  const record = await getRecord(identity.pds, {
+    repo: identity.did,
+    collection: POST_COLLECTION,
+    rkey: parsed.rkey,
+  });
+  return {
+    atUri,
+    value: record.value,
+    did: identity.did,
+    pds: identity.pds,
+    author: identity.handle ?? identity.did,
+    rkey: parsed.rkey,
+  };
+}
 
 /**
  * Look up what the card shows about a record beyond its URI: the repo's DID,
  * handle and PDS, then the record itself for its CID and a preview. A repo-
- * level URI (a profile) reports its profile record's CID. Failures leave the
+ * level URI (a profile) reports its profile record's CID, and a post its video,
+ * or the video of the post it quotes. Failures leave the
  * missing pieces null rather than throwing, so the card renders what it has.
  */
 async function lookUpRecord(match: ReverseMatch): Promise<RecordDetails> {
@@ -141,6 +164,19 @@ async function lookUpRecord(match: ReverseMatch): Promise<RecordDetails> {
         const record = await getRecord(identity.pds, { repo: identity.did, collection, rkey });
         out.cid = record.cid;
         out.preview = previewFor(record.value);
+        if (collection === POST_COLLECTION) {
+          out.video = await findPageVideo(
+            {
+              atUri: parsed.uri,
+              value: record.value,
+              did: identity.did,
+              pds: identity.pds,
+              author: identity.handle ?? identity.did,
+              rkey,
+            },
+            readPost,
+          );
+        }
       } catch {
         /* the identifiers above still stand without the record */
       }

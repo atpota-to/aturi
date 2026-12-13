@@ -41,6 +41,11 @@ auto-redirect links between them.
   with a Copy list of its identifiers (AT URI, aturi.to link, DID, handle, PDS
   host, CID) and a hand-off to aturi.to. Waypoints act on whichever record's
   tab is open.
+- **Download video**: when the open record is a post with a video, or quotes
+  one, the card offers Download video, which saves the MP4 from the author's
+  PDS, and More formats, which opens aturi.to's downloader on that post for
+  the captions, thumbnail and stream link. On Safari, and wherever the save
+  fails, the button opens the video instead, to save from there.
 - **Look up anything**: the search glyph in the popup's bar (or `/`) opens
   aturi.to's go-to field, with the accounts you have come across lately as
   suggestions. "Seen lately" is a small list kept on this device only, and

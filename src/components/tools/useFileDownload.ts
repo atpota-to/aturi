@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileFetchBlocked, fetchFile, saveBlob } from '@/lib/tools/fileDownload';
+import { FileFetchBlocked, fetchFile, saveBlob } from '@/utils/fileDownload';
 
 export type FileDownloadState =
   | { status: 'idle' }

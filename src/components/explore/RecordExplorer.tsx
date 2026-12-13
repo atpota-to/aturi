@@ -22,7 +22,7 @@ import ThreadExplorer from './graph/ThreadExplorer';
 import ThreadSection from './graph/ThreadSection';
 import { RecordSchemaRow } from './RecordSchemaCheck';
 import { toolLinkForVideo, toolLinksForRecord, type ToolLink } from '@/lib/tools/recordLinks';
-import { videoOfPost } from '@/lib/tools/video';
+import { videoOfPost } from '@/utils/postVideo';
 import DownloadVideoButton from './DownloadVideoButton';
 import LexiconUsageCard from './lexicons/LexiconUsageCard';
 import { AuthorChecks } from './AccountChecks';

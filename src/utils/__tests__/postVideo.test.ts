@@ -10,7 +10,7 @@ import {
   videoOfPost,
   videoPlaylistUrl,
   videoThumbnailUrl,
-} from '@/lib/tools/video';
+} from '@/utils/postVideo';
 
 const DID = 'did:plc:z72i7hdynmk6r22z27h6tvur';
 const CID = 'bafkreivideo';
