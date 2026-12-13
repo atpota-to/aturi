@@ -19,7 +19,7 @@ import {
   videoThumbnailUrl,
   type PostVideo,
   type VideoFile,
-} from '@/lib/tools/video';
+} from '@/utils/postVideo';
 import {
   ToolCard,
   ToolCode,
@@ -154,7 +154,7 @@ function FileRow({ file, expected }: { file: VideoFile; expected: number | null 
 /**
  * Saves the video from a Bluesky post: the stored MP4 from the author's
  * PDS, its captions and thumbnail, and the stream's address for a player or
- * ffmpeg. The logic is in src/lib/tools/video.ts; this fetches the post and
+ * ffmpeg. The logic is in src/utils/postVideo.ts; this fetches the post and
  * draws the files.
  */
 export default function VideoDownloader() {

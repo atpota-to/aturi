@@ -2,7 +2,7 @@
 
 import { Check, Download, ExternalLink, LoaderCircle } from 'lucide-react';
 import type { IdentityBundle } from '@/utils/atproto/identity';
-import { extensionFor, videoFileStem, videoFileUrl, type PostVideo } from '@/lib/tools/video';
+import { extensionFor, videoFileStem, videoFileUrl, type PostVideo } from '@/utils/postVideo';
 import { downloadFraction, useFileDownload } from '@/components/tools/useFileDownload';
 
 /**

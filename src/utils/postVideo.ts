@@ -18,12 +18,15 @@
  * media half of a quote (`recordWithMedia`). A post that quotes a video post
  * holds none itself; `quotedPostUri` names that post, for the page to read.
  *
- * Everything here is pure. The page (VideoDownloader.tsx) and the
- * explorer's button fetch the records and the bytes.
+ * Everything here is pure. The page (VideoDownloader.tsx), the explorer's
+ * button and the browser extension's popup (extension/lib/pageVideo.ts)
+ * fetch the records and the bytes. It lives in src/utils so the extension
+ * can reach it through its `@aturi` alias.
  */
 
-import { getBlobUrl } from '@/utils/recordImages';
-import { POST_COLLECTION } from './post';
+import { getBlobUrl } from './recordImages';
+/** The collection a quoted post must be in (src/lib/tools/post.ts names it too). */
+const POST_COLLECTION = 'app.bsky.feed.post';
 
 export const VIDEO_EMBED = 'app.bsky.embed.video';
 

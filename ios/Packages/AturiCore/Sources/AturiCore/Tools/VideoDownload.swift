@@ -1,6 +1,6 @@
 import Foundation
 
-// Port of src/lib/tools/video.ts: the video downloader's logic, finding the
+// Port of src/utils/postVideo.ts: the video downloader's logic, finding the
 // video in a Bluesky post and naming the files it can be saved as.
 //
 // A video post keeps its video as a blob, `app.bsky.embed.video#video`, on
