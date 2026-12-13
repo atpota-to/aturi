@@ -39,6 +39,14 @@ export function toolLinksForRecord(collection: string, atUri: string, rkey: stri
 }
 
 /**
+ * The video downloader, for a post the explorer has read and found a video
+ * in. Kept apart from `toolLinksForRecord`, which knows only the collection.
+ */
+export function toolLinkForVideo(atUri: string): ToolLink {
+  return link('video', 'post', atUri, 'Download video', 'Save the video, its captions or thumbnail, or copy its stream link');
+}
+
+/**
  * Tools that read a whole account, for the Tools list in the explorer's
  * sidebar. The label and visibility checks are not among them: they run on
  * the account card and have views of their own.

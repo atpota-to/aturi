@@ -192,6 +192,10 @@ targets:
           - Figtree-ExtraBold.ttf
           - IBMPlexMono-Regular.ttf
           - IBMPlexMono-Medium.ttf
+        # The share sheet's Save Video, for a file from the video downloader
+        # (Features/Tools/VideoToolView.swift). The app only adds to the
+        # library, through the sheet, and never reads it.
+        NSPhotoLibraryAddUsageDescription: Saves the videos you download to your library.
         # The activity every page advertises for Spotlight, Siri Suggestions
         # and Handoff (Aturi/PageActivity.swift). The system only hands an
         # app back the activity types it lists here.

@@ -95,6 +95,7 @@
 		8B77EBE95E726FDA363FFE58 /* LinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBA0FC15D8F136483FC5DFF /* LinksView.swift */; };
 		8BB1E575CF970E915B441695 /* SafariExtensionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6EED2D515AF001175155C88 /* SafariExtensionView.swift */; };
 		8C47B71F62890F75BA8EB768 /* ValidateToolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984E6AFA25EEC5177A7DEBCB /* ValidateToolView.swift */; };
+		5F6E803CD974B85F91357CE0 /* VideoToolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BC16FE01AC7D6E3A0CA4AC /* VideoToolView.swift */; };
 		8E5D197BC57D11ED6B62FADB /* Figtree-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8E2505254A768AF5F80F088F /* Figtree-Regular.ttf */; };
 		90C48B84F547B759DD3D5C92 /* RecentLinksStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D398F3D75CA9AE6062D814BE /* RecentLinksStore.swift */; };
 		97344A22B4E6052A9F0E5858 /* CustomWaypointForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEFC548D34A7213F2AF9573C /* CustomWaypointForm.swift */; };
@@ -279,6 +280,7 @@
 		92C1F5836A2BDD26EA5A2890 /* LinkIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIntents.swift; sourceTree = "<group>"; };
 		9766A98EFB936D449DBEA96F /* NavigationIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationIntents.swift; sourceTree = "<group>"; };
 		984E6AFA25EEC5177A7DEBCB /* ValidateToolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValidateToolView.swift; sourceTree = "<group>"; };
+		E9BC16FE01AC7D6E3A0CA4AC /* VideoToolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToolView.swift; sourceTree = "<group>"; };
 		98EFC4DC88D2BA6219B27F74 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9C120F8B5BAD099CAA3BFE8A /* PostToolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToolView.swift; sourceTree = "<group>"; };
 		9F923044B3510CBCFEEB2BAE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -532,6 +534,7 @@
 				887DF025D71DE8B47D99856B /* ToolSupport.swift */,
 				66A95B233D7F50BCBD653346 /* ToolsView.swift */,
 				984E6AFA25EEC5177A7DEBCB /* ValidateToolView.swift */,
+				E9BC16FE01AC7D6E3A0CA4AC /* VideoToolView.swift */,
 				06B355FEBDE7A7D526DE7C19 /* XrpcToolView.swift */,
 			);
 			path = Tools;
@@ -1027,6 +1030,7 @@
 				70775095259E78895BBF0567 /* ToolSupport.swift in Sources */,
 				7879069548AA806BC17EF750 /* ToolsView.swift in Sources */,
 				8C47B71F62890F75BA8EB768 /* ValidateToolView.swift in Sources */,
+				5F6E803CD974B85F91357CE0 /* VideoToolView.swift in Sources */,
 				36E98B61895F09D20A5000C3 /* WaypointGroupsView.swift in Sources */,
 				7C952BD1E09E3CD7139FC429 /* WaypointMark.swift in Sources */,
 				13076952E48F2186B33B3F53 /* WaypointPickerView.swift in Sources */,

@@ -42,6 +42,13 @@ public enum ToolLinks {
         }
     }
 
+    /// The video downloader, for a post that holds a video. Only the
+    /// record's contents can say that, so the page adds it once the record
+    /// is in; `forRecord` knows only the collection.
+    public static func forVideo(atUri: String) -> ToolLink {
+        ToolLink(slug: "video", label: "Download video", title: "Save the video, its captions or thumbnail, or copy its stream link", query: ["post": atUri])
+    }
+
     /// Tools that read a whole account, for the Tools list on its page. The
     /// label and visibility checks are not among them: they run on the
     /// account card and have tabs of their own.

@@ -21,7 +21,9 @@ import BacklinksTab, { type BacklinksLauncher } from './tabs/BacklinksTab';
 import ThreadExplorer from './graph/ThreadExplorer';
 import ThreadSection from './graph/ThreadSection';
 import { RecordSchemaRow } from './RecordSchemaCheck';
-import { toolLinksForRecord, type ToolLink } from '@/lib/tools/recordLinks';
+import { toolLinkForVideo, toolLinksForRecord, type ToolLink } from '@/lib/tools/recordLinks';
+import { videoOfPost } from '@/lib/tools/video';
+import DownloadVideoButton from './DownloadVideoButton';
 import LexiconUsageCard from './lexicons/LexiconUsageCard';
 import { AuthorChecks } from './AccountChecks';
 import { Segmented } from './lexicons/primitives';
@@ -225,6 +227,9 @@ function RecordView({
   const launcher = pane ? pane.links : null;
   const repoSeg = encodeRepo(identity.handle || identity.did);
   const isPost = collection === 'app.bsky.feed.post';
+  // The video a post holds itself, as its embed or a quote's media. A video
+  // in a post it quotes is that post's, and its own record page offers it.
+  const video = isPost && record ? videoOfPost(record.value as Record<string, unknown>) : null;
   const hasRichCard = recordHasRichCard(collection, decodedRkey);
 
   // The record page renders the user's chosen sections in their chosen order
@@ -276,6 +281,7 @@ function RecordView({
       {!pane && <RecordSteps identity={identity} collection={collection} rkey={decodedRkey} />}
       {/* Not for a post that couldn't be read: there's no thread to explore. */}
       {isPost && !recordError && <ThreadExplorer uri={atUri} rkey={decodedRkey} />}
+      {video && !recordError && <DownloadVideoButton identity={identity} rkey={decodedRkey} video={video} />}
       <CopyTextButton value={atUri} label="Copy at:// URI" />
       {/* The Edit button stays watched (setEditChipEl) so the chrome bar
           offers the same action exactly while it isn't on screen. */}
@@ -356,7 +362,7 @@ function RecordView({
       universalPath={aturiUniversalPath}
       recordJson={record ? JSON.stringify(record, null, 2) : null}
       pdsRecordUrl={pdsRecordUrl}
-      toolLinks={toolLinksForRecord(collection, atUri, decodedRkey)}
+      toolLinks={[...toolLinksForRecord(collection, atUri, decodedRkey), ...(video ? [toolLinkForVideo(atUri)] : [])]}
     />
   );
   const signInNode = !session ? (

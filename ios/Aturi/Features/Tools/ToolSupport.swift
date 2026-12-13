@@ -31,6 +31,7 @@ struct ToolPageView: View {
         case "car": CarToolView(query: query)
         case "validate": ValidateToolView(query: query)
         case "post": PostToolView(query: query)
+        case "video": VideoToolView(query: query)
         case "lexicon": LexiconToolView(query: query)
         case "feed": FeedToolView(query: query)
         case "oauth": OAuthToolView(query: query)
@@ -63,6 +64,7 @@ enum ToolIcon {
         case "car": return "archivebox"
         case "validate": return "checkmark.shield"
         case "post": return "doc.text.magnifyingglass"
+        case "video": return "film"
         case "lexicon": return "text.book.closed"
         case "feed": return "dot.radiowaves.up.forward"
         case "oauth": return "key"

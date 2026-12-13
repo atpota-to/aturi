@@ -46,9 +46,13 @@ public struct URLSessionCarDownloader: CarArchiveDownloading {
     public static let idleTimeout: TimeInterval = 60
 
     private let userAgent: String
+    private let accept: String
 
-    public init(userAgent: String = "aturi-ios (+https://aturi.to)") {
+    /// `accept` is the export's media type by default; the video
+    /// downloader, which fetches blobs the same careful way, asks for any.
+    public init(userAgent: String = "aturi-ios (+https://aturi.to)", accept: String = "application/vnd.ipld.car") {
         self.userAgent = userAgent
+        self.accept = accept
     }
 
     public func download(_ url: URL, cap: Int, onProgress: @escaping @Sendable (Int) -> Void) async throws -> CarDownloadResponse {
@@ -56,7 +60,7 @@ public struct URLSessionCarDownloader: CarArchiveDownloading {
         request.httpMethod = "GET"
         request.timeoutInterval = Self.idleTimeout
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.ipld.car", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = Self.idleTimeout

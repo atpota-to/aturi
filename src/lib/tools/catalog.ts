@@ -20,6 +20,7 @@ import {
   EyeOff,
   FileArchive,
   FileCheck2,
+  Film,
   KeyRound,
   ListChecks,
   Network,
@@ -219,6 +220,15 @@ export const TOOLS: ToolEntry[] = [
     group: 'records',
     Icon: ScanText,
     keywords: ['post', 'facets', 'richtext', 'bytes', 'threadgate', 'postgate', 'embed', 'inspect'],
+  },
+  {
+    slug: 'video',
+    title: 'Video downloader',
+    desc: 'Save the video from a Bluesky post as an MP4, with its captions and thumbnail, or copy its stream link.',
+    tile: 'Save a post’s video, captions and thumbnail.',
+    group: 'records',
+    Icon: Film,
+    keywords: ['video', 'download', 'save', 'mp4', 'hls', 'm3u8', 'captions', 'vtt', 'thumbnail'],
   },
   {
     slug: 'lexicon',
