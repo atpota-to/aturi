@@ -6,6 +6,11 @@ import {
   NEGOTIABLE_TYPES,
   markdownVariantFor,
 } from '@/lib/markdownVariants';
+import {
+  MCP_ENDPOINT_PATH,
+  MCP_PAGE_PATH,
+  isMcpTransportRequest,
+} from '@/lib/mcpPageEndpoint';
 
 /**
  * Markdown content negotiation (https://acceptmarkdown.com/).
@@ -33,6 +38,18 @@ import {
  */
 
 export function middleware(request: NextRequest) {
+  // An MCP client pointed at the page rather than the endpoint. This has to
+  // come first: the negotiation below would answer its Accept header with a
+  // 406. See lib/mcpPageEndpoint.ts.
+  if (
+    request.nextUrl.pathname === MCP_PAGE_PATH &&
+    isMcpTransportRequest(request.method, request.headers.get('accept'))
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = MCP_ENDPOINT_PATH;
+    return NextResponse.rewrite(url);
+  }
+
   const variant = markdownVariantFor(request.nextUrl.pathname);
   if (!variant) return NextResponse.next();
 
