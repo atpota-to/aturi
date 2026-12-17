@@ -13,7 +13,13 @@ import { SPACE_MARKER } from '@/utils/atproto/spaceUri';
  * How Classic draws a repository's collections: the tree (`list`), or as a
  * file browser (`files`), with namespaces and collections as folders and a
  * collection's records as files. Chosen on the repo page's Collections tab
- * and kept for the collection page's records too.
+ * and kept for the collection page's records too, and for the Spaces tab and
+ * a space's records, which are drawn the same two ways.
+ *
+ * Files is the default: folders and files say what a repository is to
+ * someone who has never seen one, where the tree of NSIDs assumes they
+ * already know. A visitor who picked List keeps it, since a stored choice
+ * wins over the default.
  *
  * The choice is browser-local, like the theme, rather than a synced
  * preference: a phone and a desk can reasonably differ. Read it with
@@ -22,7 +28,7 @@ import { SPACE_MARKER } from '@/utils/atproto/spaceUri';
  */
 export const COLLECTIONS_DISPLAYS = ['list', 'files'] as const;
 export type CollectionsDisplay = (typeof COLLECTIONS_DISPLAYS)[number];
-export const DEFAULT_COLLECTIONS_DISPLAY: CollectionsDisplay = 'list';
+export const DEFAULT_COLLECTIONS_DISPLAY: CollectionsDisplay = 'files';
 
 const DISPLAY_KEY = 'aturi.explorerCollectionsDisplay';
 

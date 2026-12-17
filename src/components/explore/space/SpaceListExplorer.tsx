@@ -2,194 +2,27 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Lock } from 'lucide-react';
 import { useAtprotoSession } from '@/components/AtprotoSessionProvider';
-import NotFoundPanel from '@/components/NotFoundPanel';
 import { encodeRepo, shortDid, spaceExplorePath } from '@/utils/atproto/urls';
 import { parseSpaceAtUri } from '@/utils/atproto/spaceUri';
 import { collectSpacePages, listSpaces } from '@/utils/atproto/spaceClient';
-import { resolveDidHandle, type IdentityBundle } from '@/utils/atproto/identity';
+import { resolveDidHandle } from '@/utils/atproto/identity';
 import AppearIn from '../AppearIn';
-import Breadcrumb from '../Breadcrumb';
-import SkeletonSwap from '../skeletons/SkeletonSwap';
-import { SpaceListSkeleton } from '../skeletons/pages';
 import { SkeletonRowList } from '../skeletons/primitives';
 import { CHROME_RESULTS_ID, useChromeBarField } from '../ChromeBarContext';
 import { formatCount } from '../collectionListHelpers';
-import CreateSpaceButton from './CreateSpaceButton';
 import SpaceAccessPanel from './SpaceAccessPanel';
-import SpaceGlance from './SpaceGlance';
-import SpaceTitleBar from './SpaceTitleBar';
-import { SpaceTreeList, useSpaceTree } from './SpaceTree';
-import {
-  useOwnPdsTransport,
-  useResolvedIdentity,
-  useSpaceGrant,
-  useSpaceManageOps,
-} from './useSpaceAccess';
+import { useOwnPdsTransport, useSpaceGrant } from './useSpaceAccess';
 
 /** `listSpaces`' page size. Walked to the end, so this is a round-trip count. */
 const SPACES_PER_PAGE = 100;
 
-/**
- * L1 — `/explore/{authority}/space`.
- *
- * An account's own spaces, and nothing else: stats over them, then the tree.
- * None of it is public and none of it is general — `listSpaces` reads the
- * caller's *own* PDS and nothing else — so the whole page has something to
- * show only when the visitor is signed in as the account in the address.
+/*
+ * L1, `/explore/{authority}/space`, was an account's own spaces on a page of
+ * their own. They are its repo page's Spaces tab now (tabs/SpacesTab.tsx),
+ * and that address redirects there. What stays here is the listing L2 still
+ * draws for one space type, and the rows it draws with.
  */
-export default function SpaceListExplorer({ repo }: { repo: string }) {
-  const { identity, error } = useResolvedIdentity(repo);
-
-  if (error) {
-    return (
-      <NotFoundPanel
-        eyebrow="Couldn’t resolve"
-        headline="That handle didn’t resolve."
-        body={`We couldn’t find an account for “${repo}”. Check the spelling, or try a DID or an at:// URI below.`}
-        details={error}
-        initialQuery={repo}
-      />
-    );
-  }
-
-  return (
-    <SkeletonSwap loading={!identity} skeleton={<SpaceListSkeleton />}>
-      {identity && <SpaceListView identity={identity} />}
-    </SkeletonSwap>
-  );
-}
-
-/**
- * The page proper. Split from the resolver above so the skeleton and the loaded
- * page are two states of one <SkeletonSwap> rather than two returns that cut
- * between each other.
- */
-function SpaceListView({ identity }: { identity: IdentityBundle }) {
-  return (
-    <div className="fx-explorer" data-page="spaces" data-cols="1">
-      <div className="fx-head">
-        <AppearIn rise>
-          <SpaceTitleBar
-            crumbs={
-              <Breadcrumb
-                handle={identity.handle}
-                did={identity.did}
-                pds={identity.pds}
-                spaceRoot
-                titled
-              />
-            }
-            title="space"
-            pill={
-              <span className="fx-pill fx-sp-pill-accent">
-                <Lock size={12} aria-hidden />
-                Permissioned data
-              </span>
-            }
-            shareUrl={`/explore/${encodeRepo(identity.handle || identity.did)}/space`}
-          />
-        </AppearIn>
-      </div>
-      {/* No authority card here. This page is the account's own spaces, and
-          what it can say about the authority — that it is this same account,
-          and which host answers for it — is fixed for every space on the page
-          and is not why anyone opened it. It still runs beside a space's own
-          page, where it describes that particular space. */}
-      <div className="fx-main">
-        <AppearIn delay={0.06}>
-          <OwnSpacesPanel identity={identity} />
-        </AppearIn>
-      </div>
-    </div>
-  );
-}
-
-/** Spaces listed on the dedicated page. Higher than the repo page's, since
- *  this page exists for exactly this. */
-const OWN_SPACES_LIMIT = 50;
-
-/**
- * The dedicated spaces page's main content: the same shape as a repo page —
- * stats, then the things you can click into — but over permissioned data.
- *
- * Like everything that reads a permissioned repo, it only works for the
- * account itself: `listSpaces` reads the caller's own PDS and takes no subject
- * parameter. The states below say which of the reasons applies rather than
- * rendering an empty page.
- */
-function OwnSpacesPanel({ identity }: { identity: IdentityBundle }) {
-  const { did: signedInDid } = useAtprotoSession();
-  const grant = useSpaceGrant();
-  const transport = useOwnPdsTransport();
-  const manageOps = useSpaceManageOps();
-
-  const isSelf = Boolean(signedInDid && signedInDid === identity.did);
-  const canList = isSelf && (grant === 'read' || grant === 'read_self');
-  // A space is always anchored on the caller's own DID, so this belongs on the
-  // account's own page and nowhere else. It is offered independently of
-  // `canList`: the create grant carries `read_self`, so someone who granted
-  // only management can still make a space and be taken to it — the listing
-  // above just stays empty until the read they didn't grant is granted.
-  const canCreate = isSelf && transport !== null && Boolean(manageOps?.has('create'));
-  const tree = useSpaceTree({ enabled: canList, limit: OWN_SPACES_LIMIT });
-
-  return (
-    <section className="fx-card fx-sp-section">
-      <div className="fx-sp-head">
-        <h2 className="fx-sp-h2">Spaces this account has written to</h2>
-        {canCreate && transport && (
-          <span className="fx-sp-head-end">
-            <CreateSpaceButton
-              transport={transport}
-              authority={identity.handle || identity.did}
-            />
-          </span>
-        )}
-      </div>
-
-      {grant === 'anonymous' && (
-        <SpaceAccessPanel
-          state={{ status: 'anonymous' }}
-          what="the spaces this account writes to"
-          defaultAccount={identity.handle || identity.did}
-        />
-      )}
-      {grant !== 'anonymous' && !isSelf && grant !== 'unknown' && (
-        <NotSelfNote signedInDid={signedInDid} />
-      )}
-
-      {isSelf && grant === 'unknown' && <p className="fx-sp-msg">Checking your access…</p>}
-      {isSelf && grant === 'none' && <SpaceAccessPanel state={{ status: 'no-grant' }} />}
-
-      {canList && (
-        <>
-          {tree.error && <p className="fx-sp-err">{tree.error}</p>}
-          {!tree.error && tree.loading && tree.uris.length === 0 && (
-            <div className="fx-sp-body">
-              <SkeletonRowList rows={4} trailingWidth="5rem" />
-            </div>
-          )}
-          {!tree.error && !tree.loading && tree.uris.length === 0 && (
-            <p className="fx-sp-msg">This account hasn’t written to any spaces yet.</p>
-          )}
-          {tree.uris.length > 0 && (
-            <div className="fx-sp-body">
-              <SpaceGlance tree={tree} myDid={signedInDid ?? ''} />
-              <SpaceTreeList tree={tree} memberDid={signedInDid ?? ''} />
-            </div>
-          )}
-          {tree.more && (
-            <p className="fx-sp-note fx-sp-foot">
-              Showing the first {OWN_SPACES_LIMIT} spaces.
-            </p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
 
 /**
  * Why a signed-in visitor looking at somebody else's spaces sees no list, with
@@ -204,7 +37,7 @@ function NotSelfNote({ signedInDid }: { signedInDid: string | null | undefined }
         {signedInDid && (
           <>
             {' '}
-            <Link href={`/explore/${encodeRepo(signedInDid)}/space`} prefetch={false}>
+            <Link href={`/explore/${encodeRepo(signedInDid)}?tab=spaces`} prefetch={false}>
               See your own spaces
             </Link>
             .

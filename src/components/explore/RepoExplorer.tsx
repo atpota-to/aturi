@@ -20,10 +20,10 @@ import { ToolSkeleton } from '@/components/tools/ToolFrame';
 import ProfileHeader from './ProfileHeader';
 import RelationshipStrip from './RelationshipStrip';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
-import RepoSpacesSection from './space/RepoSpacesSection';
 import { useRepoIdentity } from './useRepoIdentity';
 import AccountStats from '@/components/account/AccountStats';
 import CollectionsTab from './tabs/CollectionsTab';
+import SpacesTab from './tabs/SpacesTab';
 import IdentityTab from './tabs/IdentityTab';
 import AuditTab from './tabs/AuditTab';
 import PeekableBacklinks from './tabs/PeekableBacklinks';
@@ -33,9 +33,12 @@ import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import { useFadeOnChange } from '@/components/useFadeOnChange';
 import { RepoSkeleton } from './skeletons/pages';
+import { useCollectionsDisplay } from './useCollectionsDisplay';
+import ScrollHint from './ScrollHint';
 
 const TABS = [
   { id: 'collections', label: 'Collections' },
+  { id: 'spaces', label: 'Spaces' },
   { id: 'glance', label: 'Stats' },
   { id: 'labels', label: 'Labels' },
   { id: 'visibility', label: 'Visibility' },
@@ -73,6 +76,7 @@ const ActivityCalendar = dynamic(() => import('@/components/tools/ActivityCalend
 
 export default function RepoExplorer({ repo }: { repo: string }) {
   const { identity, error } = useRepoIdentity(repo);
+  const files = useCollectionsDisplay() === 'files';
 
   if (error) {
     return (
@@ -87,7 +91,7 @@ export default function RepoExplorer({ repo }: { repo: string }) {
   }
 
   return (
-    <SkeletonSwap loading={!identity} skeleton={<RepoSkeleton />}>
+    <SkeletonSwap loading={!identity} skeleton={<RepoSkeleton files={files} />}>
       {identity && <RepoView identity={identity} />}
     </SkeletonSwap>
   );
@@ -160,16 +164,12 @@ function RepoView({ identity }: { identity: IdentityBundle }) {
             </div>
           </AppearIn>
         )}
-        {/* Tabbed collections / stats / identity / log / backlinks / graph —
-            core content. The collections lead the page: the glance stats
-            that used to sit above them are the Stats tab. */}
+        {/* Tabbed collections / spaces / stats / identity / log / backlinks /
+            graph — core content. The collections lead the page: the glance
+            stats that used to sit above them are the Stats tab, and the
+            permissioned data that used to sit below them is the Spaces tab. */}
         <AppearIn delay={0.16}>
           <TabbedView identity={identity} />
-        </AppearIn>
-        {/* Permissioned data sits below the public repo entirely, and only
-            for the account itself. Self-suppresses otherwise. */}
-        <AppearIn delay={0.28}>
-          <RepoSpacesSection identity={identity} />
         </AppearIn>
       </div>
     </div>
@@ -369,6 +369,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
         className="fx-tabpanel"
       >
         {tab === 'collections' && <CollectionsTab identity={identity} />}
+        {tab === 'spaces' && <SpacesTab identity={identity} />}
         {tab === 'glance' && (
           <div className="fx-tabpanel-tool">
             <AccountStats did={identity.did} handle={identity.handle} />
@@ -398,6 +399,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
             <ActivityCalendar subject={identity.did} />
           </div>
         )}
+        <ScrollHint page className="fx-scroll-more" />
       </div>
     </section>
   );

@@ -300,6 +300,88 @@
   border-color: var(--border-strong);
 }
 
+/* The same chevron on the explorer's other panes (ScrollHint with
+   `fx-scroll-more`): the record open beside a list, whose body scrolls on
+   its own, and the cards that run on with the page (a collection's records,
+   the repo page's tabs, `data-page`). A zero-height strip held to the foot
+   of whatever scrolls the pane, drawing its fade and button upward from
+   there, so it takes no room in the pane's layout. The fade runs the
+   pane's full width: `--fx-scroll-more-inset` is the pane's own side
+   padding, which the strip sits inside. Beside a sidebar only, like the
+   sidebar's own: stacked, a page is one scroll and its scrollbar is the
+   window's. */
+.fx-scroll-more {
+  display: none;
+}
+@media (min-width: 960px) {
+  .fx-scroll-more {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    height: 0;
+    pointer-events: none;
+  }
+  /* Held above the explorer's bottom bar while that's up over the page. */
+  .fx-scroll-more[data-page] {
+    bottom: var(--explore-chrome-h, 0px);
+  }
+  .fx-scroll-more::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * var(--fx-scroll-more-inset, 0px));
+    right: calc(-1 * var(--fx-scroll-more-inset, 0px));
+    bottom: 0;
+    height: 56px;
+    background: linear-gradient(to bottom, transparent, var(--bg-secondary) 72%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .fx-scroll-more > .fx-rail-more-btn {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition:
+      opacity 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .fx-scroll-more[data-more]::before,
+  .fx-scroll-more[data-more] > .fx-rail-more-btn {
+    opacity: 1;
+  }
+  .fx-scroll-more[data-more] > .fx-rail-more-btn {
+    pointer-events: auto;
+  }
+  .fx-tabpanel > .fx-scroll-more,
+  .fx-wb-insp-body > .fx-scroll-more {
+    --fx-scroll-more-inset: 16px;
+  }
+  /* A pane that scrolls itself holds the strip inside its padding, which
+     left the last 16px of text showing under the fade. */
+  .fx-wb-insp-body > .fx-scroll-more {
+    bottom: -16px;
+  }
+}
+
+/* The panes that scroll on their own draw no scrollbar. The browser's, a
+   grey bar on a grey track at the card's edge, was the one thing on these
+   cards not drawn in the site's hand; the fade and chevron above say there
+   is more below, and the wheel, a trackpad, touch and the keyboard still
+   scroll them as before. */
+.fx-rail,
+.fx-wb-insp-body,
+.fx-side .fx-tree-scroll {
+  scrollbar-width: none;
+}
+.fx-rail::-webkit-scrollbar,
+.fx-wb-insp-body::-webkit-scrollbar,
+.fx-side .fx-tree-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* A record open beside the collection's list (CollectionInspector), from
    1200px: the list keeps the larger share, and the record holds still under
    the site header as the sidebar does, its sections scrolling inside it.
@@ -1510,6 +1592,10 @@
 .fx-folders .fx-fd-grid {
   padding: 0 0 8px;
 }
+/* A link to the open folder's own page (a space's), at the bar's far end. */
+.fx-fd-path > .fx-fd-path-end {
+  margin-left: auto;
+}
 .fx-explorer code.fx-fd-name {
   padding: 0;
   background: transparent;
@@ -1873,6 +1959,10 @@
 
 .fx-records {
   overflow: hidden;
+  /* Clips the same rounded corners without making the card a scroll
+     container, which would hold the "more below" hint (ScrollHint, `page`)
+     to the card instead of to the window. */
+  overflow: clip;
 }
 .fx-records-tools {
   display: flex;
@@ -3935,6 +4025,123 @@ a.fx-sp-row:focus-visible {
   .fx-sp-coll li:first-child a {
     border-top: 0;
   }
+}
+
+/* --- the repo page's Spaces tab (tabs/SpacesTab.tsx) -------------------- */
+
+/* The tab's tools row borrows the Collections tab's (.fx-tree-pane,
+   .fx-tree-tools), so it docks and wraps the same way. With nothing to
+   filter, it names what the tab holds where the field would be. */
+.fx-sp-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.fx-sp-tab .fx-tree-tools > .fx-sp-primary {
+  flex: none;
+}
+.fx-sp-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+/* The access panel is the tab's body here, not a card inside the card. */
+.fx-sp-tab .fx-sp-panel {
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* Phone: the tab panel drops its padding so the tree runs edge to edge
+   (.fx-tabpanel:has(> .fx-tree-pane)); what the Spaces tab draws under its
+   tools is cards and prose, which want the inset back. */
+@media (max-width: 640px) {
+  .fx-sp-tab-body {
+    padding: 12px;
+  }
+}
+
+/* Somebody else's spaces: one locked folder (a lock in the list) and the
+   way in, centred in the panel like an empty folder's window. */
+.fx-sp-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 8px 20px;
+  text-align: center;
+}
+.fx-sp-locked-folder {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 4px;
+  line-height: 0;
+}
+.fx-sp-locked-folder .fx-fd-glyph {
+  width: 76px;
+}
+.fx-sp-locked-folder > svg {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -50%);
+  color: var(--accent-soft-fg);
+}
+.fx-sp-locked-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+}
+.fx-sp-locked-h {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.fx-sp-locked-body {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.fx-sp-locked .signin-panel {
+  width: 100%;
+  max-width: 28rem;
+  margin-top: 6px;
+}
+.fx-sp-locked .signin-panel-scopes {
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+}
+.fx-sp-locked .fx-sp-note {
+  max-width: 28rem;
+}
+.fx-sp-locked-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+.fx-sp-locked-link:hover {
+  color: var(--accent-forest);
 }
 
 /* --- collection records (L5) --------------------------------------------- */

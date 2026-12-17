@@ -86,7 +86,7 @@ export default function CreateSpaceButton({
       router.push(
         parts
           ? spaceExplorePath({ ...parts, authority })
-          : `/explore/${encodeRepo(authority)}/space`,
+          : `/explore/${encodeRepo(authority)}?tab=spaces`,
       );
     } catch (err) {
       setError(describeSpaceManageError(err));

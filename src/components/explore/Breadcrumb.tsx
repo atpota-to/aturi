@@ -120,7 +120,9 @@ export default function Breadcrumb({
     // the space, never off the public repo path.
     if (spaceRoot || spaceType) {
       const markerPath = `/explore/${repoSegment}/${SPACE_MARKER}`;
-      crumbs.push({ label: SPACE_MARKER, href: markerPath });
+      // The account's spaces are its repo page's Spaces tab; the marker's own
+      // address only redirects there.
+      crumbs.push({ label: SPACE_MARKER, href: `/explore/${repoSegment}?tab=spaces` });
       if (!spaceType) return crumbs;
       const typePath = `${markerPath}/${spaceType}`;
       crumbs.push({ label: spaceType, href: typePath });

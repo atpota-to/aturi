@@ -77,8 +77,9 @@ type NavGroup = { id: string; label: string; items: NavLeaf[] };
  *
  * Two pages are reached from a page here rather than from the bar. The docs
  * are Waypoints' integration guide, and its page leads to them. Spaces is
- * listed on the Tools hub for now, so Tools is lit on its landing (`also`);
- * a space itself, under /explore/{repo}, is still the Explorer's.
+ * the Explorer's: an account's spaces are a tab of its repo page, and the
+ * /explore/spaces introduction is one of the Explorer landing's tiles, so
+ * the Explorer is lit on both.
  */
 const NAV: Array<NavLeaf | NavGroup> = [
   {
@@ -99,7 +100,7 @@ const NAV: Array<NavLeaf | NavGroup> = [
       },
     ],
   },
-  { href: '/tools', label: 'Tools', icon: Wrench, also: ['/explore/spaces'] },
+  { href: '/tools', label: 'Tools', icon: Wrench },
   {
     id: 'products',
     label: 'Products',
@@ -163,7 +164,7 @@ const FLYOUT_CLOSE_MS = 140;
 
 /**
  * Every path that lights a destination, longest first, so /explore/lexicons
- * is Lexicons and /explore/spaces is Tools, not Explore.
+ * is Lexicons, not Explore.
  */
 const ACTIVE_ORDER = NAV_ITEMS.flatMap((item) =>
   [item.href, ...(item.also ?? [])].map((path) => ({ path, href: item.href })),
@@ -187,7 +188,7 @@ function activeNavHref(pathname: string | null): string | null {
  *
  * /explore/spaces counts as a landing despite living under /explore: it is
  * a product page built like /extension and /waypoints, not an explorer view. A
- * space itself is at /explore/{repo}/space, so the prefix match below
+ * space itself is at /explore/{repo}/space/…, so the prefix match below
  * reaches nothing else.
  */
 const LANDING_PATHS = [

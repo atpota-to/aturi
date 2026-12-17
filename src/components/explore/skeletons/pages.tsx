@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import PostPreviewSkeleton from '@/components/PostPreviewSkeleton';
+import { RecordFileSkeleton } from '../RecordFile';
 import { SkeletonLine } from '@/components/SkeletonLoader';
 import {
   SkeletonBar,
@@ -46,8 +47,10 @@ const SPACE_CRUMB = '3.25rem';
 /**
  * `/explore/{repo}` — breadcrumb, repository card. The account's
  * sidebar is the frame's, beside this (AccountFrame), with its own skeleton.
+ * `files` draws the Collections tab as folders, as the visitor's display
+ * choice will (src/lib/explorerView.ts).
  */
-export function RepoSkeleton() {
+export function RepoSkeleton({ files = false }: { files?: boolean }) {
   return (
     <div className="fx-explorer" data-page="repo">
       <div className="fx-head">
@@ -61,14 +64,20 @@ export function RepoSkeleton() {
         <div className="fx-stacked-only">
           <SkeletonAccountCard />
         </div>
-        <SkeletonRepoCard tabWidths={['5rem', '2.25rem', '3.5rem', '3.75rem', '3.5rem', '1.75rem']} />
+        <SkeletonRepoCard
+          tabWidths={['5rem', '3rem', '2.25rem', '3.5rem', '3.75rem', '3.5rem', '1.75rem']}
+          files={files}
+        />
       </div>
     </div>
   );
 }
 
-/** `/explore/{repo}/{collection}` — title bar, records card. */
-export function CollectionSkeleton() {
+/**
+ * `/explore/{repo}/{collection}` — title bar, records card. `files` draws
+ * the records as file tiles, as the visitor's display choice will.
+ */
+export function CollectionSkeleton({ files = false }: { files?: boolean }) {
   return (
     <div className="fx-explorer" data-page="collection">
       <div className="fx-head">
@@ -85,7 +94,7 @@ export function CollectionSkeleton() {
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-medium)' }}>
             <SkeletonBar width="min(320px, 100%)" height="32px" shape="control" />
           </div>
-          <SkeletonRecordRows />
+          {files ? <RecordFileSkeleton /> : <SkeletonRecordRows />}
         </SkeletonPanel>
       </div>
     </div>
@@ -390,9 +399,15 @@ export function PdsReposSkeleton() {
 }
 
 /** The collections tree under the repo page's Collections tab, in the
- *  main column or the sidebar copy. */
-export function CollectionsTabSkeleton({ sidebar = false }: { sidebar?: boolean }) {
-  return <SkeletonTreePane rows={sidebar ? 10 : 12} sidebar={sidebar} />;
+ *  main column or the sidebar copy, or the tab's folders under Files. */
+export function CollectionsTabSkeleton({
+  sidebar = false,
+  files = false,
+}: {
+  sidebar?: boolean;
+  files?: boolean;
+}) {
+  return <SkeletonTreePane rows={sidebar ? 10 : 12} sidebar={sidebar} files={files && !sidebar} />;
 }
 
 /**
@@ -575,19 +590,6 @@ const SKEY_TRAIL = [...TYPE_TRAIL, '5.5rem'];
 const MEMBER_TRAIL = [...SKEY_TRAIL, '8rem'];
 const SPACE_COLLECTION_TRAIL = [...MEMBER_TRAIL, NSID_CRUMB];
 const SPACE_RECORD_TRAIL = [...SPACE_COLLECTION_TRAIL, RKEY_CRUMB];
-
-/** L1 — `/explore/{repo}/space`. */
-export function SpaceListSkeleton() {
-  return (
-    <div style={column('1.5rem')}>
-      <SkeletonBreadcrumb widths={SPACE_TRAIL} />
-      <div style={column('0.75rem')}>
-        <SkeletonHeading width="17rem" />
-        <SkeletonRowList rows={5} trailingWidth="5rem" />
-      </div>
-    </div>
-  );
-}
 
 /** L2 — `/explore/{repo}/space/{spaceType}`. */
 export function SpaceTypeSkeleton() {

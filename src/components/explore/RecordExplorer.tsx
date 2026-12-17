@@ -37,6 +37,7 @@ import { useRepoIdentity } from './useRepoIdentity';
 import RecordSteps from './RecordSteps';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
+import ScrollHint from './ScrollHint';
 import {
   RecordBodySkeleton,
   RecordSkeleton,
@@ -345,7 +346,10 @@ function RecordView({
             {titleActions}
           </div>
         )}
-        <div className="fx-wb-insp-body">{body}</div>
+        <div className="fx-wb-insp-body">
+          {body}
+          <ScrollHint className="fx-scroll-more" />
+        </div>
       </div>
     ) : (
       <div className="fn-rec">

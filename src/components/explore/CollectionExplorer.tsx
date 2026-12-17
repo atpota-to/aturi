@@ -27,6 +27,7 @@ import CollectionRecordRow from './CollectionRecordRow';
 import RecordFile, { RecordFileSkeleton } from './RecordFile';
 import { useCollectionsDisplay } from './useCollectionsDisplay';
 import { CollectionsDisplaySwitch } from './tabs/CollectionFolders';
+import ScrollHint from './ScrollHint';
 import { RecordInspector, useRecordInspector } from './CollectionInspector';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
@@ -54,6 +55,7 @@ type Props = {
 
 export default function CollectionExplorer({ repo, collection }: Props) {
   const { identity, error: identityError } = useRepoIdentity(repo);
+  const files = useCollectionsDisplay() === 'files';
 
   if (identityError) {
     return (
@@ -67,7 +69,7 @@ export default function CollectionExplorer({ repo, collection }: Props) {
     );
   }
   return (
-    <SkeletonSwap loading={!identity} skeleton={<CollectionSkeleton />}>
+    <SkeletonSwap loading={!identity} skeleton={<CollectionSkeleton files={files} />}>
       {identity && <CollectionList identity={identity} collection={collection} />}
     </SkeletonSwap>
   );
@@ -884,6 +886,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
             {messages}
             {list}
             {foot}
+            <ScrollHint page className="fx-scroll-more" />
           </section>
         </AppearIn>
         {inspector.open && (

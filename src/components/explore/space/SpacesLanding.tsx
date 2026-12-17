@@ -20,7 +20,8 @@ import { useSpaceGrant } from './useSpaceAccess';
 
 /**
  * `/explore/spaces` — the way in for someone who has heard about atproto
- * spaces and wants to see their own.
+ * spaces and wants to see their own. Their own are the Spaces tab of their
+ * repo page; this introduces spaces and gets them signed in to it.
  *
  * Built from the same pieces as the other product landing pages (/waypoints,
  * /extension, /mcp): the `fl-*` classes in landing.css for the hero, section
@@ -106,10 +107,10 @@ export default function SpacesLanding() {
         <ServerSupport />
       </AppearIn>
 
-      {/* Spaces is reached from the Tools hub, so its card is the one left
-          out here; the other four fill one row. */}
+      {/* Spaces is part of the Explorer, so its card is the one left out
+          here; the other four fill one row. */}
       <AppearIn delay={0.05}>
-        <CrossLinkCards current="tools" />
+        <CrossLinkCards current="explore" />
       </AppearIn>
     </div>
   );
@@ -275,9 +276,9 @@ function FeaturedApps() {
         <h2 className="fl-h2">Apps to try</h2>
         <p className="fl-body">
           Signed in with permission to manage spaces, you can create one from
-          your own spaces page. An account has nothing here to browse until
-          something writes to a space, though, so these test apps from the
-          community are the quickest way to fill one:
+          the Spaces tab of your repo page. An account has nothing here to
+          browse until something writes to a space, though, so these test
+          apps from the community are the quickest way to fill one:
         </p>
       </div>
       <div className="fn-sp-apps">
@@ -376,7 +377,7 @@ function SignedIn({ did }: { did: string | null }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
         <Link
-          href={`/explore/${encodeRepo(did ?? '')}/space`}
+          href={`/explore/${encodeRepo(did ?? '')}?tab=spaces`}
           prefetch={false}
           style={{
             ...primaryButtonStyle(false),

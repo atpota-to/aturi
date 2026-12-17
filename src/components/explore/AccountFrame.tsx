@@ -12,6 +12,7 @@ import {
   FolderTree,
   Fingerprint,
   History,
+  Layers,
   Link2,
   Orbit,
   Tags,
@@ -33,10 +34,11 @@ import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import { useRailFlow } from './useRailFlow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
 import RailAccount from './RailAccount';
-import RailScrollHint from './RailScrollHint';
+import ScrollHint from './ScrollHint';
 
 const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
   collections: FolderTree,
+  spaces: Layers,
   glance: ChartColumn,
   labels: Tags,
   visibility: EyeOff,
@@ -130,7 +132,7 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
           ) : (
             <RailSkeleton card={level === 'repo'} account={railAccount} tree={tree} />
           )}
-          <RailScrollHint />
+          <ScrollHint />
         </aside>
         <div className="fx-frame-main">{children}</div>
       </div>
@@ -271,7 +273,7 @@ function RailSkeleton({ card, account, tree }: { card: boolean; account: boolean
         </div>
       )}
       <div className="fx-wb-views fx-rail-views" aria-hidden>
-        {['5.5rem', '2.5rem', '3rem', '4rem', '3.75rem', '2rem', '4.5rem', '3rem'].map((width, i) => (
+        {['5.5rem', '3rem', '2.5rem', '3rem', '4rem', '3.75rem', '2rem', '4.5rem', '3rem'].map((width, i) => (
           <span key={i} className="fx-wb-view" data-skeleton>
             <SkeletonBar width="14px" height="14px" shape="control" style={{ flex: 'none' }} />
             <SkeletonBar width={width} height="0.6rem" />
