@@ -30,9 +30,6 @@ export const RELAY = 'https://relay1.us-east.bsky.network';
 
 export const ATURI_BASE = 'https://aturi.to';
 
-export const CRED_BLUE_API = 'https://api.cred.blue';
-export const CRED_BLUE_BASE = 'https://cred.blue';
-
 /**
  * DNS-over-HTTPS resolver used for `_lexicon.<authority>` TXT lookups when
  * resolving a space type declaration. The same endpoint `src/lib/oauth/client.ts`

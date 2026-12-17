@@ -372,7 +372,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
         {tab === 'spaces' && <SpacesTab identity={identity} />}
         {tab === 'glance' && (
           <div className="fx-tabpanel-tool">
-            <AccountStats did={identity.did} handle={identity.handle} />
+            <AccountStats did={identity.did} />
           </div>
         )}
         {tab === 'labels' && (

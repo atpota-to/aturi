@@ -630,7 +630,6 @@ private struct RepoGlanceGrid: View {
                 sublabel: stats?.createdRelativeAge(),
                 hint: "Earliest PLC operation timestamp"
             )
-            scoreTile
             /* A relative time frozen at first render goes stale while the
                page stays open ("just now" an hour later), so the tile
                re-reads the clock once a minute. */
@@ -644,37 +643,6 @@ private struct RepoGlanceGrid: View {
                 )
             }
             exportTile
-        }
-    }
-
-    private var scoreTile: some View {
-        let url = model.credBlueProfileURL
-        switch model.credBlue {
-        case .idle, .loading:
-            return RepoStatTile(systemImage: "gauge.with.needle", label: "Score", value: nil, url: url)
-        case .failed:
-            return RepoStatTile(systemImage: "gauge.with.needle", label: "Score", value: Self.dash, sublabel: "unavailable", url: url)
-        case .loaded(let score):
-            guard let score else {
-                return RepoStatTile(
-                    systemImage: "gauge.with.needle",
-                    label: "Score",
-                    value: Self.dash,
-                    sublabel: "not scored yet",
-                    hint: "This account has not been scored yet on cred.blue",
-                    url: url
-                )
-            }
-            let bluesky = Int(score.scores.bluesky.rounded()).formatted()
-            let atproto = Int(score.scores.atproto.rounded()).formatted()
-            return RepoStatTile(
-                systemImage: "gauge.with.needle",
-                label: "Score",
-                value: Int(score.scores.combined.rounded()).formatted(),
-                sublabel: "bsky \(bluesky) \u{00B7} atp \(atproto)",
-                hint: "cred.blue score: Bluesky \(bluesky), ATProto \(atproto)",
-                url: url
-            )
         }
     }
 

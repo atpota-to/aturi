@@ -3083,8 +3083,9 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   border-radius: 10px;
 }
 /* Four across on a tablet, where the column is the whole page; two across
-   between 960 and 1100, where the sidebar leaves the column narrow. Eight
-   tiles fill either, where three columns left the last row a tile short. */
+   between 960 and 1100, where the sidebar leaves the column narrow. There are
+   seven tiles, so the last one (Repo size) spans two columns in globals.css
+   and fills either, where three columns left the last row short. */
 @media (min-width: 769px) and (max-width: 959px) {
   .fx-main .account-stats-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

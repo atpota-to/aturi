@@ -136,9 +136,6 @@ final class RepoModelTests: XCTestCase {
                 {"links":{"app.bsky.graph.follow":{".subject":{"records":5,"distinct_dids":4}},\
                 "app.bsky.graph.block":{".subject":{"records":3,"distinct_dids":2}}}}
                 """)),
-            ("api.cred.blue/api/score/alice.example", .init(status: 200, body: """
-                {"handle":"alice.example","did":"\(did)","scores":{"combined":540,"bluesky":300,"atproto":240}}
-                """)),
         ]
     }
 
@@ -438,8 +435,6 @@ final class RepoModelTests: XCTestCase {
         XCTAssertEqual(model.plcDocument.value??.id, Self.did)
         XCTAssertEqual(model.auditLog.value?.map(\.id), ["bafytwo", "bafyone"])
         XCTAssertEqual(model.backlinkSources.value?.map(\.count), [5, 3])
-        XCTAssertEqual(model.credBlue.value??.scores.combined, 540)
-        XCTAssertEqual(model.credBlueProfileURL?.absoluteString, "https://cred.blue/alice.example")
 
         let stats = model.stats
         XCTAssertEqual(stats?.namespaces, 2)
@@ -457,13 +452,12 @@ final class RepoModelTests: XCTestCase {
 
     func testDegradedReadsLeaveTheRestOfThePageStanding() async {
         var routes = healthyRoutes()
-        routes.removeAll { $0.0.contains("links/all") || $0.0.contains("cred.blue") || $0.0.contains("getProfile") || $0.0.contains("getLatestCommit") }
+        routes.removeAll { $0.0.contains("links/all") || $0.0.contains("getProfile") || $0.0.contains("getLatestCommit") }
         let model = makeModel(RepoRoutedTransport(routes))
         await model.load().value
 
         XCTAssertNotNil(model.identity.value)
         XCTAssertEqual(model.backlinkSources.errorMessage, "Backlinks unavailable (constellation).")
-        XCTAssertNil(model.credBlue.value ?? nil)
         XCTAssertNil(model.profile.value ?? nil, "no AppView profile means no card")
         XCTAssertNil(model.headRev.value ?? nil)
         XCTAssertEqual(model.stats?.collections, 4)

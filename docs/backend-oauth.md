@@ -343,7 +343,8 @@ tarballs:
 
 - aturi uses **no** Supabase and no database of any kind today. Every
   `process.env` in `src/` is `NEXT_PUBLIC_*` or a Vercel-injected `VERCEL_*`.
-  The single "supabase" hit is a string literal in `src/utils/credBlueScore.ts:13`.
+  The single "supabase" hit was a string literal in `src/utils/credBlueScore.ts`,
+  since removed along with the cred.blue score.
 - The `aturi` **schema already exists** in the shared `atpota.to` Supabase
   project (`zdzjtziydmwkxbzlkwxv`, Postgres 17, us-east-1) holding three empty
   cocoon-shaped tables: `aturi.aturi_oauth_sessions`, `aturi.aturi_oauth_state`,

@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Database,
   Download,
-  Gauge,
   HardDrive,
   History,
   Link as LinkIcon,
@@ -25,21 +24,16 @@ import {
   flattenSources,
   getBacklinkSources,
 } from '@/utils/atproto/constellation';
-import { fetchCachedCredBlueScore, type CredBlueLookup } from '@/utils/credBlueScore';
-import { CRED_BLUE_BASE } from '@/utils/atproto/config';
 import { Skeleton } from '@/components/SkeletonLoader';
 import Odometer from '@/components/Odometer';
 
 type Props = {
   did: string;
-  /** Optional handle — when present, drives the cred.blue tile fetch + link. */
-  handle?: string | null;
   /**
-   * When false (the marketing/demo callers on the homepage strip),
-   * the cred.blue tile is rendered as a non-clickable preview and
-   * the per-tile `title` tooltips are suppressed. The real account
-   * and explorer pages leave this at its default `true` so visitors
-   * can still navigate to cred.blue and read the hint hover text.
+   * When false (the marketing/demo callers on the homepage strip), the
+   * per-tile `title` tooltips are suppressed and the repo-size button is an
+   * inert preview. The real account and explorer pages leave this at its
+   * default `true` so visitors can read the hint hover text.
    */
   interactive?: boolean;
 };
@@ -77,24 +71,16 @@ type Stats = {
  * size tile is the exception — it downloads the full repo CAR and so is only
  * measured on an explicit button press, never on load (see `RepoSizeTile`).
  */
-export default function AccountStats({ did, handle, interactive = true }: Props) {
-  // Both stats and the cred.blue score are keyed by their inputs, so when
-  // the account changes the derived values below reset on their own — no
-  // synchronous reset-setState inside the effects.
+export default function AccountStats({ did, interactive = true }: Props) {
+  // The stats are keyed by the DID they were fetched for, so when the account
+  // changes the derived values below reset on their own — no synchronous
+  // reset-setState inside the effect.
   const [statsEntry, setStatsEntry] = useState<
     { did: string; stats: Stats | null; error: string | null } | null
-  >(null);
-  const [credBlueEntry, setCredBlueEntry] = useState<
-    { id: string; lookup: CredBlueLookup } | null
   >(null);
 
   const stats = statsEntry && statsEntry.did === did ? statsEntry.stats : null;
   const error = statsEntry && statsEntry.did === did ? statsEntry.error : null;
-  const credBlueId = handle || did;
-  const credBlue: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup } =
-    credBlueEntry && credBlueEntry.id === credBlueId
-      ? { status: 'ready', lookup: credBlueEntry.lookup }
-      : { status: 'loading' };
 
   useEffect(() => {
     let cancelled = false;
@@ -184,17 +170,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
       cancelled = true;
     };
   }, [did]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const identifier = handle || did;
-    fetchCachedCredBlueScore(identifier).then((lookup) => {
-      if (!cancelled) setCredBlueEntry({ id: identifier, lookup });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [handle, did]);
 
   // Plain computation — the React Compiler memoizes these itself, and the
   // manual useMemo wrappers made it bail ("could not preserve existing
@@ -297,14 +272,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
         sublabel={createdRelative || undefined}
         interactive={interactive}
       />
-      {/* Score sits directly after Created so the two pair up on the same row
-          in the 2-column mobile grid; Last active + Repo size then pair up on
-          the final row. */}
-      <CredBlueTile
-        state={credBlue}
-        handle={handle || did}
-        interactive={interactive}
-      />
       <StatTile
         icon={<Activity size={16} />}
         label="Last active"
@@ -327,66 +294,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
   );
 }
 
-function CredBlueTile({
-  state,
-  handle,
-  interactive,
-}: {
-  state: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup };
-  handle: string;
-  interactive: boolean;
-}) {
-  // Only emit an href when the tile is actually meant to be clickable
-  // — non-interactive demos drop it so StatTile renders a plain div.
-  const href = interactive
-    ? `${CRED_BLUE_BASE}/${encodeURIComponent(handle.replace(/^@/, ''))}`
-    : undefined;
-  const icon = <Gauge size={16} />;
-  const label = 'Score';
-
-  if (state.status === 'loading') {
-    return <StatTile icon={icon} label={label} href={href} interactive={interactive} />;
-  }
-  if (state.lookup.status === 'unavailable') {
-    return (
-      <StatTile
-        icon={icon}
-        label={label}
-        hint="cred.blue didn't answer, so there is no score to show. Click to open it."
-        href={href}
-        valueLabel="—"
-        sublabel="cred.blue didn't answer"
-        interactive={interactive}
-      />
-    );
-  }
-  if (state.lookup.status === 'unscored') {
-    return (
-      <StatTile
-        icon={icon}
-        label={label}
-        hint="This account hasn't been scored yet on cred.blue. Click to generate one."
-        href={href}
-        valueLabel="—"
-        sublabel="not scored yet"
-        interactive={interactive}
-      />
-    );
-  }
-  const { combined, bluesky, atproto } = state.lookup.score.scores;
-  return (
-    <StatTile
-      icon={icon}
-      label={label}
-      hint={`Bluesky ${bluesky.toLocaleString()} · ATProto ${atproto.toLocaleString()}`}
-      href={href}
-      value={combined}
-      sublabel={`bsky ${bluesky.toLocaleString()} · atp ${atproto.toLocaleString()}`}
-      interactive={interactive}
-    />
-  );
-}
-
 function StatTile({
   icon,
   label,
@@ -395,7 +302,6 @@ function StatTile({
   valueLabel,
   sublabel,
   unavailable,
-  href,
   interactive = true,
 }: {
   icon: React.ReactNode;
@@ -409,13 +315,9 @@ function StatTile({
   sublabel?: string;
   /** When true, render an em-dash to show the source isn't applicable. */
   unavailable?: boolean;
-  /** When set, wraps the whole tile in an external link with hover affordance. */
-  href?: string;
   /**
-   * When false, the tile drops its native `title` tooltip so demo
-   * surfaces don't surface "click to generate one" hover popups for
-   * tiles the visitor can't actually click. Has no effect on the
-   * href path because callers strip href separately for those tiles.
+   * When false, the tile drops its native `title` tooltip, so demo surfaces
+   * don't pop hover hints for tiles the visitor isn't really looking at.
    */
   interactive?: boolean;
 }) {
@@ -452,31 +354,6 @@ function StatTile({
   );
 
   const titleAttr = interactive ? hint : undefined;
-
-  if (href) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        title={titleAttr}
-        style={{
-          ...TILE_BASE_STYLE,
-          color: 'inherit',
-          textDecoration: 'none',
-          transition: 'border-color 0.2s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.borderColor = 'var(--text-accent)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-medium)';
-        }}
-      >
-        {body}
-      </a>
-    );
-  }
 
   return (
     <div title={titleAttr} style={TILE_BASE_STYLE}>

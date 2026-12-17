@@ -642,8 +642,6 @@ public final class RepoModel {
     /// `.failed` when Constellation was unreachable; an empty array means
     /// nothing links here.
     public private(set) var backlinkSources: Loadable<[BacklinkSource]> = .idle
-    /// Nil inside `.loaded` when cred.blue has not scored the account.
-    public private(set) var credBlue: Loadable<CredBlueScore?> = .idle
     /// Present only for an inactive repo.
     public private(set) var statusFacts: RepoStatusFacts?
     /// The signed-in viewer's own collection set, for the "in common"
@@ -670,7 +668,6 @@ public final class RepoModel {
     @ObservationIgnored private let appView: AppViewClient
     @ObservationIgnored private let plc: PLCClient
     @ObservationIgnored private let constellation: ConstellationClient
-    @ObservationIgnored private let credBlueClient: CredBlueClient
     @ObservationIgnored private let preferences: PreferencesStore?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var viewerTask: Task<Void, Never>?
@@ -694,7 +691,6 @@ public final class RepoModel {
         pds = PDSClient(http: http)
         appView = AppViewClient(client: http)
         constellation = ConstellationClient(http: http)
-        credBlueClient = CredBlueClient(http: http)
         self.preferences = preferences
         self.viewerDid = viewerDid
     }
@@ -715,7 +711,6 @@ public final class RepoModel {
         plcDocument = .idle
         auditLog = .idle
         backlinkSources = .idle
-        credBlue = .idle
         statusFacts = nil
         viewerCollections = nil
         openOverrides = [:]
@@ -772,7 +767,6 @@ public final class RepoModel {
         plcDocument = .loading
         auditLog = .loading
         backlinkSources = .loading
-        credBlue = .loading
         if let status = bundle.repoStatus {
             statusFacts = RepoStatusFacts(
                 status: RepoStatusNotice(status: status.status).status,
@@ -788,7 +782,6 @@ public final class RepoModel {
             group.addTask { await self.loadHeadRev(bundle, gen) }
             group.addTask { await self.loadPlc(bundle, gen) }
             group.addTask { await self.loadBacklinks(bundle, gen) }
-            group.addTask { await self.loadCredBlue(bundle, gen) }
             if bundle.repoStatus != nil {
                 group.addTask { await self.verifyStatusHandle(bundle, gen) }
             }
@@ -902,12 +895,6 @@ public final class RepoModel {
         }
     }
 
-    private func loadCredBlue(_ bundle: IdentityBundle, _ gen: Int) async {
-        let score = await credBlueClient.fetchCachedScore(bundle.handle ?? bundle.did)
-        guard gen == generation, !Task.isCancelled else { return }
-        credBlue = .loaded(score)
-    }
-
     /// A takedown leaves DNS, the DID document and the PLC directory alone,
     /// so a handle often keeps resolving long after the repo stops
     /// answering. It can also have been picked up by somebody else, which
@@ -1004,11 +991,6 @@ public final class RepoModel {
     public var plcUnavailableMessage: String? {
         guard let did, !isPlc else { return nil }
         return "\(did) isn’t a did:plc:. PLC directory data isn’t available for this method."
-    }
-
-    /// cred.blue's page for the account, the badge's outbound link.
-    public var credBlueProfileURL: URL? {
-        identity.value.map { CredBlueClient.profileURL(for: $0.handle ?? $0.did) }
     }
 
     // MARK: Stats

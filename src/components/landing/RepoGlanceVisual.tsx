@@ -1,10 +1,10 @@
 'use client';
 
 import {
+  Activity,
   Boxes,
   CalendarDays,
   Database,
-  Gauge,
   History,
   Link as LinkIcon,
   Server,
@@ -38,12 +38,7 @@ export default function RepoGlanceVisual() {
           value="Aug 2023"
           sublabel="2 yrs old"
         />
-        <Tile
-          icon={<Gauge size={13} />}
-          label="cred.blue"
-          value="86"
-          sublabel="bsky 79 · atp 7"
-        />
+        <Tile icon={<Activity size={13} />} label="Last active" value="3h ago" />
       </div>
 
       {/* Identity row beneath the tile grid, matching the live page. */}
