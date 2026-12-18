@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import WaypointGroupsManager from '../WaypointGroupsManager';
+import CustomWaypointsCard from '../CustomWaypointsCard';
 import NewWaypointsBanner from '@/components/NewWaypointsBanner';
 import WaypointLayoutToggle from '@/components/WaypointLayoutToggle';
 import { usePreferences } from '@/components/PreferencesProvider';
@@ -16,7 +17,8 @@ import { WAYPOINT_DESTINATIONS } from '@/utils/waypoints';
  * Waypoints tab — user-defined groups of waypoints. Drag groups to
  * reorder them in the picker; drag rows within a group to reorder
  * waypoints inside it. The same waypoint may appear in multiple groups;
- * any waypoint not in any group is hidden from the picker.
+ * any waypoint not in any group is hidden from the picker. The user's own
+ * waypoints, written as URL templates, close the tab (CustomWaypointsCard).
  */
 export default function WaypointsTab() {
   const { prefs, update } = usePreferences();
@@ -62,6 +64,8 @@ export default function WaypointsTab() {
         )}
         <WaypointGroupsManager />
       </section>
+
+      <CustomWaypointsCard />
     </>
   );
 }

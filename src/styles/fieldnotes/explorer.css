@@ -1510,7 +1510,7 @@
    tabs.css; here only what the repository card and its sidebar copy set on
    them. */
 .fx-repo {
-  /* What the More tab's menu is placed against (RepoTabStrip). */
+  /* What the More tab's menu is placed against (TabStrip.tsx). */
   position: relative;
   min-width: 0;
 }

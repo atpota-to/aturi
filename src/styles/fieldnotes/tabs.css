@@ -18,9 +18,9 @@
    (Creates/Updates/Deletes, 1d/7d/30d, Dark/Light); toggles when more than
    one can be on at once (the record card's Fields/JSON).
 
-   Used by the repository card and its sidebar copy (RepoExplorer.tsx,
-   RepoTabStrip.tsx, explorer.css), the settings shell (SettingsShell.tsx, account.css) and the
-   loading skeleton (skeletons/primitives.tsx). The landing-page popup mocks
+   Drawn by TabStrip.tsx for the repository card (RepoExplorer.tsx,
+   explorer.css) and the settings shell (SettingsShell.tsx, account.css),
+   and by the loading skeleton (skeletons/primitives.tsx). The landing-page popup mocks
    (landing.css) and the extension's real popup (popup.css, its own build)
    mirror the numbers by hand. A context sets the custom properties on its
    .fx-tabs; it never restyles the parts. The panel is a sibling, so a context
@@ -52,17 +52,8 @@
 .fx-tabs::-webkit-scrollbar {
   display: none;
 }
-/* Dragged along by a mouse (useDragScroll): the hand closes over the whole
-   row, tabs included, and no label is selected as it passes. */
-.fx-tabs[data-dragging],
-.fx-tabs[data-dragging] .fx-tab {
-  cursor: grabbing;
-  user-select: none;
-}
-
-/* A row that carries more than its tabs (the repository card's More,
-   RepoTabStrip.tsx) keeps the tabs in a tablist of their own, laid out as
-   the row is. */
+/* A row that carries more than its tabs (the More tab, TabStrip.tsx) keeps
+   the tabs in a tablist of their own, laid out as the row is. */
 .fx-tablist {
   position: relative;
   display: flex;
@@ -228,9 +219,9 @@
   transform: rotate(180deg);
 }
 
-/* More's menu, drawn after the panel (outside the row, whose sideways
-   scroll would clip it) and placed by RepoTabStrip under More, its right
-   edge on More's. The rows are the sidebar's view rows (.fx-wb-view), as
+/* More's menu, drawn outside the row (whose sideways scroll would clip
+   it) and placed by TabStrip under More, or above it where there's no room
+   below, its right edge on More's. The rows are the sidebar's view rows (.fx-wb-view), as
    buttons. */
 .fx-tabs-menu {
   position: absolute;

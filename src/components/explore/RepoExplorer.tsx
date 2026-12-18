@@ -46,7 +46,7 @@ import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import { useFadeOnChange } from '@/components/useFadeOnChange';
 import SegmentThumb from '@/components/SegmentThumb';
-import RepoTabStrip from './RepoTabStrip';
+import TabStrip from '@/components/TabStrip';
 import { RepoSkeleton } from './skeletons/pages';
 import { useCollectionsDisplay } from './useCollectionsDisplay';
 import ScrollHint from './ScrollHint';
@@ -84,7 +84,7 @@ export interface RepoTab {
  * desktop, so two pairs share a folder, switched at the top of its sheet
  * (ViewSwitch): Checks holds the label and visibility checks the account
  * card summarises, and Identity the DID document beside the PLC log of how
- * it came to be. What still doesn't fit waits behind More (RepoTabStrip).
+ * it came to be. What still doesn't fit waits behind More (TabStrip).
  */
 const TABS: readonly RepoTab[] = [
   { id: 'collections', label: 'Collections', icon: FolderTree, views: ['collections'] },
@@ -384,12 +384,14 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
 
   return (
     <section aria-label="Repository" className="fx-repo">
-      <RepoTabStrip
+      <TabStrip
         tabs={strip}
         open={tab.id}
         onOpen={(t) => openView(t.views[0])}
         badge={(t) => <RepoTabBadge tab={t} did={identity.did} />}
         label="Repository views"
+        idBase="repo"
+        panelId="repo-tabpanel"
       >
         {(menu) => (
           <>
@@ -414,7 +416,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
             {menu}
           </>
         )}
-      </RepoTabStrip>
+      </TabStrip>
     </section>
   );
 }

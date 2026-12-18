@@ -31,7 +31,12 @@
    its side: the content column's left hairline is the spine, the tabs stand
    against it like binder dividers, and the open one is 3px further out in
    the page colour with its right edge painted out, so it runs into the
-   content. Settings reads the same way at every width. */
+   content. Settings reads the same way at every width.
+
+   The tabs are TabStrip's (TabStrip.tsx): the row holds a tablist and a
+   More tab after it, so a layout here sets the tablist out as it does the
+   row. In a row, tabs that don't fit wait behind More; in the column there
+   is room for all of them and More never shows. */
 @media (min-width: 821px) {
   .settings-shell {
     flex-direction: row;
@@ -67,6 +72,11 @@
     padding: 4px 0 0;
     margin: 0 -1px 0 0;
     overflow: visible;
+  }
+
+  .settings-nav .fx-tablist {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .settings-nav .fx-tab {
@@ -184,6 +194,12 @@
 
 .settings-card:hover {
   border-color: var(--border-medium);
+}
+
+/* A card a link opens to (/account#custom, SettingsShell): it stops clear of
+   the site header rather than under it. */
+.settings-card-anchor {
+  scroll-margin-top: 88px;
 }
 
 .settings-card-head {
@@ -751,7 +767,8 @@
   }
 
   .settings-header {
-    position: static;
+    /* What More's menu is placed against (TabStrip). */
+    position: relative;
     flex: none;
     margin: 0 -16px;
   }
@@ -759,19 +776,15 @@
   /* Folder tabs (tabs.css) on a full-width baseline. Here the page itself
      is the open folder, so the open tab takes the page's colour and opens
      onto it through the baseline, an inset shadow rather than a border the
-     tabs overlap: the row scrolls, and a scroller clips anything hanging
-     past its edge. 42px filed, 45px open, so each is a tap target. */
+     tabs overlap: the row is a scroller (.fx-tabs), and a scroller clips
+     anything hanging past its edge. 42px filed, 45px open, so each is a tap
+     target. */
   .settings-nav {
     --tab-open: var(--bg-primary);
     --tab-inset: 16px;
     --tab-pad-y: 10px;
     --tab-size: 14px;
     box-shadow: inset 0 -1px 0 var(--tab-line);
-    /* The row runs past the edge with its scrollbar hidden, so fade the
-       edge to say there's more. As wide as the end padding: scrolled to the
-       end, the last tab stops just short of the fade. */
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
   }
 
   .settings-content {
@@ -837,12 +850,31 @@
     border-top-color: transparent;
   }
 
-  /* The rule is the header's, full width, rather than the row's, which the
-     edge fade would thin out at the right. */
+  /* The rule is the header's, full width, under the tabs and More alike. */
   .settings-nav {
     align-items: flex-start;
     padding-bottom: 6px;
     box-shadow: none;
+  }
+
+  .settings-nav .fx-tablist {
+    align-items: flex-start;
+  }
+
+  /* More's menu opens upward from here (TabStrip finds no room below), so
+     its mark points up, and turns over to point down while the menu is
+     open. Held open, More comes forward downward like a touched tab. */
+  .settings-nav .fx-tab-more-mark {
+    transform: rotate(180deg);
+  }
+
+  .settings-nav .fx-tab-more[aria-expanded='true'] {
+    padding-top: var(--tab-pad-y);
+    padding-bottom: calc(var(--tab-pad-y) + 1px);
+  }
+
+  .settings-nav .fx-tab-more[aria-expanded='true'] .fx-tab-more-mark {
+    transform: none;
   }
 
   .settings-nav .fx-tab {

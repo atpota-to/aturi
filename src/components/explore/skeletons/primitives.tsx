@@ -176,7 +176,7 @@ export function SkeletonAccountCard({ flat = false }: { flat?: boolean }) {
  * classes (tabs.css, `.fx-tabs`), so they take its exact geometry at every
  * width and in the sidebar; each bar sits in a box one label-line tall (the
  * tab's 20px line box), so a tab is as high as it will be with its words in.
- * Like the real row (RepoTabStrip) it shows whole tabs only: those that
+ * Like the real row (TabStrip) it shows whole tabs only: those that
  * don't fit wrap out of sight (`data-skeleton`, tabs.css).
  */
 export function SkeletonRepoCard({

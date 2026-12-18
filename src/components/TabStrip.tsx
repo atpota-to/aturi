@@ -13,11 +13,14 @@ import { ChevronDown, type LucideIcon } from 'lucide-react';
 export interface StripTab {
   id: string;
   label: string;
-  icon: LucideIcon;
+  /** Shown beside the label in More's menu. */
+  icon?: LucideIcon;
 }
 
 /** What the row has to work with, read from the drawn tabs. */
 interface Metrics {
+  /** The tabs stand in a column (the settings side tabs), which never runs out of room. */
+  column: boolean;
   /** The row's width inside its insets. */
   room: number;
   gap: number;
@@ -35,6 +38,7 @@ const NONE: ReadonlySet<string> = new Set();
  * open one, wherever it sits, stands just before More.
  */
 function overflowing(ids: readonly string[], open: string, m: Metrics): ReadonlySet<string> {
+  if (m.column) return NONE;
   const width = (id: string) => m.widths[id] ?? 0;
   const all = ids.reduce((sum, id) => sum + width(id), 0) + m.gap * (ids.length - 1);
   // A pixel of slack for fractional widths at some zoom levels.
@@ -52,11 +56,13 @@ function overflowing(ids: readonly string[], open: string, m: Metrics): Readonly
 
 function measure(row: HTMLElement): Metrics {
   const style = getComputedStyle(row);
+  const list = row.querySelector<HTMLElement>('[role="tablist"]');
   const widths: Record<string, number> = {};
   row.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
     widths[el.dataset.tab!] = el.getBoundingClientRect().width;
   });
   return {
+    column: list ? getComputedStyle(list).flexDirection.startsWith('column') : false,
     room: row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
     gap: parseFloat(style.columnGap) || 0,
     more: row.querySelector<HTMLElement>('[data-more]')?.getBoundingClientRect().width ?? 0,
@@ -65,7 +71,7 @@ function measure(row: HTMLElement): Metrics {
 }
 
 function sameMetrics(a: Metrics | null, b: Metrics): boolean {
-  if (!a) return false;
+  if (!a || a.column !== b.column) return false;
   const close = (x: number, y: number) => Math.abs(x - y) < 0.5;
   if (!close(a.room, b.room) || !close(a.gap, b.gap) || !close(a.more, b.more)) return false;
   const ids = Object.keys(b.widths);
@@ -73,32 +79,41 @@ function sameMetrics(a: Metrics | null, b: Metrics): boolean {
 }
 
 /**
- * The repository card's folder tabs (tabs.css), with a More tab for those
- * that don't fit.
+ * The site's folder tabs (tabs.css) as one row of whole tabs, with a More
+ * tab for those that don't fit: the repository card (RepoExplorer.tsx) and
+ * the settings page (SettingsShell.tsx).
  *
- * Ten tabs once ran past the card on anything narrower than a wide desktop,
- * scrolling sideways under its edges, and a folder cut in half at the
- * card's corner read as broken rather than as more to come. Now the row
- * keeps whole tabs only: what fits stays, the rest wait in the More tab's
- * menu, and the open tab is always in the row (`overflowing`).
+ * A row of folder tabs that ran past its card once scrolled sideways under
+ * the card's edges, and a folder cut in half at a corner read as broken
+ * rather than as more to come. Now the row keeps whole tabs only: what fits
+ * stays, the rest wait in the More tab's menu, and the open tab is always
+ * in the row (`overflowing`). Where a page stands the tabs in a column
+ * instead (the settings side tabs from 821px, account.css), there is room
+ * for all of them and More never shows.
  *
  * Every tab is drawn all the time. Those in the menu are only taken out of
  * the row's flow and hidden (`data-overflow`), so each keeps its width,
  * badge and all, to be measured again whenever the row, a tab or the More
- * tab changes size. The menu is drawn by the page after the panel, outside
- * the row, whose sideways scroll would clip it; `menuSlot` is where.
+ * tab changes size. The menu is drawn by the page, outside the row, whose
+ * sideways scroll would clip it; `menuSlot` is where. It is placed against
+ * its offset parent, under More, or above it where the window has no room
+ * below (the settings tabs on a phone's bottom bar).
  *
  * The keyboard keeps the WAI-ARIA tabs pattern over every tab, the hidden
- * ones included: the arrow keys, Home and End move along all of them, and
- * one that was in the menu comes into the row as it opens and takes focus
- * there. More is a menu button after the tablist, its own tab stop.
+ * ones included: the arrow keys along the row (or down the column), Home
+ * and End move along all of them, and one that was in the menu comes into
+ * the row as it opens and takes focus there. More is a menu button after
+ * the tablist, its own tab stop.
  */
-export default function RepoTabStrip<T extends StripTab>({
+export default function TabStrip<T extends StripTab>({
   tabs,
   open,
   onOpen,
   badge,
   label,
+  idBase,
+  panelId,
+  className,
   children,
 }: {
   tabs: readonly T[];
@@ -108,9 +123,15 @@ export default function RepoTabStrip<T extends StripTab>({
   /** What a tab carries after its label, in the row and in the menu. */
   badge?: (tab: T) => ReactNode;
   label: string;
+  /** Starts every id: `${idBase}-tab-${tab.id}`, `${idBase}-tabs-more`, `${idBase}-tabs-menu`. */
+  idBase: string;
+  /** The id of the panel the tabs control. */
+  panelId: string;
+  /** Added to the row's `fx-tabs`, for the page's own layout of it. */
+  className?: string;
   /**
-   * The panel, given the menu to draw after it: inside the card's section,
-   * so the menu is placed against it, but outside the scrolling row.
+   * What follows the row, given the menu to draw in it: inside whatever the
+   * menu should be placed against, but outside the scrolling row.
    */
   children: (menuSlot: ReactNode) => ReactNode;
 }) {
@@ -128,9 +149,14 @@ export default function RepoTabStrip<T extends StripTab>({
   const idsKey = ids.join(' ');
   const hidden = metrics ? overflowing(ids, open, metrics) : NONE;
   const inMenu = tabs.filter((t) => hidden.has(t.id));
+  const column = metrics?.column ?? false;
+  const tabId = (id: string) => `${idBase}-tab-${id}`;
+  const moreId = `${idBase}-tabs-more`;
+  const menuId = `${idBase}-tabs-menu`;
 
   // Measured before the first paint, then whenever anything in the row
-  // changes size: the window, a badge arriving, the visitor's font size.
+  // changes size: the window, a badge arriving, the visitor's font size, the
+  // page turning the row into a column.
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return undefined;
@@ -149,27 +175,27 @@ export default function RepoTabStrip<T extends StripTab>({
   useLayoutEffect(() => {
     const id = focusNext.current;
     if (!id || hidden.has(id)) return;
-    const el = document.getElementById(`repo-tab-${id}`);
+    const el = document.getElementById(tabId(id));
     el?.focus();
     if (el && document.activeElement === el) focusNext.current = null;
   });
 
   // The menu hangs from the More tab, its right edge on More's, placed
-  // against the card's section each time it draws. Where the window has no
+  // against its offset parent each time it draws. Where the window has no
   // room for it below More (less what the explorer's bottom bar covers,
   // ExploreChromeBar), and has it above, it opens upward instead.
   useLayoutEffect(() => {
     const menu = menuRef.current;
     const more = moreRef.current;
-    const section = menu?.offsetParent;
-    if (!menuOpen || !menu || !more || !section) return;
+    const parent = menu?.offsetParent;
+    if (!menuOpen || !menu || !more || !parent) return;
     const m = more.getBoundingClientRect();
-    const s = section.getBoundingClientRect();
+    const p = parent.getBoundingClientRect();
     const covered =
       parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--explore-chrome-h')) || 0;
     const up = m.bottom + 4 + menu.offsetHeight > window.innerHeight - covered && m.top - 4 - menu.offsetHeight > 0;
-    menu.style.top = `${(up ? m.top - 4 - menu.offsetHeight : m.bottom + 4) - s.top}px`;
-    menu.style.right = `${Math.max(0, s.right - m.right)}px`;
+    menu.style.top = `${(up ? m.top - 4 - menu.offsetHeight : m.bottom + 4) - p.top}px`;
+    menu.style.right = `${Math.max(0, p.right - m.right)}px`;
   });
 
   // Opened, the menu's first (or last) item takes focus.
@@ -209,10 +235,11 @@ export default function RepoTabStrip<T extends StripTab>({
 
   function onTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const at = ids.indexOf(open);
+    const [back, on] = column ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
     const next =
-      e.key === 'ArrowRight'
+      e.key === on
         ? (at + 1) % tabs.length
-        : e.key === 'ArrowLeft'
+        : e.key === back
           ? (at - 1 + tabs.length) % tabs.length
           : e.key === 'Home'
             ? 0
@@ -262,9 +289,9 @@ export default function RepoTabStrip<T extends StripTab>({
   const menu = menuOpen && inMenu.length > 0 && (
     <div
       ref={menuRef}
-      id="repo-tabs-menu"
+      id={menuId}
       role="menu"
-      aria-labelledby="repo-tabs-more"
+      aria-labelledby={moreId}
       className="fx-tabs-menu"
       onKeyDown={onMenuKeyDown}
     >
@@ -282,7 +309,7 @@ export default function RepoTabStrip<T extends StripTab>({
               go(t, true);
             }}
           >
-            <Icon size={14} aria-hidden />
+            {Icon && <Icon size={14} aria-hidden />}
             {t.label}
             {badge?.(t)}
           </button>
@@ -293,23 +320,29 @@ export default function RepoTabStrip<T extends StripTab>({
 
   return (
     <>
-      <div ref={rowRef} className="fx-tabs">
-        <div role="tablist" aria-label={label} className="fx-tablist" onKeyDown={onTabKeyDown}>
+      <div ref={rowRef} className={className ? `fx-tabs ${className}` : 'fx-tabs'}>
+        <div
+          role="tablist"
+          aria-label={label}
+          aria-orientation={column ? 'vertical' : 'horizontal'}
+          className="fx-tablist"
+          onKeyDown={onTabKeyDown}
+        >
           {tabs.map((t) => {
             const active = t.id === open;
             return (
               <button
                 key={t.id}
-                id={`repo-tab-${t.id}`}
+                id={tabId(t.id)}
                 data-tab={t.id}
                 data-overflow={hidden.has(t.id) || undefined}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                aria-controls="repo-tabpanel"
+                aria-controls={panelId}
                 tabIndex={active ? 0 : -1}
                 onClick={() => go(t, false)}
-                className="fx-tab explore-tab"
+                className="fx-tab"
               >
                 <span className="fx-tab-label" data-label={t.label}>
                   {t.label}
@@ -322,13 +355,13 @@ export default function RepoTabStrip<T extends StripTab>({
         {/* Always drawn, so its width is known before it is needed. */}
         <button
           ref={moreRef}
-          id="repo-tabs-more"
+          id={moreId}
           data-more
           data-overflow={inMenu.length === 0 || undefined}
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-controls={menuOpen ? 'repo-tabs-menu' : undefined}
+          aria-controls={menuOpen ? menuId : undefined}
           onClick={() => (menuOpen ? setMenuOpen(false) : openMenu('first'))}
           onKeyDown={onMoreKeyDown}
           className="fx-tab fx-tab-more"
