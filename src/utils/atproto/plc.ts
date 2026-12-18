@@ -51,9 +51,9 @@ const docCache = new TTLMap<string, PlcDocument>(PLC_TTL);
 const auditCache = new TTLMap<string, PlcAuditEntry[]>(PLC_TTL);
 /**
  * Audit-log requests still on the wire. The account card's Created row, the
- * Repo at a glance tile and the Log tab all ask for the same log as a repo
- * page opens, before the first answer can reach the TTL cache, so they share
- * one request rather than each making their own.
+ * Repo at a glance tile and the Identity tab's Log all ask for the same log
+ * as a repo page opens, before the first answer can reach the TTL cache, so
+ * they share one request rather than each making their own.
  */
 const auditInflight = new Map<string, Promise<PlcAuditEntry[]>>();
 

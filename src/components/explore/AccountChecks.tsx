@@ -39,7 +39,7 @@ import {
 
 /**
  * Where an account's views are, spelled as the explorer spells the repo.
- * `audit` is the PLC log, the repo page's Log tab.
+ * `audit` is the PLC log, the Log in the repo page's Identity tab.
  */
 export function accountViewHref(identity: IdentityBundle, tab: 'labels' | 'visibility' | 'audit'): string {
   return `/explore/${encodeRepo(identity.handle || identity.did)}?tab=${tab}`;
@@ -488,12 +488,16 @@ export function VisibilityBadge({ state }: { state: VisibilityCheckState }) {
   }
 }
 
-/** A check's badge beside its view in the rail. */
-export function CheckNavBadge({ did, check }: { did: string; check: 'labels' | 'visibility' }) {
+/**
+ * A check's badge beside its view: in the rail, on a folder tab, in the
+ * Checks tab's switch. `both` is the Checks tab itself, which holds the two.
+ */
+export function CheckNavBadge({ did, check }: { did: string; check: 'labels' | 'visibility' | 'both' }) {
   const { labels, visibility } = useAccountChecks(did);
   return (
     <span className="fx-wb-view-end">
-      {check === 'labels' ? <LabelBadge state={labels} /> : <VisibilityBadge state={visibility} />}
+      {check !== 'visibility' && <LabelBadge state={labels} />}
+      {check !== 'labels' && <VisibilityBadge state={visibility} />}
     </span>
   );
 }

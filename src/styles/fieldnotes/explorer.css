@@ -1510,7 +1510,21 @@
    tabs.css; here only what the repository card and its sidebar copy set on
    them. */
 .fx-repo {
+  /* What the More tab's menu is placed against (RepoTabStrip). */
+  position: relative;
   min-width: 0;
+}
+/* The switch at the top of a sheet that holds two views (the Checks and
+   Identity tabs' ViewSwitch): at the start of an embedded tool's bar, or
+   else a row of its own above the view. */
+.fx-view-switch-row {
+  display: flex;
+  margin-bottom: 16px;
+}
+.fx-view-switch .fn-segmented-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 /* The sidebar's copy is narrower: smaller type and a tighter inset so the
    four labels, bold widths reserved, fit the 300px column without
@@ -1541,24 +1555,6 @@
     padding: 12px;
   }
 }
-/* Stacked, the account page's strip runs wider than the screen, and a tab
-   scrolled past the card's edge was cut off in the page's own gutter. The
-   strip reaches into that gutter on both sides and pads itself back by the
-   same amount, so at rest the first tab sits where it did, and a scrolled tab
-   runs on to the screen's edge. The padding is scroll padding too, so a tab
-   brought into view by the keyboard stops clear of the edge. */
-@media (max-width: 959px) {
-  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs {
-    margin-inline: calc(-1 * var(--page-edge));
-    padding-inline: calc(var(--page-edge) + var(--tab-inset));
-    scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
-  }
-  /* Scrolled, tabs stand over the card's top-right corner as well, so it
-     goes square like the left one (tabs.css). */
-  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs + .fx-tabpanel {
-    border-top-right-radius: 0;
-  }
-}
 
 /* --- collections tree ---------------------------------------------------- */
 
@@ -1566,7 +1562,8 @@
    tree's tools and of a collection's: a deeper track than the site's
    segmented control, so it reads as a control on the card's fill. */
 .fx-tree-tools > .fn-segmented,
-.fx-records-tools > .fn-segmented {
+.fx-records-tools > .fn-segmented,
+.fn-segmented.fx-view-switch {
   flex: none;
   background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
   box-shadow: inset 0 0 0 1px var(--border-medium);
@@ -5770,6 +5767,8 @@ a.fx-sp-row:focus-visible {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  /* The Checks tab carries both checks' badges. */
+  gap: 4px;
 }
 
 svg.fx-wb-view-end {

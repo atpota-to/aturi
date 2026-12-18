@@ -65,7 +65,7 @@ export function RepoSkeleton({ files = false }: { files?: boolean }) {
           <SkeletonAccountCard />
         </div>
         <SkeletonRepoCard
-          tabWidths={['5rem', '3rem', '2.25rem', '3.5rem', '3.75rem', '3.5rem', '1.75rem']}
+          tabWidths={['5rem', '2.5rem', '3rem', '2.25rem', '3rem', '3.5rem', '4.25rem', '2.75rem']}
           files={files}
         />
       </div>
@@ -466,9 +466,9 @@ export function IdentityTabSkeleton() {
 }
 
 /**
- * The Log tab: PLC operations as hairline entries on the loaded list's own
- * classes (`.fx-log`, `.fx-log-entry`): the type pill beside its date, the
- * changed fields in mono, and the "Raw operation" toggle.
+ * The Identity tab's Log: PLC operations as hairline entries on the loaded
+ * list's own classes (`.fx-log`, `.fx-log-entry`): the type pill beside its
+ * date, the changed fields in mono, and the "Raw operation" toggle.
  */
 const LOG_CHANGES = [['42%'], [], ['36%', '48%'], ['44%', '30%', '26%']];
 

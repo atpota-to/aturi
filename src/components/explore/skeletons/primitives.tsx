@@ -176,6 +176,8 @@ export function SkeletonAccountCard({ flat = false }: { flat?: boolean }) {
  * classes (tabs.css, `.fx-tabs`), so they take its exact geometry at every
  * width and in the sidebar; each bar sits in a box one label-line tall (the
  * tab's 20px line box), so a tab is as high as it will be with its words in.
+ * Like the real row (RepoTabStrip) it shows whole tabs only: those that
+ * don't fit wrap out of sight (`data-skeleton`, tabs.css).
  */
 export function SkeletonRepoCard({
   tabWidths,
@@ -191,7 +193,7 @@ export function SkeletonRepoCard({
 }) {
   return (
     <div className="fx-repo" style={{ pointerEvents: 'none' }}>
-      <div className="fx-tabs">
+      <div className="fx-tabs" data-skeleton>
         {tabWidths.map((width, i) => (
           <span key={i} className="fx-tab" data-active={i === 0 || undefined}>
             <span style={{ display: 'flex', alignItems: 'center', height: '20px' }}>

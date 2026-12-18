@@ -259,7 +259,7 @@ export default function AccountStats({ did, interactive = true, size }: Props) {
       <StatTile
         icon={<History size={16} />}
         label="Log entries"
-        hint="PLC operations recorded against this DID: the Log tab's entries"
+        hint="PLC operations recorded against this DID: the entries in the Identity tab's Log"
         value={stats?.auditOps ?? undefined}
         unavailable={stats !== null && stats.auditOps === null}
         interactive={interactive}
