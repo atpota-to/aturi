@@ -2254,7 +2254,13 @@ html[data-reduce-motion='true'][data-phone-search] body {
 /* ---------- Skip to content ----------
    The root layout's first link, for keyboard users: off screen until it has
    focus, then a small card in the top corner. It jumps to the target
-   <Header> draws just past the bar, which is out of flow and invisible. */
+   <Header> draws just past the bar, which is out of flow and invisible.
+
+   Off screen alone is not hidden on iOS: a hard pull past the top of the
+   page rubber-bands the document down and paints what sits above it, so the
+   card peeked out under the status bar on every overscroll. It is also
+   transparent and untappable until focused, which leaves the bounce nothing
+   to show while keeping the link in the tab order. */
 .fn-skip-link {
   position: absolute;
   top: 0.75rem;
@@ -2270,11 +2276,15 @@ html[data-reduce-motion='true'][data-phone-search] body {
   font-weight: 600;
   text-decoration: none;
   transform: translateY(calc(-100% - 1.5rem));
+  opacity: 0;
+  pointer-events: none;
 }
 
 .fn-skip-link:focus,
 .fn-skip-link:focus-visible {
   transform: none;
+  opacity: 1;
+  pointer-events: auto;
   outline: 2px solid var(--text-accent);
   outline-offset: 2px;
 }

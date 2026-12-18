@@ -1339,6 +1339,43 @@
   color: var(--text-tertiary);
 }
 
+/* Account: one row per browser or extension holding a session. Two lines of
+   text and a small button, so the row gets more air than a one-line list
+   row, and the right inset matches the left one around the button. */
+.settings-device {
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+}
+
+.settings-device-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.settings-device-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-device-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.settings-device-meta {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.settings-device > .settings-btn {
+  flex-shrink: 0;
+}
+
 /* About: links as rows. */
 .settings-card > .settings-link-list {
   list-style: none;
