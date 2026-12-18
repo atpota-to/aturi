@@ -3651,6 +3651,170 @@ a.fx-rs-share-open:hover {
   color: var(--text-accent);
 }
 
+/* The year picked above the figures; on a phone the row scrolls sideways
+   rather than wrapping the segments. */
+.fx-rs-years {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fx-rs-years::-webkit-scrollbar {
+  display: none;
+}
+.fx-rs-years > .fn-segmented {
+  flex: none;
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+
+/* A line under a chart that qualifies it. */
+.fx-rs-card-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.fx-rs-card-note a {
+  color: var(--text-accent);
+}
+.fx-rs-table td.fx-rs-wrap {
+  min-width: 16rem;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Ranked bars that only read out (Media, Posts): no hover, no pointer. */
+.fx-rs-shares[data-static] .fx-rs-share-main {
+  cursor: default;
+}
+.fx-rs-shares[data-static] .fx-rs-share-main:hover {
+  background: none;
+}
+.fx-rs-share[data-reference] .fx-rs-share-bar > span {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-share[data-reference] .fx-rs-share-name,
+.fx-rs-share[data-reference] .fx-rs-share-value {
+  color: var(--text-tertiary);
+}
+.fx-rs-share-name > span[data-plain] {
+  font-family: var(--font-sans);
+}
+.fx-rs-share-name > em {
+  flex: none;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Posts: three small figures, then two lists side by side. */
+.fx-rs-minis {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.fx-rs-minis > div {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+.fx-rs-minis dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-rs-minis dd {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+.fx-rs-minis dd:first-of-type {
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-posts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.fx-rs-posts .fx-rs-share-main {
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) 4rem 2.75rem;
+}
+.fx-rs-posts-group h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+@media (max-width: 900px) {
+  .fx-rs-posts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .fx-rs-minis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fx-rs-posts .fx-rs-share-main {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+
+/* Alt text: a column a year, its share written over it. */
+.fx-rs-alt {
+  display: flex;
+  justify-content: flex-start;
+  gap: 2px;
+  height: 128px;
+}
+.fx-rs-alt-col {
+  flex: 0 1 72px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.fx-rs-alt-value {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-alt-track {
+  position: relative;
+  flex: 1;
+  width: 28px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.fx-rs-alt-track > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-alt[data-focus] .fx-rs-alt-col:not([data-on]) .fx-rs-alt-track > i {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-alt[data-focus] .fx-rs-alt-col:not([data-on]) .fx-rs-alt-value {
+  color: var(--text-tertiary);
+}
+.fx-rs-alt-year {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Phone: the bottom chrome bar carries the same filter / search (one piece of
    state), pinned where a thumb reaches it, so the in-page copies step aside —
    the design's single field at the foot of the screen. */
@@ -4613,6 +4777,265 @@ a.fx-sp-row:focus-visible {
 @media (max-width: 640px) {
   .fx-sp-tab-body {
     padding: 12px;
+  }
+}
+
+/* --- the repo page's Blobs tab (tabs/BlobsTab.tsx) ---------------------- */
+
+/* The tools row is the Collections tab's, with the blobs' total size beside
+   the filter and the order (Newest / Largest) before List / Files. */
+.fx-bl-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-bl-sort + .fn-segmented {
+  margin-left: 0;
+}
+.fx-bl-sort {
+  display: flex;
+  margin-left: auto;
+}
+.fx-bl-sort > .fn-segmented {
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+.fx-bl-total {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-bl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-bl-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-bl-intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.fx-bl-more {
+  align-self: flex-start;
+}
+
+/* An image's tile is the image, cropped square; anything else keeps the
+   file glyph a record's tile wears. */
+.fx-bl-thumb {
+  display: block;
+  width: 100%;
+  max-width: 112px;
+  aspect-ratio: 1;
+  margin-bottom: 3px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.fx-bl-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fx-bl-thumb[data-small] {
+  width: 32px;
+  max-width: none;
+  margin: 0;
+  border-radius: 4px;
+}
+
+/* The list: one grid, rows on its tracks through subgrid, as the record
+   list is laid out; the link to the file itself in a column of its own. */
+.fx-bl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto fit-content(24ch) auto minmax(0, 1fr) auto auto;
+  font-size: 13.5px;
+}
+.fx-bl-head,
+.fx-bl-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.fx-bl-head {
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-bl-head > span {
+  padding: 7px 8px;
+}
+.fx-bl-head > span:nth-child(3) {
+  text-align: right;
+}
+.fx-bl-item {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.fx-bl-item:last-child {
+  border-bottom: 0;
+}
+.fx-bl-item:nth-child(even of .fx-bl-item) {
+  background: var(--fx-stripe);
+}
+.fx-bl-row {
+  grid-column: 1 / 6;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background 0.12s ease;
+}
+.fx-bl-row:hover {
+  background: var(--fx-stripe-hover);
+}
+.fx-bl-row:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+.fx-bl-row > * {
+  min-width: 0;
+  padding: 6px 8px;
+}
+.fx-bl-row > .fx-bl-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  box-sizing: content-box;
+  padding-left: 16px;
+}
+.fx-bl-pic > .fx-fd-glyph[data-kind='file'] {
+  width: 20px;
+}
+.fx-bl-id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.fx-explorer .fx-bl-id code,
+.fx-explorer .fx-bl-used code {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.fx-bl-id code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-accent);
+}
+.fx-bl-id span,
+.fx-bl-used span {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.fx-bl-size,
+.fx-bl-when {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fx-bl-size {
+  text-align: right;
+}
+.fx-bl-used {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-bl-used code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.fx-bl-open {
+  grid-column: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 10px 0 2px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+}
+.fx-bl-open:hover {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+/* Phone: each row two lines beside its picture, the blob and its size
+   over where it's used and when. */
+@media (max-width: 640px) {
+  .fx-bl-total {
+    display: none;
+  }
+  .fx-bl-body > :not(.fx-bl-list) {
+    padding: 0 12px;
+  }
+  .fx-bl-body > :first-child {
+    padding-top: 12px;
+  }
+  .fx-bl-body > :last-child {
+    padding-bottom: 12px;
+  }
+  .fx-bl-list {
+    display: block;
+  }
+  .fx-bl-head {
+    display: none;
+  }
+  .fx-bl-item {
+    display: flex;
+    align-items: center;
+  }
+  .fx-bl-row {
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pic id size'
+      'pic used when';
+    padding: 6px 0;
+  }
+  .fx-bl-row > * {
+    padding: 1px 6px;
+  }
+  .fx-bl-pic {
+    grid-area: pic;
+  }
+  .fx-bl-id {
+    grid-area: id;
+  }
+  .fx-bl-id span {
+    display: none;
+  }
+  .fx-bl-size {
+    grid-area: size;
+  }
+  .fx-bl-used {
+    grid-area: used;
+  }
+  .fx-bl-when {
+    grid-area: when;
+    text-align: right;
+    font-size: 12px;
   }
 }
 

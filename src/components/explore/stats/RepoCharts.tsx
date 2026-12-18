@@ -37,13 +37,13 @@ import {
 /** What is highlighted: an app (`app.bsky`) or a collection (`app.bsky.feed.post`). */
 export type Focus = { kind: 'app' | 'collection'; key: string } | null;
 
-const nf = new Intl.NumberFormat();
+export const nf = new Intl.NumberFormat();
 // Two decimals, so a tick halfway to 2.5K reads 1.25K rather than a rounded 1.3K.
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 });
+export const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 });
 const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
 const monthOnly = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
-const fullDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+export const fullDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${nf.format(count)} ${count === 1 ? one : many}`;
@@ -76,7 +76,7 @@ function focusApp(focus: Focus): string | null {
 }
 
 /** A round top for the axis: 1, 2, 2.5 or 5 times a power of ten. */
-function niceCeil(value: number): number {
+export function niceCeil(value: number): number {
   if (value <= 1) return 1;
   const power = 10 ** Math.floor(Math.log10(value));
   const fraction = value / power;
@@ -85,7 +85,7 @@ function niceCeil(value: number): number {
 }
 
 /** A column's height, with a floor so one record still shows against thousands. */
-function barHeight(count: number, top: number): string {
+export function barHeight(count: number, top: number): string {
   return `max(2px, ${((count / top) * 100).toFixed(2)}%)`;
 }
 
@@ -157,7 +157,7 @@ function useWidth(): [(node: HTMLElement | null) => void, number] {
   return [setNode, width];
 }
 
-function TimeAxis({ periods, period }: { periods: readonly number[]; period: Period }) {
+export function TimeAxis({ periods, period }: { periods: readonly number[]; period: Period }) {
   const n = periods.length;
   const [ref, measured] = useWidth();
   // Until the axis has been measured, assume a roomy one; it is measured
@@ -183,7 +183,7 @@ function TimeAxis({ periods, period }: { periods: readonly number[]; period: Per
 }
 
 /** A chart's numbers as a table, closed until asked for. */
-function TableView({ summary, children }: { summary: string; children: ReactNode }) {
+export function TableView({ summary, children }: { summary: string; children: ReactNode }) {
   return (
     <details className="fx-rs-table">
       <summary>{summary}</summary>
@@ -201,21 +201,14 @@ function columnAt(event: PointerEvent<HTMLElement>, n: number): number {
   return Math.min(n - 1, Math.max(0, Math.floor(x * n)));
 }
 
-/* -------------------------------------------------------------------------- *
- * Records over time
- * -------------------------------------------------------------------------- */
-
-export function RecordsOverTime({ summary, focus }: { summary: RepoSummary; focus: Focus }) {
-  const { periods, period } = summary;
-  const n = periods.length;
+/**
+ * Which of a timeline's `n` columns is being read: the one under the
+ * pointer, or the one stepped to with the arrow keys (Home and End for the
+ * ends, Escape to let go). Returns it with the props its plot needs.
+ */
+export function useColumnCursor(n: number, label: string) {
   const [active, setActive] = useState<number | null>(null);
   const shown = active !== null && active < n ? active : null;
-
-  const totals = periodTotals(summary.collections, n);
-  const picked = focus ? periodTotals(focusRows(summary, focus), n) : null;
-  const top = niceCeil(Math.max(0, ...totals));
-  const ticks = top >= 2 ? [0, top / 2, top] : [0, top];
-  const dated = summary.records - summary.undated;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const from = shown ?? n - 1;
@@ -237,6 +230,42 @@ export function RecordsOverTime({ summary, focus }: { summary: RepoSummary; focu
     setActive(next);
   }
 
+  return {
+    shown,
+    plotProps: {
+      tabIndex: 0,
+      role: 'group',
+      'aria-label': label,
+      onPointerMove: (event: PointerEvent<HTMLDivElement>) => setActive(columnAt(event, n)),
+      onPointerLeave: () => setActive(null),
+      onKeyDown,
+      onBlur: () => setActive(null),
+    },
+  };
+}
+
+/** A plot's y axis and its grid lines, for counts up to `top`. */
+export function axisTicks(top: number): number[] {
+  return top >= 2 ? [0, top / 2, top] : [0, top];
+}
+
+/* -------------------------------------------------------------------------- *
+ * Records over time
+ * -------------------------------------------------------------------------- */
+
+export function RecordsOverTime({ summary, focus }: { summary: RepoSummary; focus: Focus }) {
+  const { periods, period } = summary;
+  const n = periods.length;
+  const { shown, plotProps } = useColumnCursor(
+    n,
+    `Records by ${period}. The arrow keys read one ${period} at a time.`,
+  );
+
+  const totals = periodTotals(summary.collections, n);
+  const picked = focus ? periodTotals(focusRows(summary, focus), n) : null;
+  const top = niceCeil(Math.max(0, ...totals));
+  const ticks = axisTicks(top);
+
   return (
     <figure className="fx-rs-card">
       <figcaption className="fx-rs-card-head">
@@ -244,7 +273,7 @@ export function RecordsOverTime({ summary, focus }: { summary: RepoSummary; focu
         <p className="fx-rs-readout" aria-live="polite">
           {shown === null ? (
             <>
-              {plural(dated, 'record')} by the {period} each was written
+              {plural(summary.placed, 'record')} by the {period} each was written
               {picked && focus ? (
                 <>
                   , <span className="fx-rs-key" aria-hidden /> {focus.key} highlighted
@@ -274,16 +303,7 @@ export function RecordsOverTime({ summary, focus }: { summary: RepoSummary; focu
             </span>
           ))}
         </div>
-        <div
-          className="fx-rs-plot"
-          tabIndex={0}
-          role="group"
-          aria-label={`Records by ${period}. The arrow keys read one ${period} at a time.`}
-          onPointerMove={(event) => setActive(columnAt(event, n))}
-          onPointerLeave={() => setActive(null)}
-          onKeyDown={onKeyDown}
-          onBlur={() => setActive(null)}
-        >
+        <div className="fx-rs-plot" {...plotProps}>
           <div className="fx-rs-grid" aria-hidden>
             {ticks.map((tick) => (
               <span key={tick} style={{ bottom: `${(tick / top) * 100}%` }} />
@@ -523,7 +543,9 @@ export function RecordShares({
   const most = rows[0]?.[measure] ?? 0;
   const visible = all ? rows : rows.slice(0, SHARES_SHOWN);
   const format = (value: number) => (measure === 'records' ? nf.format(value) : formatBytes(value));
-  const what = measure === 'records' ? 'the records' : 'the record data';
+  const what = `${measure === 'records' ? 'the records' : 'the record data'}${
+    summary.year !== null ? ` written in ${summary.year}` : ''
+  }`;
   const unit = by === 'app' ? 'app' : 'collection';
 
   let headline = '';

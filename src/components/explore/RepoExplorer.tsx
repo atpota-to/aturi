@@ -37,6 +37,7 @@ import ScrollHint from './ScrollHint';
 
 const TABS = [
   { id: 'collections', label: 'Collections' },
+  { id: 'blobs', label: 'Blobs' },
   { id: 'spaces', label: 'Spaces' },
   { id: 'glance', label: 'Stats' },
   { id: 'labels', label: 'Labels' },
@@ -72,8 +73,9 @@ const LabelChecker = dynamic(() => import('@/components/tools/LabelChecker'), { 
 const ShadowbanChecker = dynamic(() => import('@/components/tools/ShadowbanChecker'), { loading: toolLoading });
 const Memberships = dynamic(() => import('@/components/tools/Memberships'), { loading: toolLoading });
 const ActivityCalendar = dynamic(() => import('@/components/tools/ActivityCalendar'), { loading: toolLoading });
-// The Stats tab carries its charts and the export reader with it.
+// The Stats and Blobs tabs carry the export reader with them.
 const RepoStatsTab = dynamic(() => import('./stats/RepoStatsTab'), { loading: toolLoading });
+const BlobsTab = dynamic(() => import('./tabs/BlobsTab'), { loading: toolLoading });
 
 export default function RepoExplorer({ repo }: { repo: string }) {
   const { identity, error } = useRepoIdentity(repo);
@@ -370,6 +372,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
         className="fx-tabpanel"
       >
         {tab === 'collections' && <CollectionsTab identity={identity} />}
+        {tab === 'blobs' && <BlobsTab identity={identity} />}
         {tab === 'spaces' && <SpacesTab identity={identity} />}
         {tab === 'glance' && <RepoStatsTab identity={identity} />}
         {tab === 'labels' && (

@@ -1,15 +1,21 @@
 'use client';
 
 /**
- * The Stats tab's download of a repository's whole export
+ * The Stats and Blobs tabs' download of a repository's whole export
  * (com.atproto.sync.getRepo), and what is kept of it.
  *
- * Opening the tab starts the download; leaving it stops one still running,
- * so a visitor who glances at the tab and moves on doesn't keep pulling
- * megabytes. The file is read in the browser as the CAR inspector reads it
- * (lib/tools/carRepo.ts), counted (lib/repoStats.ts), and then let go: only
- * the summary is kept, by DID, for the life of the page, so coming back to
- * the tab or to the account shows it again without another download.
+ * Opening either tab starts the download; leaving it stops one still
+ * running, so a visitor who glances at the tab and moves on doesn't keep
+ * pulling megabytes. Moving from one of the two tabs to the other keeps it
+ * going: the stop waits a moment to see whether anything still wants it.
+ * The file is read in the browser as the CAR inspector reads it
+ * (lib/tools/carRepo.ts), indexed (lib/repoStats.ts), and then let go: only
+ * the index is kept, by DID, for the life of the page, so coming back to
+ * either tab or to the account shows it again without another download.
+ *
+ * Alongside, the account's creation date is asked of the PLC directory (one
+ * request the account card makes anyway, and shares), so the timeline can
+ * tell records written here from records copied in with older dates.
  *
  * The PDS doesn't say how large an export is until it ends. Past the size
  * the inspector will open (MAX_ARCHIVE_BYTES) the bytes stop being kept but
@@ -25,7 +31,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { getRepoUrl } from '@/utils/atproto/pdsClient';
 import { MAX_ARCHIVE_BYTES } from '@/lib/tools/carFormat';
 import { openArchive } from '@/lib/tools/carRepo';
-import { summarizeArchive, type RepoSummary } from '@/lib/repoStats';
+import { indexArchive, type RepoIndex } from '@/lib/repoStats';
+import { getPlcAuditLog, plcCreatedAt } from '@/utils/atproto/plc';
 
 export type ExportState =
   | { status: 'idle' }
@@ -33,10 +40,10 @@ export type ExportState =
   /**
    * The file is in; reading it. `step` is which pass: the file's blocks
    * (`done` of `total` bytes), the tree (`done` records listed), or the
-   * records themselves (`done` of `total` counted).
+   * records themselves (`done` of `total` read).
    */
   | { status: 'reading'; size: number; step: 'blocks' | 'tree' | 'records'; done: number; total: number }
-  | { status: 'ready'; size: number; summary: RepoSummary }
+  | { status: 'ready'; size: number; index: RepoIndex }
   /** Measured, but past what can be held in the page to read. */
   | { status: 'too-large'; size: number }
   | { status: 'stopped'; received: number }
@@ -46,15 +53,19 @@ type Entry = {
   state: ExportState;
   controller: AbortController | null;
   listeners: Set<() => void>;
+  /** Tabs open that want the download. */
+  wanted: number;
 };
 
 const IDLE: ExportState = { status: 'idle' };
+/** How long a download outlives the tab that wanted it (see useRepoExport). */
+const LEAVE_GRACE_MS = 3000;
 const entries = new Map<string, Entry>();
 
 function entryFor(did: string): Entry {
   let entry = entries.get(did);
   if (!entry) {
-    entry = { state: IDLE, controller: null, listeners: new Set() };
+    entry = { state: IDLE, controller: null, listeners: new Set(), wanted: 0 };
     entries.set(did, entry);
   }
   return entry;
@@ -129,12 +140,23 @@ async function download(
   return { bytes, size: total };
 }
 
+/** When a did:plc was created; null for a did:web, or when the directory can't say. */
+async function accountCreated(did: string): Promise<number | null> {
+  if (!did.startsWith('did:plc:')) return null;
+  try {
+    return plcCreatedAt(await getPlcAuditLog(did))?.getTime() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function run(entry: Entry, pds: string, did: string, signal: AbortSignal) {
   // The readers only look for a stop between slices, so a stopped run can
   // still report once more; that report must not undo the stop.
   const say = (state: ExportState) => {
     if (!signal.aborted) publish(entry, state);
   };
+  const created = accountCreated(did);
   try {
     say({ status: 'downloading', received: 0 });
     const { bytes, size } = await download(pds, did, signal, (count) =>
@@ -154,11 +176,12 @@ async function run(entry: Entry, pds: string, did: string, signal: AbortSignal) 
             : { status: 'reading', size, step: 'tree', done: progress.records, total: 0 },
         ),
     });
-    const summary = await summarizeArchive(archive, {
+    const index = await indexArchive(archive, {
       signal,
+      created: await created,
       onProgress: (done, total) => say({ status: 'reading', size, step: 'records', done, total }),
     });
-    say({ status: 'ready', size, summary });
+    say({ status: 'ready', size, index });
   } catch (err) {
     say({ status: 'error', message: err instanceof Error ? err.message : String(err) });
   } finally {
@@ -206,8 +229,18 @@ export function useRepoExport(did: string, pds: string, enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    if ((entries.get(did)?.state ?? IDLE).status === 'idle') start(did, pds);
-    return () => stop(did, 'leave');
+    const entry = entryFor(did);
+    entry.wanted++;
+    if (entry.state.status === 'idle') start(did, pds);
+    return () => {
+      entry.wanted--;
+      // Each tab is its own lazily loaded chunk, so the one being moved to
+      // can mount a while after this one goes: give it that while to say it
+      // still wants the download before it is stopped.
+      setTimeout(() => {
+        if (entry.wanted === 0) stop(did, 'leave');
+      }, LEAVE_GRACE_MS);
+    };
   }, [did, pds, enabled]);
 
   return {

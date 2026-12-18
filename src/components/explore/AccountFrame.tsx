@@ -12,6 +12,7 @@ import {
   FolderTree,
   Fingerprint,
   History,
+  Images,
   Layers,
   Link2,
   Orbit,
@@ -38,6 +39,7 @@ import ScrollHint from './ScrollHint';
 
 const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
   collections: FolderTree,
+  blobs: Images,
   spaces: Layers,
   glance: ChartColumn,
   labels: Tags,
