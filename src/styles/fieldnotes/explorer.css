@@ -4784,187 +4784,326 @@ a.fx-sp-row:focus-visible {
 
 /* The tools row is the Collections tab's, with the blobs' total size beside
    the filter and the order (Newest / Largest) before List / Files. */
-.fx-bl-tab {
+.fx-blob-tab {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
-.fx-bl-sort + .fn-segmented {
+.fx-blob-sort + .fn-segmented {
   margin-left: 0;
 }
-.fx-bl-sort {
+.fx-blob-sort {
   display: flex;
   margin-left: auto;
 }
-.fx-bl-sort > .fn-segmented {
+.fx-blob-sort > .fn-segmented {
   background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
   box-shadow: inset 0 0 0 1px var(--border-medium);
 }
-.fx-bl-total {
+.fx-blob-total {
   font-size: 13px;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.fx-bl-body {
+.fx-blob-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
-.fx-bl-status {
+.fx-blob-status {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.fx-bl-intro {
+.fx-blob-intro {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
 }
-.fx-bl-more {
+.fx-blob-more {
   align-self: flex-start;
 }
 
-/* An image's tile is the image, cropped square; anything else keeps the
-   file glyph a record's tile wears. */
-.fx-bl-thumb {
-  display: block;
+/* A blob's picture (BlobThumb), the same square in a tile and in a list
+   row: the image or the video's still cropped to fill it, under a hairline
+   so a white picture keeps an edge. A kind without a picture is drawn on
+   the frame instead, its extension along the foot as a record's file wears
+   its kind. */
+.fx-blob-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
   width: 100%;
-  max-width: 112px;
+  max-width: 120px;
   aspect-ratio: 1;
   margin-bottom: 3px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-tertiary);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
-.fx-bl-thumb img {
-  display: block;
+.fx-blob-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 10%, transparent);
+  pointer-events: none;
+}
+.fx-blob-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.fx-bl-thumb[data-small] {
-  width: 32px;
+.fx-blob-thumb[data-kind='video'][data-drawn] {
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 14%);
+}
+.fx-blob-thumb .fx-fd-glyph[data-kind='file'] {
+  margin: 0 0 8%;
+}
+.fx-blob-face {
+  width: 38%;
+  height: auto;
+  margin-bottom: 14%;
+  color: var(--text-tertiary);
+}
+.fx-blob-ext {
+  position: absolute;
+  left: 50%;
+  bottom: 11%;
+  max-width: 90%;
+  box-sizing: border-box;
+  padding: 1px 5px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A video's play badge: in the corner of its still, or, with no still, the
+   middle of the frame. A scrim of its own, since it sits on any picture. */
+.fx-blob-play {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+.fx-blob-play svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+  fill: currentColor;
+}
+.fx-blob-thumb[data-drawn] .fx-blob-play,
+.fx-blob-thumb[data-small] .fx-blob-play {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+.fx-blob-thumb[data-drawn]:not([data-small]) .fx-blob-play {
+  width: 38px;
+  height: 38px;
+  transform: translate(-50%, -66%);
+}
+.fx-blob-thumb[data-drawn]:not([data-small]) .fx-blob-play svg {
+  width: 15px;
+  height: 15px;
+  margin-left: 2px;
+}
+
+/* In a list row: small, and too small for a label. */
+.fx-blob-thumb[data-small] {
+  width: 36px;
   max-width: none;
   margin: 0;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+.fx-blob-thumb[data-small] .fx-blob-ext {
+  display: none;
+}
+.fx-blob-thumb[data-small] .fx-blob-play {
+  width: 18px;
+  height: 18px;
+}
+.fx-blob-thumb[data-small] .fx-blob-play svg {
+  width: 8px;
+  height: 8px;
+}
+.fx-blob-thumb[data-small] .fx-fd-glyph[data-kind='file'] {
+  width: 15px;
+  margin: 0;
+}
+.fx-blob-thumb[data-small] .fx-blob-face {
+  width: 55%;
+  margin: 0;
+}
+
+/* A CID cut short (Cid): should the short form still not fit, its start
+   gives way to an ellipsis and the last six characters stay. */
+.fx-blob-cid {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.fx-blob-cid > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-blob-cid > :last-child {
+  flex: none;
+}
+
+/* Under a tile: the CID on one line, then the size and date on one, the
+   tile's sides narrowed a little to give them the room. */
+.fx-fd-tile.fx-blob-tile {
+  padding-inline: 4px;
+}
+.fx-blob-tile .fx-fd-name {
+  display: flex;
+  font-size: 12px;
+}
+.fx-blob-tile .fx-fd-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
 }
 
 /* The list: one grid, rows on its tracks through subgrid, as the record
    list is laid out; the link to the file itself in a column of its own. */
-.fx-bl-list {
+.fx-blob-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: auto fit-content(24ch) auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto fit-content(28ch) auto minmax(0, 1fr) auto auto;
   font-size: 13.5px;
 }
-.fx-bl-head,
-.fx-bl-item {
+.fx-blob-head,
+.fx-blob-item {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
 }
-.fx-bl-head {
+.fx-blob-head {
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
-.fx-bl-head > span {
+.fx-blob-head > span {
   padding: 7px 8px;
 }
-.fx-bl-head > span:nth-child(3) {
+.fx-blob-head > span:nth-child(3) {
   text-align: right;
 }
-.fx-bl-item {
+.fx-blob-item {
   border-bottom: 1px solid var(--border-subtle);
 }
-.fx-bl-item:last-child {
+.fx-blob-item:last-child {
   border-bottom: 0;
 }
-.fx-bl-item:nth-child(even of .fx-bl-item) {
+.fx-blob-item:nth-child(even of .fx-blob-item) {
   background: var(--fx-stripe);
 }
-.fx-bl-row {
+.fx-blob-row {
   grid-column: 1 / 6;
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 44px;
+  min-height: 48px;
   color: var(--text-primary);
   text-decoration: none;
   transition: background 0.12s ease;
 }
-.fx-bl-row:hover {
+.fx-blob-row:hover {
   background: var(--fx-stripe-hover);
 }
-.fx-bl-row:focus-visible {
+.fx-blob-row:focus-visible {
   outline: 2px solid var(--text-accent);
   outline-offset: -2px;
 }
-.fx-bl-row > * {
+.fx-blob-row > * {
   min-width: 0;
   padding: 6px 8px;
 }
-.fx-bl-row > .fx-bl-pic {
+.fx-blob-row > .fx-blob-pic {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  box-sizing: content-box;
   padding-left: 16px;
 }
-.fx-bl-pic > .fx-fd-glyph[data-kind='file'] {
-  width: 20px;
-}
-.fx-bl-id {
+.fx-blob-id {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
-.fx-explorer .fx-bl-id code,
-.fx-explorer .fx-bl-used code {
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-}
-.fx-bl-id code {
-  font-family: var(--font-mono);
+.fx-blob-id .fx-blob-cid {
   font-size: 12.5px;
   color: var(--text-accent);
 }
-.fx-bl-id span,
-.fx-bl-used span {
+.fx-blob-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11.5px;
   color: var(--text-tertiary);
 }
-.fx-bl-size,
-.fx-bl-when {
+.fx-blob-size,
+.fx-blob-when {
   color: var(--text-secondary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.fx-bl-size {
+.fx-blob-size {
   text-align: right;
 }
-.fx-bl-used {
+.fx-blob-used {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fx-blob-nsid {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.fx-bl-used code {
   font-family: var(--font-mono);
   font-size: 12.5px;
+  color: var(--text-secondary);
 }
-.fx-bl-open {
+.fx-blob-also {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-blob-open {
   grid-column: 6;
   display: inline-flex;
   align-items: center;
@@ -4975,67 +5114,85 @@ a.fx-sp-row:focus-visible {
   border-radius: 6px;
   color: var(--text-tertiary);
 }
-.fx-bl-open:hover {
+.fx-blob-open:hover {
   color: var(--text-accent);
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 /* Phone: each row two lines beside its picture, the blob and its size
-   over where it's used and when. */
+   over where it's used and when, every line kept to one. */
 @media (max-width: 640px) {
-  .fx-bl-total {
+  .fx-blob-total {
     display: none;
   }
-  .fx-bl-body > :not(.fx-bl-list) {
+  .fx-blob-body > :not(.fx-blob-list) {
     padding: 0 12px;
   }
-  .fx-bl-body > :first-child {
+  .fx-blob-body > :first-child {
     padding-top: 12px;
   }
-  .fx-bl-body > :last-child {
+  .fx-blob-body > :last-child {
     padding-bottom: 12px;
   }
-  .fx-bl-list {
+  .fx-blob-list {
     display: block;
   }
-  .fx-bl-head {
+  .fx-blob-head {
     display: none;
   }
-  .fx-bl-item {
+  .fx-blob-item {
     display: flex;
     align-items: center;
   }
-  .fx-bl-row {
+  .fx-blob-row {
     flex: 1;
     min-width: 0;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'pic id size'
       'pic used when';
-    padding: 6px 0;
+    column-gap: 12px;
+    row-gap: 3px;
+    padding: 9px 0 9px 14px;
   }
-  .fx-bl-row > * {
-    padding: 1px 6px;
+  .fx-blob-row > *,
+  .fx-blob-row > .fx-blob-pic {
+    padding: 0;
   }
-  .fx-bl-pic {
+  .fx-blob-pic {
     grid-area: pic;
   }
-  .fx-bl-id {
+  .fx-blob-thumb[data-small] {
+    width: 42px;
+  }
+  .fx-blob-id {
     grid-area: id;
   }
-  .fx-bl-id span {
+  .fx-blob-id .fx-blob-cid {
+    font-size: 13px;
+  }
+  .fx-blob-type {
     display: none;
   }
-  .fx-bl-size {
+  .fx-blob-size {
     grid-area: size;
+    font-size: 13px;
   }
-  .fx-bl-used {
+  .fx-blob-used {
     grid-area: used;
   }
-  .fx-bl-when {
+  .fx-blob-nsid {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  .fx-blob-when {
     grid-area: when;
     text-align: right;
     font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  .fx-blob-open {
+    margin: 0 8px 0 4px;
   }
 }
 

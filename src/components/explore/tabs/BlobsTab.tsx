@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ChevronRight, ExternalLink, Search, Server } from 'lucide-react';
+import { AudioLines, ChevronRight, ExternalLink, Play, Search, Server } from 'lucide-react';
 import { Segmented } from '@/components/explore/lexicons/primitives';
 import { mediaKindOf, type BlobRef, type MediaKind } from '@/lib/repoStats';
 import { formatBytes } from '@/lib/tools/carFormat';
@@ -34,8 +34,8 @@ import { CollectionsDisplaySwitch, openFolderInPlace } from './CollectionFolders
  * blob two records share is one entry, under the earliest of them.
  *
  * In Files, the kinds are folders (`?btype=`, rewritten in place as the
- * Collections tab's folders are) and an image's tile is the image itself,
- * fetched from the PDS only as it scrolls into view: a folder of thousands
+ * Collections tab's folders are) and each blob is a picture of itself
+ * (BlobThumb), fetched only as it scrolls into view: a folder of thousands
  * of photos costs what is on screen, not the whole folder. Either view opens
  * a blob's record, where it is shown with what it belongs to; the list also
  * links to the file itself.
@@ -58,7 +58,22 @@ const ROWS_PAGE = 100;
 
 type Sort = 'newest' | 'largest';
 
+const DAY = 86_400_000;
 const fullDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const monthDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
+
+/**
+ * A tile's date, short enough to share a line with the size under a tile a
+ * third of a phone wide: how long ago for the last fortnight, as the
+ * records' tiles say it, then the day, then (another year) the month.
+ */
+function tileDate(when: Date): string {
+  const now = new Date();
+  const age = now.getTime() - when.getTime();
+  if (age >= 0 && age < 14 * DAY) return formatTidRelative(when);
+  return when.getFullYear() === now.getFullYear() ? monthDay.format(when) : monthYear.format(when);
+}
 
 function blobsHref(base: string, kind?: MediaKind): string {
   const params = new URLSearchParams({ tab: 'blobs' });
@@ -66,16 +81,46 @@ function blobsHref(base: string, kind?: MediaKind): string {
   return `${base}?${params.toString()}`;
 }
 
-/** What a file's icon is labelled with: `image/jpeg` → `jpeg`. */
+/** Types whose subtype isn't the extension people know them by. */
+const EXTENSIONS: Record<string, string> = {
+  'audio/mpeg': 'mp3',
+  'video/quicktime': 'mov',
+};
+
+/** What a file's icon is labelled with: `image/jpeg` → `jpeg`, `audio/mpeg` → `mp3`. */
 function extensionOf(mimeType: string): string {
-  const sub = (mimeType.split('/')[1] ?? '').split(/[+;]/)[0];
+  const known = EXTENSIONS[mimeType.toLowerCase()];
+  if (known) return known;
+  const sub = (mimeType.split('/')[1] ?? '').split(/[+;]/)[0].replace(/^x-/, '');
   if (!sub || sub === 'octet-stream') return 'bin';
   const at = sub.lastIndexOf('.');
   return at >= 0 ? sub.slice(at + 1) : sub;
 }
 
-function shortCid(cid: string): string {
-  return cid.length > 16 ? `${cid.slice(0, 8)}…${cid.slice(-6)}` : cid;
+/**
+ * A CID cut short in the middle: its first `lead` characters and its last
+ * six. Blob CIDs all begin alike (`bafkrei…`), so the end is what tells
+ * them apart and always shows; if even this won't fit, the start gives way.
+ */
+function Cid({ cid, lead }: { cid: string; lead: number }) {
+  const cut = cid.length > lead + 8;
+  return (
+    <span className="fx-blob-cid" title={cut ? cid : undefined}>
+      <span>{cut ? `${cid.slice(0, lead)}…` : cid}</span>
+      {cut && <span>{cid.slice(-6)}</span>}
+    </span>
+  );
+}
+
+/**
+ * The still Bluesky's video service keeps of a video posted there. The PDS
+ * has no picture of a video to give: getBlob sends the whole file, and takes
+ * no byte range to read only its start (nor can Safari play from a server
+ * that won't). A video in any other record has no still, and is drawn.
+ */
+function videoStillUrl(did: string, blob: BlobRef): string | null {
+  if (blob.collection !== 'app.bsky.feed.post') return null;
+  return `https://video.bsky.app/watch/${encodeURIComponent(did)}/${blob.cid}/thumbnail.jpg`;
 }
 
 function matches(blob: BlobRef, query: string): boolean {
@@ -134,8 +179,8 @@ export default function BlobsTab({ identity }: { identity: IdentityBundle }) {
     );
   } else if (state.status !== 'ready') {
     body = (
-      <div className="fx-bl-status">
-        <p className="fx-bl-intro">
+      <div className="fx-blob-status">
+        <p className="fx-blob-intro">
           Blobs are the images, video and other files records point to. They&rsquo;re listed from the records
           themselves, read from the repo&rsquo;s full export in this browser.
         </p>
@@ -168,7 +213,7 @@ export default function BlobsTab({ identity }: { identity: IdentityBundle }) {
   }
 
   return (
-    <div id={CHROME_RESULTS_ID} className="fx-tree-pane fx-bl-tab">
+    <div id={CHROME_RESULTS_ID} className="fx-tree-pane fx-blob-tab">
       <div className="fx-tree-tools">
         {all && all.length > 0 && (
           <>
@@ -187,14 +232,14 @@ export default function BlobsTab({ identity }: { identity: IdentityBundle }) {
                 </span>
               )}
             </label>
-            <span className="fx-bl-total">{formatBytes(totalBytes)}</span>
+            <span className="fx-blob-total">{formatBytes(totalBytes)}</span>
             {/* Phone only: the field above is hidden there (the bottom bar
                 carries it), so the row says what it's listing instead. */}
             <span className="fx-tree-count" aria-hidden>
               {narrowed ? `${formatCount(shown.length)} of ${formatCount(all.length)}` : formatCount(all.length)} blob
               {all.length === 1 ? '' : 's'}
             </span>
-            <span className="fx-bl-sort">
+            <span className="fx-blob-sort">
               <Segmented
                 ariaLabel="Order blobs by"
                 options={[
@@ -209,7 +254,7 @@ export default function BlobsTab({ identity }: { identity: IdentityBundle }) {
         )}
         <CollectionsDisplaySwitch ariaLabel="Show blobs as" />
       </div>
-      <div className="fx-bl-body">{body}</div>
+      <div className="fx-blob-body">{body}</div>
     </div>
   );
 }
@@ -297,7 +342,7 @@ function BlobFolders({
             ))}
           </ul>
           {tiles.length > limit && (
-            <button type="button" className="fx-btn fx-btn-sm fx-bl-more" onClick={() => setLimit(limit + TILES_PAGE)}>
+            <button type="button" className="fx-btn fx-btn-sm fx-blob-more" onClick={() => setLimit(limit + TILES_PAGE)}>
               Show more ({formatCount(tiles.length - limit)} left)
             </button>
           )}
@@ -319,14 +364,21 @@ function BlobTile({ blob, identity, repoSeg }: { blob: BlobRef; identity: Identi
         href={recordHref(repoSeg, blob)}
         prefetch={false}
         rel="nofollow"
-        className="fx-fd-tile fx-bl-tile"
+        className="fx-fd-tile fx-blob-tile"
         title={`${blob.alt ? `${blob.alt}\n` : ''}${blob.mimeType}, ${formatBytes(blob.size)}\nIn ${blob.collection}/${blob.rkey}`}
       >
         <BlobThumb blob={blob} identity={identity} />
-        <code className="fx-fd-name">{shortCid(blob.cid)}</code>
+        <span className="fx-fd-name">
+          <Cid cid={blob.cid} lead={5} />
+        </span>
         <span className="fx-fd-meta">
           {formatBytes(blob.size)}
-          {when ? ` · ${formatTidRelative(when)}` : ''}
+          {when && (
+            <>
+              {' · '}
+              <time dateTime={when.toISOString()}>{tileDate(when)}</time>
+            </>
+          )}
         </span>
       </Link>
     </li>
@@ -334,28 +386,49 @@ function BlobTile({ blob, identity, repoSeg }: { blob: BlobRef; identity: Identi
 }
 
 /**
- * An image blob as itself, read from the PDS as it scrolls into view; any
- * other blob, or an image that won't draw (a format the browser can't
- * show, a blob the PDS no longer has), as a file wearing its extension.
+ * A blob as a picture of itself, the same square in a tile or a list row:
+ * an image as the image, read from the PDS; a posted video as its still
+ * (videoStillUrl), marked with a play badge. Anything else, and a picture
+ * that won't load (a format the browser can't draw, a blob the PDS no
+ * longer has), is drawn instead: a dark frame for a video, a waveform for
+ * audio, the file glyph for the rest, each labelled with its extension.
  */
 function BlobThumb({ blob, identity, small }: { blob: BlobRef; identity: IdentityBundle; small?: boolean }) {
   const [failed, setFailed] = useState(false);
-  if (mediaKindOf(blob.mimeType) !== 'image' || failed) {
-    return <FileGlyph kind={extensionOf(blob.mimeType)} />;
-  }
+  const kind = mediaKindOf(blob.mimeType);
+  const ext = extensionOf(blob.mimeType);
+  const src =
+    kind === 'image'
+      ? getBlobUrl(identity.pds, identity.did, blob.cid)
+      : kind === 'video'
+        ? videoStillUrl(identity.did, blob)
+        : null;
+  const pictured = src !== null && !failed;
   return (
-    <span className="fx-bl-thumb" data-small={small || undefined}>
-      {/* Plain <img>: a PDS isn't one of next.config's image hosts, and a
-          thumbnail of a blob is the blob. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={getBlobUrl(identity.pds, identity.did, blob.cid)}
-        alt={blob.alt ?? ''}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-      />
+    <span className="fx-blob-thumb" data-kind={kind} data-drawn={pictured ? undefined : ''} data-small={small || undefined}>
+      {pictured ? (
+        // Plain <img>: a PDS isn't one of next.config's image hosts, and a
+        // thumbnail of a blob is the blob.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={blob.alt ?? ''}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : kind === 'audio' ? (
+        <AudioLines aria-hidden className="fx-blob-face" />
+      ) : kind === 'other' ? (
+        <FileGlyph kind={ext} />
+      ) : null}
+      {kind === 'video' && (
+        <span className="fx-blob-play" aria-hidden>
+          <Play />
+        </span>
+      )}
+      {!pictured && kind !== 'other' && <span className="fx-blob-ext">{ext}</span>}
     </span>
   );
 }
@@ -414,8 +487,8 @@ function BlobList({
   }
   return (
     <>
-      <ul className="fx-bl-list">
-        <li className="fx-bl-head" aria-hidden>
+      <ul className="fx-blob-list">
+        <li className="fx-blob-head" aria-hidden>
           <span />
           <span>Blob</span>
           <span>Size</span>
@@ -426,27 +499,31 @@ function BlobList({
         {blobs.slice(0, limit).map((blob) => {
           const when = Number.isNaN(blob.ms) ? null : new Date(blob.ms);
           return (
-            <li key={blob.cid} className="fx-bl-item">
+            <li key={blob.cid} className="fx-blob-item">
               <Link
                 href={recordHref(repoSeg, blob)}
                 prefetch={false}
                 rel="nofollow"
-                className="fx-bl-row"
+                className="fx-blob-row"
                 title={blob.alt ?? undefined}
               >
-                <span className="fx-bl-pic">
+                <span className="fx-blob-pic">
                   <BlobThumb blob={blob} identity={identity} small />
                 </span>
-                <span className="fx-bl-id">
-                  <code>{shortCid(blob.cid)}</code>
-                  <span>{blob.mimeType}</span>
+                <span className="fx-blob-id">
+                  <Cid cid={blob.cid} lead={8} />
+                  <span className="fx-blob-type">{blob.mimeType}</span>
                 </span>
-                <span className="fx-bl-size">{formatBytes(blob.size)}</span>
-                <span className="fx-bl-used">
-                  <code>{blob.collection}</code>
-                  {blob.refs > 1 && <span> and {blob.refs - 1} more</span>}
+                <span className="fx-blob-size">{formatBytes(blob.size)}</span>
+                <span className="fx-blob-used">
+                  <span className="fx-blob-nsid">{blob.collection}</span>
+                  {blob.refs > 1 && (
+                    <span className="fx-blob-also" title={`Used by ${blob.refs} records`}>
+                      +{blob.refs - 1}
+                    </span>
+                  )}
                 </span>
-                <span className="fx-bl-when">
+                <span className="fx-blob-when">
                   {when && (
                     <time dateTime={when.toISOString()} title={when.toISOString()}>
                       {fullDay.format(when)}
@@ -458,7 +535,7 @@ function BlobList({
                 href={getBlobUrl(identity.pds, identity.did, blob.cid)}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="fx-bl-open"
+                className="fx-blob-open"
                 aria-label={`Open blob ${blob.cid}`}
                 title="Open the file itself"
               >
@@ -469,7 +546,7 @@ function BlobList({
         })}
       </ul>
       {blobs.length > limit && (
-        <button type="button" className="fx-btn fx-btn-sm fx-bl-more" onClick={() => setLimit(limit + ROWS_PAGE)}>
+        <button type="button" className="fx-btn fx-btn-sm fx-blob-more" onClick={() => setLimit(limit + ROWS_PAGE)}>
           Show more ({formatCount(blobs.length - limit)} left)
         </button>
       )}
