@@ -3,20 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import {
-  BadgeCheck,
-  CalendarDays,
-  ChartColumn,
-  ExternalLink,
-  EyeOff,
-  FolderTree,
-  Fingerprint,
-  History,
-  Link2,
-  Orbit,
-  Tags,
-  type LucideIcon,
-} from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { resolveIdentifier, type IdentityBundle } from '@/utils/atproto/identity';
 import { parseExplorerPath } from '@/lib/explorerView';
 import { toolBySlug } from '@/lib/tools/catalog';
@@ -24,29 +11,23 @@ import { toolLinksForAccount } from '@/lib/tools/recordLinks';
 import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
 import { setSectionHidden } from '@/utils/preferences';
 import { usePreferences } from '@/components/PreferencesProvider';
-import { CheckNavBadge } from './AccountChecks';
 import { useBreadcrumbTrail } from './BreadcrumbContext';
-import { ProfileViewSwitch, REPO_TABS, REPO_TOOL_TABS, useRepoTabs, type RepoTabId } from './RepoExplorer';
+import {
+  ProfileViewSwitch,
+  REPO_TOOL_TABS,
+  RepoTabBadge,
+  repoTabFor,
+  useRepoTabs,
+  type RepoTab,
+  type RepoViewId,
+} from './RepoExplorer';
 import { SkeletonAccountCard, SkeletonBar, SkeletonTreePane } from './skeletons/primitives';
 import CollectionsTab from './tabs/CollectionsTab';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import { useRailFlow } from './useRailFlow';
 import { FrameContext, type FrameAccount } from './useRepoIdentity';
 import RailAccount from './RailAccount';
-import RailScrollHint from './RailScrollHint';
-
-const VIEW_ICONS: Record<RepoTabId, LucideIcon> = {
-  collections: FolderTree,
-  glance: ChartColumn,
-  labels: Tags,
-  visibility: EyeOff,
-  identity: Fingerprint,
-  audit: History,
-  backlinks: Link2,
-  graph: Orbit,
-  lists: BadgeCheck,
-  activity: CalendarDays,
-};
+import ScrollHint from './ScrollHint';
 
 /** Tools in the rail that open their own page rather than a tab here. */
 const LINKED_TOOLS: ReadonlySet<string> = new Set(['mutuals', 'relationships', 'car']);
@@ -88,15 +69,12 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
   const here = at && at.repo === repo ? at : { repo, collection: null, rkey: null };
   const level: Level = here.collection && here.rkey ? 'record' : here.collection ? 'collection' : 'repo';
   const tabParam = searchParams.get('tab');
-  const tab: RepoTabId =
-    level === 'repo' && [...REPO_TABS, ...REPO_TOOL_TABS].some((t) => t.id === tabParam)
-      ? (tabParam as RepoTabId)
-      : 'collections';
+  const view: RepoViewId = level === 'repo' ? repoTabFor(tabParam).view : 'collections';
   // "/explore/{repo}", spelled as the address bar has it.
   const base = (pathname ?? `/explore/${repo}`).split('/').slice(0, 3).join('/');
   // The tree is the way around the repository from anywhere but the repo
   // page's own Collections tab, which is the same tree at full size.
-  const tree = !(level === 'repo' && tab === 'collections');
+  const tree = !(level === 'repo' && view === 'collections');
   // The condensed breadcrumb drops out of the site header once the page's
   // own has scrolled away; what sticks under the header (the sidebar, an
   // open record beside a list) moves down out from under it.
@@ -122,7 +100,7 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
               identity={value.identity}
               base={base}
               level={level}
-              tab={tab}
+              view={view}
               collection={here.collection}
               tree={tree}
               account={railAccount}
@@ -130,7 +108,7 @@ export default function AccountFrame({ repo, children }: { repo: string; childre
           ) : (
             <RailSkeleton card={level === 'repo'} account={railAccount} tree={tree} />
           )}
-          <RailScrollHint />
+          <ScrollHint />
         </aside>
         <div className="fx-frame-main">{children}</div>
       </div>
@@ -149,7 +127,7 @@ function AccountRail({
   identity,
   base,
   level,
-  tab,
+  view,
   collection,
   tree,
   account,
@@ -157,7 +135,7 @@ function AccountRail({
   identity: IdentityBundle;
   base: string;
   level: Level;
-  tab: RepoTabId;
+  view: RepoViewId;
   collection: string | null;
   tree: boolean;
   /** Draw the account at the head; the stacked repo page has it already. */
@@ -167,9 +145,10 @@ function AccountRail({
   const sections = loading ? DEFAULT_REPO_SECTIONS : prefs.repoSections;
   const profileHidden = sectionHidden(sections, 'profile');
   const tabs = useRepoTabs();
-  const hrefFor = (id: RepoTabId) => (id === 'collections' ? base : `${base}?tab=${id}`);
+  // A tab opens on its first view, as it does in the strip.
+  const hrefFor = (t: RepoTab) => (t.views[0] === 'collections' ? base : `${base}?tab=${t.views[0]}`);
   // Inside a collection or a record, Collections is where you are.
-  const currentView: RepoTabId = level === 'repo' ? tab : 'collections';
+  const currentView: RepoViewId = level === 'repo' ? view : 'collections';
 
   return (
     <>
@@ -188,20 +167,18 @@ function AccountRail({
       )}
       <nav aria-label="Account views" className="fx-wb-views fx-rail-views">
         {tabs.map((t) => {
-          const Icon = VIEW_ICONS[t.id];
+          const Icon = t.icon;
           return (
             <Link
               key={t.id}
-              href={hrefFor(t.id)}
+              href={hrefFor(t)}
               prefetch={false}
               className="fx-wb-view"
-              aria-current={currentView === t.id ? 'page' : undefined}
+              aria-current={t.views.includes(currentView) ? 'page' : undefined}
             >
               <Icon size={14} aria-hidden />
               {t.label}
-              {(t.id === 'labels' || t.id === 'visibility') && (
-                <CheckNavBadge did={identity.did} check={t.id} />
-              )}
+              <RepoTabBadge tab={t} did={identity.did} />
             </Link>
           );
         })}
@@ -214,14 +191,14 @@ function AccountRail({
           Tools
         </h2>
         {REPO_TOOL_TABS.map((t) => {
-          const Icon = VIEW_ICONS[t.id];
+          const Icon = t.icon;
           return (
             <Link
               key={t.id}
-              href={hrefFor(t.id)}
+              href={hrefFor(t)}
               prefetch={false}
               className="fx-wb-view"
-              aria-current={currentView === t.id ? 'page' : undefined}
+              aria-current={t.views.includes(currentView) ? 'page' : undefined}
             >
               <Icon size={14} aria-hidden />
               {t.label}
@@ -271,7 +248,7 @@ function RailSkeleton({ card, account, tree }: { card: boolean; account: boolean
         </div>
       )}
       <div className="fx-wb-views fx-rail-views" aria-hidden>
-        {['5.5rem', '2.5rem', '3rem', '4rem', '3.75rem', '2rem', '4.5rem', '3rem'].map((width, i) => (
+        {['5.5rem', '3rem', '3.25rem', '2.5rem', '3.25rem', '3.5rem', '4.5rem', '3rem'].map((width, i) => (
           <span key={i} className="fx-wb-view" data-skeleton>
             <SkeletonBar width="14px" height="14px" shape="control" style={{ flex: 'none' }} />
             <SkeletonBar width={width} height="0.6rem" />

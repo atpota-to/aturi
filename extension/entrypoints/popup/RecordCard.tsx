@@ -19,7 +19,9 @@ import {
 import type { ReverseMatch } from '@aturi/reverseParsers';
 import { pdsHostname } from '@aturi/atproto/pdsServer';
 import { bareUrl, hiddenReferenceCount, joints, runReferences } from '../../lib/pageRecords';
+import type { PageVideo } from '../../lib/pageVideo';
 import { closePopupSoon, writeToClipboard } from './actions';
+import { VideoRow } from './VideoRow';
 
 /** The key of the pinned tab, the page's own. */
 export const PAGE_KEY = 'page';
@@ -33,6 +35,8 @@ export type RecordDetails = {
   pds: string | null;
   cid: string | null;
   preview: string;
+  /** The post's video, or the quoted post's; null for anything else. */
+  video: PageVideo | null;
 };
 
 /** One record as the card files it: a tab, and what its sheet shows. */
@@ -455,6 +459,7 @@ export function RecordCard({
                   </a>
                 )}
               </div>
+              {open.details?.video && <VideoRow key={open.key} video={open.details.video} />}
               {ledgerOpen && (
                 <ul
                   ref={ledgerRef}

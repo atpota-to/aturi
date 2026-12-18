@@ -300,6 +300,88 @@
   border-color: var(--border-strong);
 }
 
+/* The same chevron on the explorer's other panes (ScrollHint with
+   `fx-scroll-more`): the record open beside a list, whose body scrolls on
+   its own, and the cards that run on with the page (a collection's records,
+   the repo page's tabs, `data-page`). A zero-height strip held to the foot
+   of whatever scrolls the pane, drawing its fade and button upward from
+   there, so it takes no room in the pane's layout. The fade runs the
+   pane's full width: `--fx-scroll-more-inset` is the pane's own side
+   padding, which the strip sits inside. Beside a sidebar only, like the
+   sidebar's own: stacked, a page is one scroll and its scrollbar is the
+   window's. */
+.fx-scroll-more {
+  display: none;
+}
+@media (min-width: 960px) {
+  .fx-scroll-more {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    height: 0;
+    pointer-events: none;
+  }
+  /* Held above the explorer's bottom bar while that's up over the page. */
+  .fx-scroll-more[data-page] {
+    bottom: var(--explore-chrome-h, 0px);
+  }
+  .fx-scroll-more::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * var(--fx-scroll-more-inset, 0px));
+    right: calc(-1 * var(--fx-scroll-more-inset, 0px));
+    bottom: 0;
+    height: 56px;
+    background: linear-gradient(to bottom, transparent, var(--bg-secondary) 72%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .fx-scroll-more > .fx-rail-more-btn {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition:
+      opacity 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .fx-scroll-more[data-more]::before,
+  .fx-scroll-more[data-more] > .fx-rail-more-btn {
+    opacity: 1;
+  }
+  .fx-scroll-more[data-more] > .fx-rail-more-btn {
+    pointer-events: auto;
+  }
+  .fx-tabpanel > .fx-scroll-more,
+  .fx-wb-insp-body > .fx-scroll-more {
+    --fx-scroll-more-inset: 16px;
+  }
+  /* A pane that scrolls itself holds the strip inside its padding, which
+     left the last 16px of text showing under the fade. */
+  .fx-wb-insp-body > .fx-scroll-more {
+    bottom: -16px;
+  }
+}
+
+/* The panes that scroll on their own draw no scrollbar. The browser's, a
+   grey bar on a grey track at the card's edge, was the one thing on these
+   cards not drawn in the site's hand; the fade and chevron above say there
+   is more below, and the wheel, a trackpad, touch and the keyboard still
+   scroll them as before. */
+.fx-rail,
+.fx-wb-insp-body,
+.fx-side .fx-tree-scroll {
+  scrollbar-width: none;
+}
+.fx-rail::-webkit-scrollbar,
+.fx-wb-insp-body::-webkit-scrollbar,
+.fx-side .fx-tree-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* A record open beside the collection's list (CollectionInspector), from
    1200px: the list keeps the larger share, and the record holds still under
    the site header as the sidebar does, its sections scrolling inside it.
@@ -1428,7 +1510,56 @@
    tabs.css; here only what the repository card and its sidebar copy set on
    them. */
 .fx-repo {
+  /* What the More tab's menu is placed against (TabStrip.tsx). */
+  position: relative;
   min-width: 0;
+}
+/* The switch at the top of a sheet that holds two views (the Checks and
+   Identity tabs' ViewSwitch): at the start of an embedded tool's bar, or
+   else a row of its own above the view. */
+.fx-view-switch-row {
+  display: flex;
+  margin-bottom: 16px;
+}
+.fx-view-switch .fn-segmented-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The Checks tab's overview (ChecksOverview.tsx): the tool pages' check
+   list (.fn-tool-checks, tool-pages.css), each row a link to its check's
+   view, with a chevron after the status word to say so. The card clips the
+   rows' hover to its corners. */
+.fx-checks-overview > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.fx-checks-overview a.fn-tool-check {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  border-top: 0;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s ease;
+}
+.fx-checks-overview a.fn-tool-check:hover {
+  background: var(--surface-subtle);
+}
+.fx-checks-overview a.fn-tool-check:focus-visible {
+  outline: 2px solid var(--accent-moss);
+  outline-offset: -2px;
+}
+.fx-checks-overview-body {
+  display: block;
+  min-width: 0;
+}
+.fx-checks-overview-body > .fn-tool-check-summary {
+  display: block;
+}
+.fx-checks-overview-go {
+  align-self: center;
+  color: var(--text-tertiary);
+}
+.fx-checks-overview a.fn-tool-check:hover .fx-checks-overview-go {
+  color: var(--text-primary);
 }
 /* The sidebar's copy is narrower: smaller type and a tighter inset so the
    four labels, bold widths reserved, fit the 300px column without
@@ -1459,24 +1590,6 @@
     padding: 12px;
   }
 }
-/* Stacked, the account page's strip runs wider than the screen, and a tab
-   scrolled past the card's edge was cut off in the page's own gutter. The
-   strip reaches into that gutter on both sides and pads itself back by the
-   same amount, so at rest the first tab sits where it did, and a scrolled tab
-   runs on to the screen's edge. The padding is scroll padding too, so a tab
-   brought into view by the keyboard stops clear of the edge. */
-@media (max-width: 959px) {
-  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs {
-    margin-inline: calc(-1 * var(--page-edge));
-    padding-inline: calc(var(--page-edge) + var(--tab-inset));
-    scroll-padding-inline: calc(var(--page-edge) + var(--tab-inset));
-  }
-  /* Scrolled, tabs stand over the card's top-right corner as well, so it
-     goes square like the left one (tabs.css). */
-  .fx-explorer[data-page='repo'] .fx-main .fx-repo > .fx-tabs + .fx-tabpanel {
-    border-top-right-radius: 0;
-  }
-}
 
 /* --- collections tree ---------------------------------------------------- */
 
@@ -1484,7 +1597,8 @@
    tree's tools and of a collection's: a deeper track than the site's
    segmented control, so it reads as a control on the card's fill. */
 .fx-tree-tools > .fn-segmented,
-.fx-records-tools > .fn-segmented {
+.fx-records-tools > .fn-segmented,
+.fn-segmented.fx-view-switch {
   flex: none;
   background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
   box-shadow: inset 0 0 0 1px var(--border-medium);
@@ -1509,6 +1623,10 @@
 }
 .fx-folders .fx-fd-grid {
   padding: 0 0 8px;
+}
+/* A link to the open folder's own page (a space's), at the bar's far end. */
+.fx-fd-path > .fx-fd-path-end {
+  margin-left: auto;
 }
 .fx-explorer code.fx-fd-name {
   padding: 0;
@@ -1873,6 +1991,10 @@
 
 .fx-records {
   overflow: hidden;
+  /* Clips the same rounded corners without making the card a scroll
+     container, which would hold the "more below" hint (ScrollHint, `page`)
+     to the card instead of to the window. */
+  overflow: clip;
 }
 .fx-records-tools {
   display: flex;
@@ -2993,8 +3115,9 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   border-radius: 10px;
 }
 /* Four across on a tablet, where the column is the whole page; two across
-   between 960 and 1100, where the sidebar leaves the column narrow. Eight
-   tiles fill either, where three columns left the last row a tile short. */
+   between 960 and 1100, where the sidebar leaves the column narrow. There are
+   seven tiles, so the last one (Repo size) spans two columns in globals.css
+   and fills either, where three columns left the last row short. */
 @media (min-width: 769px) and (max-width: 959px) {
   .fx-main .account-stats-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3009,6 +3132,719 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   .fx-main .account-stats-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* --- Stats tab: inside the repo (stats/RepoStatsTab.tsx, RepoCharts.tsx) ---
+   One hue, the theme's accent, for every mark, and a gray for what a
+   highlight pushes back: no chart here needs color to tell series apart.
+   The grid's four shades are the accent mixed into the card at 44, 63, 82
+   and 100%; 44 is the faintest that still clears 2:1 against the card in the
+   moss theme, light and dark. The two timelines share a label gutter and
+   equal columns, so a period lines up from one chart to the next. */
+.fx-rs {
+  --fx-rs-gutter: 8.5rem;
+  --fx-rs-mark: var(--text-accent);
+  --fx-rs-mute: color-mix(in srgb, var(--text-tertiary) 32%, var(--bg-secondary));
+  --fx-rs-heat-0: color-mix(in srgb, var(--text-primary) 6%, var(--bg-secondary));
+  --fx-rs-heat-1: color-mix(in srgb, var(--text-accent) 44%, var(--bg-secondary));
+  --fx-rs-heat-2: color-mix(in srgb, var(--text-accent) 63%, var(--bg-secondary));
+  --fx-rs-heat-3: color-mix(in srgb, var(--text-accent) 82%, var(--bg-secondary));
+  --fx-rs-heat-4: var(--text-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .fx-rs {
+    --fx-rs-gutter: 5.75rem;
+  }
+}
+.fx-rs-contents {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-rs-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.fx-rs-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+.fx-rs-note {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.fx-rs-note p {
+  margin: 0;
+}
+
+/* The same chrome as the at-a-glance tiles above (AccountStats). */
+.fx-rs-card,
+.fx-rs-progress,
+.fx-rs-fig {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+}
+.fx-rs-card {
+  margin: 0;
+  min-width: 0;
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-rs-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+/* The line under a chart's title says what is under the pointer, or what
+   the chart shows when nothing is; a fixed height, so it never jumps. */
+.fx-rs-readout {
+  margin: 2px 0 0;
+  min-height: 1.45em;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.fx-rs-readout strong,
+.fx-rs-focus strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+/* The highlight's key: a short stroke of the mark color beside its name. */
+.fx-rs-key {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fx-rs-mark);
+  vertical-align: middle;
+}
+
+.fx-rs-progress {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-rs-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-rs-progress-head > svg {
+  flex: none;
+  color: var(--text-accent);
+}
+.fx-rs-progress-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.fx-rs-progress-head strong {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+.fx-rs-progress-head p {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rs-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (max-width: 1099px) {
+  .fx-rs-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 769px) and (max-width: 959px) {
+  .fx-rs-figs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.fx-rs-fig {
+  min-width: 0;
+  padding: 0.75rem 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.fx-rs-fig-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-rs-fig-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.fx-rs-fig-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+
+.fx-rs-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-size: 13px;
+}
+.fx-rs-focus strong {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* A timeline row: the label gutter, then the columns. */
+.fx-rs-row {
+  display: grid;
+  grid-template-columns: var(--fx-rs-gutter) minmax(0, 1fr);
+}
+
+.fx-rs-plotrow {
+  height: 160px;
+}
+.fx-rs-yaxis {
+  position: relative;
+  margin-right: 8px;
+}
+.fx-rs-yaxis > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-plot {
+  position: relative;
+  min-width: 0;
+  border-radius: 4px;
+  outline: none;
+  touch-action: pan-y;
+}
+.fx-rs-plot:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-soft-ring);
+}
+.fx-rs-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fx-rs-grid > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.fx-rs-grid > span:first-child {
+  background: var(--border-strong);
+}
+.fx-rs-cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.fx-rs-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fx-rs-col[data-active] {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+/* A column's total (i), and over it the highlighted share (b). Never wider
+   than 24px, with the rest of the slot left as air; at least 2px apart. */
+.fx-rs-col > i,
+.fx-rs-col > b {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(24px, calc(100% - 2px));
+  transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-cols[data-focus] .fx-rs-col > i {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-xaxis {
+  position: relative;
+  height: 15px;
+  margin-top: 6px;
+}
+.fx-rs-xaxis > span {
+  position: absolute;
+  top: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rs-heat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  touch-action: pan-y;
+}
+.fx-rs-heat-row {
+  height: 18px;
+}
+.fx-rs-heat-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 8px 0 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.fx-rs-heat-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.fx-rs-heat-name {
+  cursor: pointer;
+}
+button.fx-rs-heat-name:hover {
+  color: var(--text-primary);
+}
+.fx-rs-heat-name[data-other] {
+  padding-left: 20px;
+  color: var(--text-tertiary);
+}
+.fx-rs-heat-row[data-on] .fx-rs-heat-name {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.fx-rs-heat-row[data-dim] .fx-rs-heat-cells {
+  opacity: 0.3;
+}
+.fx-rs-heat-cells {
+  display: flex;
+  min-width: 0;
+}
+.fx-rs-heat-cells > span {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 1px;
+  border-radius: 2px;
+  background: var(--fx-rs-heat-0);
+}
+.fx-rs-heat-cells > span[data-level='1'] {
+  background: var(--fx-rs-heat-1);
+}
+.fx-rs-heat-cells > span[data-level='2'] {
+  background: var(--fx-rs-heat-2);
+}
+.fx-rs-heat-cells > span[data-level='3'] {
+  background: var(--fx-rs-heat-3);
+}
+.fx-rs-heat-cells > span[data-level='4'] {
+  background: var(--fx-rs-heat-4);
+}
+.fx-rs-heat-cells > span[data-active] {
+  outline: 1.5px solid var(--text-primary);
+}
+
+.fx-rs-shares-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.fx-rs-shares-head > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.fx-rs-shares-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fx-rs-shares {
+  list-style: none;
+  margin: 0 -6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fx-rs-share {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fx-rs-share-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 4.75rem 2.75rem;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-rs-share-main:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+.fx-rs-share[data-on] .fx-rs-share-main {
+  background: var(--accent-soft);
+}
+.fx-rs-share-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.fx-rs-share-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Ranked bars: square where they start, rounded at the value end. */
+.fx-rs-share-bar {
+  height: 8px;
+}
+.fx-rs-share-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-shares[data-focus] .fx-rs-share:not([data-on]) .fx-rs-share-bar > span {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-share-value,
+.fx-rs-share-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-rs-share-value {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.fx-rs-share-pct {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.fx-rs-share-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+}
+a.fx-rs-share-open:hover {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+/* Narrow, the bar drops under the name, as a meter list does. */
+@media (max-width: 640px) {
+  .fx-rs-share-main {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name value pct'
+      'bar bar bar';
+    row-gap: 5px;
+  }
+  .fx-rs-share-name {
+    grid-area: name;
+  }
+  .fx-rs-share-bar {
+    grid-area: bar;
+  }
+  .fx-rs-share-value {
+    grid-area: value;
+  }
+  .fx-rs-share-pct {
+    grid-area: pct;
+  }
+}
+.fx-rs-more {
+  align-self: flex-start;
+}
+
+/* Every chart's numbers, behind a disclosure under it. */
+.fx-rs-table summary {
+  width: fit-content;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.fx-rs-table summary:hover {
+  color: var(--text-secondary);
+}
+.fx-rs-table-scroll {
+  max-height: 280px;
+  margin-top: 8px;
+  overflow: auto;
+}
+.fx-rs-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-table th,
+.fx-rs-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: right;
+  white-space: nowrap;
+}
+.fx-rs-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.fx-rs-table th[scope='row'],
+.fx-rs-table thead th:first-child {
+  text-align: left;
+}
+.fx-rs-table th[scope='row'] {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.fx-rs-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-rs-foot p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.fx-rs-foot a {
+  color: var(--text-accent);
+}
+
+/* The year picked above the figures; on a phone the row scrolls sideways
+   rather than wrapping the segments. */
+.fx-rs-years {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fx-rs-years::-webkit-scrollbar {
+  display: none;
+}
+.fx-rs-years > .fn-segmented {
+  flex: none;
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+
+/* A line under a chart that qualifies it. */
+.fx-rs-card-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.fx-rs-card-note a {
+  color: var(--text-accent);
+}
+.fx-rs-table td.fx-rs-wrap {
+  min-width: 16rem;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Ranked bars that only read out (Media, Posts): no hover, no pointer. */
+.fx-rs-shares[data-static] .fx-rs-share-main {
+  cursor: default;
+}
+.fx-rs-shares[data-static] .fx-rs-share-main:hover {
+  background: none;
+}
+.fx-rs-share[data-reference] .fx-rs-share-bar > span {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-share[data-reference] .fx-rs-share-name,
+.fx-rs-share[data-reference] .fx-rs-share-value {
+  color: var(--text-tertiary);
+}
+.fx-rs-share-name > span[data-plain] {
+  font-family: var(--font-sans);
+}
+.fx-rs-share-name > em {
+  flex: none;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Posts: three small figures, then two lists side by side. */
+.fx-rs-minis {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.fx-rs-minis > div {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+.fx-rs-minis dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-rs-minis dd {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+.fx-rs-minis dd:first-of-type {
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-posts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.fx-rs-posts .fx-rs-share-main {
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) 4rem 2.75rem;
+}
+.fx-rs-posts-group h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+@media (max-width: 900px) {
+  .fx-rs-posts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .fx-rs-minis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fx-rs-posts .fx-rs-share-main {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+
+/* Alt text: a column a year, its share written over it. */
+.fx-rs-alt {
+  display: flex;
+  justify-content: flex-start;
+  gap: 2px;
+  height: 128px;
+}
+.fx-rs-alt-col {
+  flex: 0 1 72px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.fx-rs-alt-value {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-alt-track {
+  position: relative;
+  flex: 1;
+  width: 28px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.fx-rs-alt-track > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-alt[data-focus] .fx-rs-alt-col:not([data-on]) .fx-rs-alt-track > i {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-alt[data-focus] .fx-rs-alt-col:not([data-on]) .fx-rs-alt-value {
+  color: var(--text-tertiary);
+}
+.fx-rs-alt-year {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Phone: the bottom chrome bar carries the same filter / search (one piece of
@@ -3937,6 +4773,534 @@ a.fx-sp-row:focus-visible {
   }
 }
 
+/* --- the repo page's Spaces tab (tabs/SpacesTab.tsx) -------------------- */
+
+/* The tab's tools row borrows the Collections tab's (.fx-tree-pane,
+   .fx-tree-tools), so it docks and wraps the same way. With nothing to
+   filter, it names what the tab holds where the field would be. */
+.fx-sp-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.fx-sp-tab .fx-tree-tools > .fx-sp-primary {
+  flex: none;
+}
+.fx-sp-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+/* The access panel is the tab's body here, not a card inside the card. */
+.fx-sp-tab .fx-sp-panel {
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* Phone: the tab panel drops its padding so the tree runs edge to edge
+   (.fx-tabpanel:has(> .fx-tree-pane)); what the Spaces tab draws under its
+   tools is cards and prose, which want the inset back. */
+@media (max-width: 640px) {
+  .fx-sp-tab-body {
+    padding: 12px;
+  }
+}
+
+/* --- the repo page's Blobs tab (tabs/BlobsTab.tsx) ---------------------- */
+
+/* The tools row is the Collections tab's, with the blobs' total size beside
+   the filter and the order (Newest / Largest) before List / Files. */
+.fx-blob-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-blob-sort + .fn-segmented {
+  margin-left: 0;
+}
+.fx-blob-sort {
+  display: flex;
+  margin-left: auto;
+}
+.fx-blob-sort > .fn-segmented {
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 5%);
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+.fx-blob-total {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-blob-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-blob-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-blob-intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.fx-blob-more {
+  align-self: flex-start;
+}
+
+/* A blob's picture (BlobThumb), the same square in a tile and in a list
+   row: the image or the video's still cropped to fill it, inside a border
+   the colour a file glyph is outlined in, so a picture as pale (or as dark)
+   as the page around it still has an edge. A kind without a picture is
+   drawn on the frame instead, its extension along the foot as a record's
+   file wears its kind. */
+.fx-blob-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 100%;
+  max-width: 120px;
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  margin-bottom: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+}
+.fx-blob-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fx-blob-thumb[data-kind='video'][data-drawn] {
+  background: color-mix(in srgb, var(--bg-tertiary), var(--text-primary) 14%);
+}
+.fx-blob-thumb .fx-fd-glyph[data-kind='file'] {
+  margin: 0 0 8%;
+}
+.fx-blob-face {
+  width: 38%;
+  height: auto;
+  margin-bottom: 14%;
+  color: var(--text-tertiary);
+}
+.fx-blob-ext {
+  position: absolute;
+  left: 50%;
+  bottom: 11%;
+  max-width: 90%;
+  box-sizing: border-box;
+  padding: 1px 5px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A video's play badge: in the corner of its still, or, with no still, the
+   middle of the frame. A scrim of its own, since it sits on any picture. */
+.fx-blob-play {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+.fx-blob-play svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+  fill: currentColor;
+}
+.fx-blob-thumb[data-drawn] .fx-blob-play,
+.fx-blob-thumb[data-small] .fx-blob-play {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+.fx-blob-thumb[data-drawn]:not([data-small]) .fx-blob-play {
+  width: 38px;
+  height: 38px;
+  transform: translate(-50%, -66%);
+}
+.fx-blob-thumb[data-drawn]:not([data-small]) .fx-blob-play svg {
+  width: 15px;
+  height: 15px;
+  margin-left: 2px;
+}
+
+/* In a list row: small, and too small for a label. */
+.fx-blob-thumb[data-small] {
+  width: 36px;
+  max-width: none;
+  margin: 0;
+  border-radius: 6px;
+}
+.fx-blob-thumb[data-small] .fx-blob-ext {
+  display: none;
+}
+.fx-blob-thumb[data-small] .fx-blob-play {
+  width: 18px;
+  height: 18px;
+}
+.fx-blob-thumb[data-small] .fx-blob-play svg {
+  width: 8px;
+  height: 8px;
+}
+.fx-blob-thumb[data-small] .fx-fd-glyph[data-kind='file'] {
+  width: 15px;
+  margin: 0;
+}
+.fx-blob-thumb[data-small] .fx-blob-face {
+  width: 55%;
+  margin: 0;
+}
+
+/* A CID cut short (Cid): should the short form still not fit, its start
+   gives way to an ellipsis and the last six characters stay. */
+.fx-blob-cid {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.fx-blob-cid > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-blob-cid > :last-child {
+  flex: none;
+}
+
+/* Under a tile: the CID on one line, then the size and date on one, the
+   tile's sides narrowed a little to give them the room. */
+.fx-fd-tile.fx-blob-tile {
+  padding-inline: 4px;
+}
+.fx-blob-tile .fx-fd-name {
+  display: flex;
+  font-size: 12px;
+}
+.fx-blob-tile .fx-fd-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+/* The list: one grid, rows on its tracks through subgrid, as the record
+   list is laid out; the link to the file itself in a column of its own. */
+.fx-blob-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto fit-content(28ch) auto minmax(0, 1fr) auto auto;
+  font-size: 13.5px;
+}
+.fx-blob-head,
+.fx-blob-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.fx-blob-head {
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-blob-head > span {
+  padding: 7px 8px;
+}
+.fx-blob-head > span:nth-child(3) {
+  text-align: right;
+}
+.fx-blob-item {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.fx-blob-item:last-child {
+  border-bottom: 0;
+}
+.fx-blob-item:nth-child(even of .fx-blob-item) {
+  background: var(--fx-stripe);
+}
+.fx-blob-row {
+  grid-column: 1 / 6;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 48px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background 0.12s ease;
+}
+.fx-blob-row:hover {
+  background: var(--fx-stripe-hover);
+}
+.fx-blob-row:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+.fx-blob-row > * {
+  min-width: 0;
+  padding: 6px 8px;
+}
+.fx-blob-row > .fx-blob-pic {
+  display: flex;
+  padding-left: 16px;
+}
+.fx-blob-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fx-blob-id .fx-blob-cid {
+  font-size: 12.5px;
+  color: var(--text-accent);
+}
+.fx-blob-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.fx-blob-size,
+.fx-blob-when {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fx-blob-size {
+  text-align: right;
+}
+.fx-blob-used {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fx-blob-nsid {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.fx-blob-also {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-blob-open {
+  grid-column: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 10px 0 2px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+}
+.fx-blob-open:hover {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+/* Phone: each row two lines beside its picture, the blob and its size
+   over where it's used and when, every line kept to one. */
+@media (max-width: 640px) {
+  .fx-blob-total {
+    display: none;
+  }
+  .fx-blob-body > :not(.fx-blob-list) {
+    padding: 0 12px;
+  }
+  .fx-blob-body > :first-child {
+    padding-top: 12px;
+  }
+  .fx-blob-body > :last-child {
+    padding-bottom: 12px;
+  }
+  .fx-blob-list {
+    display: block;
+  }
+  .fx-blob-head {
+    display: none;
+  }
+  .fx-blob-item {
+    display: flex;
+    align-items: center;
+  }
+  .fx-blob-row {
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pic id size'
+      'pic used when';
+    column-gap: 12px;
+    row-gap: 3px;
+    padding: 9px 0 9px 14px;
+  }
+  .fx-blob-row > *,
+  .fx-blob-row > .fx-blob-pic {
+    padding: 0;
+  }
+  .fx-blob-pic {
+    grid-area: pic;
+  }
+  .fx-blob-thumb[data-small] {
+    width: 42px;
+  }
+  .fx-blob-id {
+    grid-area: id;
+  }
+  .fx-blob-id .fx-blob-cid {
+    font-size: 13px;
+  }
+  .fx-blob-type {
+    display: none;
+  }
+  .fx-blob-size {
+    grid-area: size;
+    font-size: 13px;
+  }
+  .fx-blob-used {
+    grid-area: used;
+  }
+  .fx-blob-nsid {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  .fx-blob-when {
+    grid-area: when;
+    text-align: right;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  .fx-blob-open {
+    margin: 0 8px 0 4px;
+  }
+}
+
+/* Somebody else's spaces: one locked folder (a lock in the list) and the
+   way in, centred in the panel like an empty folder's window. */
+.fx-sp-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 8px 20px;
+  text-align: center;
+}
+.fx-sp-locked-folder {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 4px;
+  line-height: 0;
+}
+.fx-sp-locked-folder .fx-fd-glyph {
+  width: 76px;
+}
+.fx-sp-locked-folder > svg {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -50%);
+  color: var(--accent-soft-fg);
+}
+.fx-sp-locked-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-soft-border);
+  color: var(--accent-soft-fg);
+}
+.fx-sp-locked-h {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.fx-sp-locked-body {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.fx-sp-locked .signin-panel {
+  width: 100%;
+  max-width: 28rem;
+  margin-top: 6px;
+}
+.fx-sp-locked .signin-panel-scopes {
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+}
+.fx-sp-locked .fx-sp-note {
+  max-width: 28rem;
+}
+.fx-sp-locked-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+.fx-sp-locked-link:hover {
+  color: var(--accent-forest);
+}
+
 /* --- collection records (L5) --------------------------------------------- */
 
 /* Two columns here (key, preview): a space record carries no created time
@@ -4438,6 +5802,8 @@ a.fx-sp-row:focus-visible {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  /* The Checks tab carries both checks' badges. */
+  gap: 4px;
 }
 
 svg.fx-wb-view-end {

@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Database,
   Download,
-  Gauge,
   HardDrive,
   History,
   Link as LinkIcon,
@@ -25,23 +24,25 @@ import {
   flattenSources,
   getBacklinkSources,
 } from '@/utils/atproto/constellation';
-import { fetchCachedCredBlueScore, type CredBlueLookup } from '@/utils/credBlueScore';
-import { CRED_BLUE_BASE } from '@/utils/atproto/config';
 import { Skeleton } from '@/components/SkeletonLoader';
 import Odometer from '@/components/Odometer';
 
 type Props = {
   did: string;
-  /** Optional handle — when present, drives the cred.blue tile fetch + link. */
-  handle?: string | null;
   /**
-   * When false (the marketing/demo callers on the homepage strip),
-   * the cred.blue tile is rendered as a non-clickable preview and
-   * the per-tile `title` tooltips are suppressed. The real account
-   * and explorer pages leave this at its default `true` so visitors
-   * can still navigate to cred.blue and read the hint hover text.
+   * When false (the marketing/demo callers on the homepage strip), the
+   * per-tile `title` tooltips are suppressed and the repo-size button is an
+   * inert preview. The real account and explorer pages leave this at its
+   * default `true` so visitors can read the hint hover text.
    */
   interactive?: boolean;
+  /**
+   * The repo's size, measured by the page around the tiles. The explorer's
+   * Stats tab downloads the whole export by itself to chart it, so the tile
+   * shows that download as it runs instead of offering a second one. Left
+   * out, the tile measures on its own button press.
+   */
+  size?: RepoSizeState;
 };
 
 type Stats = {
@@ -75,26 +76,19 @@ type Stats = {
  *
  * Each fetch is independent; one failure doesn't block the others. The repo
  * size tile is the exception — it downloads the full repo CAR and so is only
- * measured on an explicit button press, never on load (see `RepoSizeTile`).
+ * measured on an explicit button press, never on load (see `RepoSizeTile`),
+ * unless the page passes in a download of its own (`size`).
  */
-export default function AccountStats({ did, handle, interactive = true }: Props) {
-  // Both stats and the cred.blue score are keyed by their inputs, so when
-  // the account changes the derived values below reset on their own — no
-  // synchronous reset-setState inside the effects.
+export default function AccountStats({ did, interactive = true, size }: Props) {
+  // The stats are keyed by the DID they were fetched for, so when the account
+  // changes the derived values below reset on their own — no synchronous
+  // reset-setState inside the effect.
   const [statsEntry, setStatsEntry] = useState<
     { did: string; stats: Stats | null; error: string | null } | null
-  >(null);
-  const [credBlueEntry, setCredBlueEntry] = useState<
-    { id: string; lookup: CredBlueLookup } | null
   >(null);
 
   const stats = statsEntry && statsEntry.did === did ? statsEntry.stats : null;
   const error = statsEntry && statsEntry.did === did ? statsEntry.error : null;
-  const credBlueId = handle || did;
-  const credBlue: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup } =
-    credBlueEntry && credBlueEntry.id === credBlueId
-      ? { status: 'ready', lookup: credBlueEntry.lookup }
-      : { status: 'loading' };
 
   useEffect(() => {
     let cancelled = false;
@@ -185,17 +179,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
     };
   }, [did]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const identifier = handle || did;
-    fetchCachedCredBlueScore(identifier).then((lookup) => {
-      if (!cancelled) setCredBlueEntry({ id: identifier, lookup });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [handle, did]);
-
   // Plain computation — the React Compiler memoizes these itself, and the
   // manual useMemo wrappers made it bail ("could not preserve existing
   // manual memoization") once `stats` became a derived value.
@@ -276,7 +259,7 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
       <StatTile
         icon={<History size={16} />}
         label="Log entries"
-        hint="PLC operations recorded against this DID: the Log tab's entries"
+        hint="PLC operations recorded against this DID: the entries in the Identity tab's Log"
         value={stats?.auditOps ?? undefined}
         unavailable={stats !== null && stats.auditOps === null}
         interactive={interactive}
@@ -297,14 +280,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
         sublabel={createdRelative || undefined}
         interactive={interactive}
       />
-      {/* Score sits directly after Created so the two pair up on the same row
-          in the 2-column mobile grid; Last active + Repo size then pair up on
-          the final row. */}
-      <CredBlueTile
-        state={credBlue}
-        handle={handle || did}
-        interactive={interactive}
-      />
       <StatTile
         icon={<Activity size={16} />}
         label="Last active"
@@ -315,75 +290,17 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
         interactive={interactive}
       />
       {/* The one stat that isn't fetched on load — measuring it downloads the
-          full repo CAR, so it stays behind an explicit button. Keyed on `did`
-          so switching repos resets it to idle (and unmounts the old fetch). */}
+          full repo CAR, so it stays behind an explicit button unless the page
+          is downloading it anyway. Keyed on `did` so switching repos resets it
+          to idle (and unmounts the old fetch). */}
       <RepoSizeTile
         key={did}
         did={did}
         interactive={interactive}
         inactive={stats?.inactive ?? null}
+        reading={size}
       />
     </section>
-  );
-}
-
-function CredBlueTile({
-  state,
-  handle,
-  interactive,
-}: {
-  state: { status: 'loading' } | { status: 'ready'; lookup: CredBlueLookup };
-  handle: string;
-  interactive: boolean;
-}) {
-  // Only emit an href when the tile is actually meant to be clickable
-  // — non-interactive demos drop it so StatTile renders a plain div.
-  const href = interactive
-    ? `${CRED_BLUE_BASE}/${encodeURIComponent(handle.replace(/^@/, ''))}`
-    : undefined;
-  const icon = <Gauge size={16} />;
-  const label = 'Score';
-
-  if (state.status === 'loading') {
-    return <StatTile icon={icon} label={label} href={href} interactive={interactive} />;
-  }
-  if (state.lookup.status === 'unavailable') {
-    return (
-      <StatTile
-        icon={icon}
-        label={label}
-        hint="cred.blue didn't answer, so there is no score to show. Click to open it."
-        href={href}
-        valueLabel="—"
-        sublabel="cred.blue didn't answer"
-        interactive={interactive}
-      />
-    );
-  }
-  if (state.lookup.status === 'unscored') {
-    return (
-      <StatTile
-        icon={icon}
-        label={label}
-        hint="This account hasn't been scored yet on cred.blue. Click to generate one."
-        href={href}
-        valueLabel="—"
-        sublabel="not scored yet"
-        interactive={interactive}
-      />
-    );
-  }
-  const { combined, bluesky, atproto } = state.lookup.score.scores;
-  return (
-    <StatTile
-      icon={icon}
-      label={label}
-      hint={`Bluesky ${bluesky.toLocaleString()} · ATProto ${atproto.toLocaleString()}`}
-      href={href}
-      value={combined}
-      sublabel={`bsky ${bluesky.toLocaleString()} · atp ${atproto.toLocaleString()}`}
-      interactive={interactive}
-    />
   );
 }
 
@@ -395,7 +312,6 @@ function StatTile({
   valueLabel,
   sublabel,
   unavailable,
-  href,
   interactive = true,
 }: {
   icon: React.ReactNode;
@@ -409,13 +325,9 @@ function StatTile({
   sublabel?: string;
   /** When true, render an em-dash to show the source isn't applicable. */
   unavailable?: boolean;
-  /** When set, wraps the whole tile in an external link with hover affordance. */
-  href?: string;
   /**
-   * When false, the tile drops its native `title` tooltip so demo
-   * surfaces don't surface "click to generate one" hover popups for
-   * tiles the visitor can't actually click. Has no effect on the
-   * href path because callers strip href separately for those tiles.
+   * When false, the tile drops its native `title` tooltip, so demo surfaces
+   * don't pop hover hints for tiles the visitor isn't really looking at.
    */
   interactive?: boolean;
 }) {
@@ -452,31 +364,6 @@ function StatTile({
   );
 
   const titleAttr = interactive ? hint : undefined;
-
-  if (href) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        title={titleAttr}
-        style={{
-          ...TILE_BASE_STYLE,
-          color: 'inherit',
-          textDecoration: 'none',
-          transition: 'border-color 0.2s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.borderColor = 'var(--text-accent)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-medium)';
-        }}
-      >
-        {body}
-      </a>
-    );
-  }
 
   return (
     <div title={titleAttr} style={TILE_BASE_STYLE}>
@@ -543,13 +430,15 @@ function TileLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
-type RepoSizeState =
+export type RepoSizeState =
   | { status: 'idle' }
   | { status: 'loading'; bytes: number }
   // `href` is the PDS getRepo URL we just streamed. Kept on the state so the
   // ready tile can offer the CAR as a download without re-resolving identity.
   | { status: 'ready'; bytes: number; href: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** A download the visitor stopped, `bytes` in. Only a page's own download stops. */
+  | { status: 'stopped'; bytes: number };
 
 /**
  * Repo-size tile — the one stat that isn't fetched on page load. Measuring it
@@ -562,18 +451,24 @@ type RepoSizeState =
  * unmounting) cancels it instead of leaking the fetch and updating dead state.
  * Non-interactive demo surfaces (the homepage strip) render the button as an
  * inert preview so a marketing card never kicks off a multi-MB download.
+ *
+ * Given a `reading`, the tile only reports it: the page is downloading the
+ * export already, and owns starting, stopping and retrying it.
  */
 function RepoSizeTile({
   did,
   interactive,
   inactive,
+  reading,
 }: {
   did: string;
   interactive: boolean;
   /** Hosting status when the repo won't serve reads; null while readable. */
   inactive: string | null;
+  reading?: RepoSizeState;
 }) {
-  const [state, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const [ownState, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const state = reading ?? ownState;
   const abortRef = useRef<AbortController | null>(null);
   // Throttle the live counter to ~one paint per 256 KB downloaded — a large
   // CAR streams in thousands of small chunks and a setState per chunk would
@@ -645,13 +540,35 @@ function RepoSizeTile({
       </>
     );
   } else if (state.status === 'error') {
-    content = (
+    content = reading ? (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t download</div>
+      </>
+    ) : (
       <>
         <MeasureButton interactive={interactive} onClick={measure} label="Retry" />
         <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t measure</div>
       </>
     );
     titleAttr = interactive ? `Couldn't measure repo: ${state.message}` : undefined;
+  } else if (state.status === 'stopped') {
+    // A part-way count is not the size, so it is said as where the download
+    // stopped rather than shown as the value.
+    content = (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>stopped at {formatBytes(state.bytes)}</div>
+      </>
+    );
   } else if (inactive) {
     // getRepo is refused for an inactive repo, so the button would only ever
     // buy the visitor a 400. Show the same "—" the other unreadable tiles do.
@@ -663,6 +580,13 @@ function RepoSizeTile({
       </div>
     );
     titleAttr = interactive ? `No CAR export: this repo is ${inactive}` : undefined;
+  } else if (reading) {
+    // The page has yet to start its download.
+    content = (
+      <div style={TILE_VALUE_STYLE}>
+        <Skeleton width="3rem" height="0.875rem" style={{ display: 'inline-block', verticalAlign: 'middle' }} />
+      </div>
+    );
   } else {
     content = <MeasureButton interactive={interactive} onClick={measure} />;
     titleAttr = interactive

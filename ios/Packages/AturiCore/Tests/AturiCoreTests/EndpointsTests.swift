@@ -11,7 +11,6 @@ final class EndpointsTests: XCTestCase {
         XCTAssertEqual(Endpoints.handleResolverFallback.absoluteString, "https://bsky.social")
         XCTAssertEqual(Endpoints.relay.absoluteString, "https://relay1.us-east.bsky.network")
         XCTAssertEqual(Endpoints.ufos.absoluteString, "https://ufos-api.microcosm.blue")
-        XCTAssertEqual(Endpoints.credBlueAPI.absoluteString, "https://api.cred.blue")
         XCTAssertEqual(Endpoints.aturiBase.absoluteString, "https://aturi.to")
         XCTAssertEqual(Endpoints.aturiHost, "aturi.to")
         XCTAssertEqual(Endpoints.aturiBase.host, Endpoints.aturiHost)

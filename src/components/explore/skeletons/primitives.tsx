@@ -176,19 +176,24 @@ export function SkeletonAccountCard({ flat = false }: { flat?: boolean }) {
  * classes (tabs.css, `.fx-tabs`), so they take its exact geometry at every
  * width and in the sidebar; each bar sits in a box one label-line tall (the
  * tab's 20px line box), so a tab is as high as it will be with its words in.
+ * Like the real row (TabStrip) it shows whole tabs only: those that
+ * don't fit wrap out of sight (`data-skeleton`, tabs.css).
  */
 export function SkeletonRepoCard({
   tabWidths,
   rows = 8,
   compact = false,
+  files = false,
 }: {
   tabWidths: string[];
   rows?: number;
   compact?: boolean;
+  /** The Collections tab as Files draws it. */
+  files?: boolean;
 }) {
   return (
     <div className="fx-repo" style={{ pointerEvents: 'none' }}>
-      <div className="fx-tabs">
+      <div className="fx-tabs" data-skeleton>
         {tabWidths.map((width, i) => (
           <span key={i} className="fx-tab" data-active={i === 0 || undefined}>
             <span style={{ display: 'flex', alignItems: 'center', height: '20px' }}>
@@ -198,7 +203,7 @@ export function SkeletonRepoCard({
         ))}
       </div>
       <div className="fx-tabpanel">
-        <SkeletonTreePane rows={rows} sidebar={compact} />
+        <SkeletonTreePane rows={rows} sidebar={compact} files={files} />
       </div>
     </div>
   );
@@ -235,9 +240,15 @@ const TREE_SHAPE: { kind: 'group' | 'leaf'; depth: 0 | 1 | 2; width: string }[] 
 export function SkeletonTreePane({
   rows = 8,
   sidebar = false,
+  files = false,
 }: {
   rows?: number;
   sidebar?: boolean;
+  /**
+   * The pane as Files draws it (CollectionFolders): the List / Files switch
+   * where the collapse button was, and folder tiles in place of the rows.
+   */
+  files?: boolean;
 }) {
   return (
     <div
@@ -255,33 +266,65 @@ export function SkeletonTreePane({
           <Search size={14} aria-hidden />
           <SkeletonBar width="7.5rem" height="0.6rem" />
         </span>
-        <span className="fx-btn fx-btn-icon" />
+        {files ? (
+          <SkeletonBar width="7.25rem" height="32px" shape="control" style={{ marginLeft: 'auto' }} />
+        ) : (
+          <span className="fx-btn fx-btn-icon" />
+        )}
       </div>
-      <div className="fx-tree">
-        {Array.from({ length: rows }).map((_, i) => {
-          const row = TREE_SHAPE[i % TREE_SHAPE.length];
-          return (
-            <div
-              key={i}
-              className="fx-row"
-              data-kind={row.kind}
-              data-depth={row.depth}
-              data-stripe={i % 2 === 1 || undefined}
-            >
-              <span className="fx-row-main">
-                {/* The group's chevron: its 12px, so the names line up. */}
-                {row.kind === 'group' && <span style={{ width: 12, flex: 'none' }} />}
-                {/* A top-level group's icon slot, as the empty tile it loads into. */}
-                {row.kind === 'group' && row.depth === 0 && <span className="fx-favicon" />}
-                <SkeletonBar width={row.width} height="0.6rem" />
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      {files ? (
+        <SkeletonFolderGrid tiles={rows} />
+      ) : (
+        <div className="fx-tree">
+          {Array.from({ length: rows }).map((_, i) => {
+            const row = TREE_SHAPE[i % TREE_SHAPE.length];
+            return (
+              <div
+                key={i}
+                className="fx-row"
+                data-kind={row.kind}
+                data-depth={row.depth}
+                data-stripe={i % 2 === 1 || undefined}
+              >
+                <span className="fx-row-main">
+                  {/* The group's chevron: its 12px, so the names line up. */}
+                  {row.kind === 'group' && <span style={{ width: 12, flex: 'none' }} />}
+                  {/* A top-level group's icon slot, as the empty tile it loads into. */}
+                  {row.kind === 'group' && row.depth === 0 && <span className="fx-favicon" />}
+                  <SkeletonBar width={row.width} height="0.6rem" />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
+
+/**
+ * Folder tiles while what goes in them loads: a repository's namespaces
+ * (CollectionFolders) or an account's spaces (SpaceFolders). On the grid's
+ * own classes (`.fx-fd-grid`, `.fx-fd-tile`), so the columns and the tile
+ * pitch are the real ones; the glyph's box is the folder's 64 by 52.
+ */
+export function SkeletonFolderGrid({ tiles = 8 }: { tiles?: number }) {
+  return (
+    <ul className="fx-fd-grid" aria-hidden style={{ padding: '0 0 8px' }}>
+      {Array.from({ length: tiles }, (_, i) => (
+        <li key={i} className="fx-fd-item">
+          <span className="fx-fd-tile" data-skeleton>
+            <SkeletonBar width="64px" height="52px" shape="block" style={{ marginBottom: 3 }} />
+            <SkeletonBar width={FOLDER_NAME_WIDTHS[i % FOLDER_NAME_WIDTHS.length]} height="0.6rem" />
+            <SkeletonBar width="4.5rem" height="0.55rem" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const FOLDER_NAME_WIDTHS = ['5rem', '6.5rem', '4.5rem', '5.75rem', '6rem', '4rem'];
 
 /**
  * Stand-in for the handle / did / pds definition list. `labels` names the cells

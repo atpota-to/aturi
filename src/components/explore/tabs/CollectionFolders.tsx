@@ -20,14 +20,14 @@ const DISPLAY_OPTIONS = COLLECTIONS_DISPLAYS.map((value) => ({ value, label: DIS
 /**
  * List or Files: how Classic draws the repository's collections, and with
  * them a collection's records (src/lib/explorerView.ts). On the repo page's
- * Collections tab and above a collection's records, so either place can
- * change it.
+ * Collections and Spaces tabs and above a collection's records, so any of
+ * those places can change it.
  */
-export function CollectionsDisplaySwitch() {
+export function CollectionsDisplaySwitch({ ariaLabel = 'Show collections as' }: { ariaLabel?: string }) {
   const display = useCollectionsDisplay();
   return (
     <Segmented
-      ariaLabel="Show collections as"
+      ariaLabel={ariaLabel}
       options={DISPLAY_OPTIONS}
       value={display}
       onChange={setCollectionsDisplay}
@@ -42,7 +42,7 @@ export function CollectionsDisplaySwitch() {
  * render is spent on it. A link anywhere else (a collection, the PDS) is a
  * normal navigation.
  */
-function openFolderInPlace(event: MouseEvent<HTMLElement>) {
+export function openFolderInPlace(event: MouseEvent<HTMLElement>) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
   if (!anchor) return;
@@ -60,7 +60,7 @@ function openFolderInPlace(event: MouseEvent<HTMLElement>) {
 }
 
 /** `app.bsky.feed.post` -> `app.bsky`. A one-segment name is its own namespace. */
-function namespaceOf(nsid: string): string {
+export function namespaceOf(nsid: string): string {
   const segs = nsid.split('.');
   return segs.length >= 2 ? `${segs[0]}.${segs[1]}` : nsid;
 }

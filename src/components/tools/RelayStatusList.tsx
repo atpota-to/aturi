@@ -10,7 +10,7 @@ import {
   type RelayResult,
 } from '@/lib/tools/relay';
 import { CheckMark, type CheckStatus } from './Checks';
-import { useToolRun } from './useToolQuery';
+import { useSharedToolRun } from './useToolQuery';
 
 /**
  * What each relay says about one PDS host.
@@ -45,13 +45,17 @@ async function askRelay(relay: Relay, hostname: string, signal: AbortSignal): Pr
   }
 }
 
-/** Ask every relay about a host. Rows fill in as each one answers. */
+/**
+ * Ask every relay about a host. Rows fill in as each one answers. A shared
+ * run (runCache.ts), so the Explorer's Checks tab, its PDS page and the
+ * relay crawl check ask each relay once between them.
+ */
 export function useRelayStatuses(hostname: string | null): {
   results: RelayResult[];
   loading: boolean;
   rerun: () => void;
 } {
-  const run = useToolRun<RelayResult[]>(hostname, async ({ signal, publish }) => {
+  const run = useSharedToolRun<RelayResult[]>(hostname && `relays:${hostname}`, async ({ signal, publish }) => {
     let results: RelayResult[] = RELAYS.map((relay) => ({ relay }));
     publish(results);
     await Promise.all(

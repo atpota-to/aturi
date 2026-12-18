@@ -40,23 +40,7 @@ export default function RecordFile({
   current?: boolean;
 }) {
   const rkey = rkeyFromAtUri(rec.uri) || '';
-  const tidDate = tidToDate(rkey);
-  // A record with nothing to say for itself previews as its timestamp, which
-  // in a table fills the column; on a tile it only repeats the date below.
-  const preview = previewFor(rec.value);
-  const caption = TIMESTAMP.test(preview) ? '' : preview;
-  const body = (
-    <>
-      <FileGlyph kind={fileKindOf(collection)} />
-      <code className="fx-fd-name">{rkey}</code>
-      <span className="fx-fd-cap">{caption}</span>
-      {tidDate && (
-        <time className="fx-fd-meta" dateTime={tidDate.toISOString()} title={tidDate.toISOString()}>
-          {formatTidRelative(tidDate)}
-        </time>
-      )}
-    </>
-  );
+  const body = <RecordFileBody rkey={rkey} value={rec.value} collection={collection} />;
   return (
     <li className="fx-fd-item">
       {editing ? (
@@ -84,6 +68,40 @@ export default function RecordFile({
         </Link>
       )}
     </li>
+  );
+}
+
+/**
+ * What a record's tile shows, inside whatever the tile is (a link, a
+ * selection label): its kind on the icon, its record key as the name, then
+ * what it says and when it was made. Shared with a space's records
+ * (SpaceCollectionExplorer), whose tiles open their own pages.
+ */
+export function RecordFileBody({
+  rkey,
+  value,
+  collection,
+}: {
+  rkey: string;
+  value: unknown;
+  collection: string;
+}) {
+  const tidDate = tidToDate(rkey);
+  // A record with nothing to say for itself previews as its timestamp, which
+  // in a table fills the column; on a tile it only repeats the date below.
+  const preview = previewFor(value);
+  const caption = TIMESTAMP.test(preview) ? '' : preview;
+  return (
+    <>
+      <FileGlyph kind={fileKindOf(collection)} />
+      <code className="fx-fd-name">{rkey}</code>
+      <span className="fx-fd-cap">{caption}</span>
+      {tidDate && (
+        <time className="fx-fd-meta" dateTime={tidDate.toISOString()} title={tidDate.toISOString()}>
+          {formatTidRelative(tidDate)}
+        </time>
+      )}
+    </>
   );
 }
 

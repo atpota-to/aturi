@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { lexiconAddress, parseLexiconLocation, type LexiconLocation } from '@/lib/lexiconExplorer';
 import { useBreadcrumbTrail } from '../BreadcrumbContext';
 import { SkeletonBar, SkeletonTreePane } from '../skeletons/primitives';
-import RailScrollHint from '../RailScrollHint';
+import ScrollHint from '../ScrollHint';
 import { useRailFlow } from '../useRailFlow';
 import LexiconRail, { type AddressFor } from './LexiconRail';
 
@@ -33,7 +33,7 @@ export default function LexiconFrame({ children }: { children: ReactNode }) {
         <Suspense fallback={<RailSkeleton />}>
           <AddressedLexiconRail />
         </Suspense>
-        <RailScrollHint />
+        <ScrollHint />
       </aside>
       <div className="fx-frame-main">{children}</div>
     </div>

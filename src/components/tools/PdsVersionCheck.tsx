@@ -1,26 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Check, Info, LoaderCircle, ServerCog, TriangleAlert, X } from 'lucide-react';
 import { toolHref } from '@/lib/tools/catalog';
-import { resolvePdsTarget, type PdsTarget } from '@/lib/tools/pdsTargetClient';
 import {
   DISTRIBUTION_UPDATE_COMMAND,
   PDS_PACKAGE,
   PDS_SOFTWARE,
   formatReleaseDay,
   formatSpan,
-  pdsVersionVerdict,
-  readReportedVersion,
-  softwareOf,
-  versionStanding,
   type PdsRelease,
-  type PdsReleaseList,
-  type PdsSoftwareId,
 } from '@/lib/tools/pdsVersion';
-import { fetchPdsReleases, pdsReleasesRun } from '@/lib/tools/pdsVersionClient';
-import { normalizeRelayInput } from '@/lib/tools/relay';
+import { normalizeRelayInput, type RelayInput } from '@/lib/tools/relay';
+import { usePdsTarget, usePdsVersion } from './checkRuns';
 import {
   ToolCard,
   ToolCode,
@@ -33,7 +26,7 @@ import {
   ToolShell,
   ToolVerdict,
 } from './ToolFrame';
-import { useSharedToolRun, useToolQuery, useToolRun } from './useToolQuery';
+import { useToolQuery } from './useToolQuery';
 
 const SLUG = 'pds';
 const EXAMPLES = [{ value: 'eurosky.social' }, { value: 'blacksky.app' }, { value: '@bsky.app' }];
@@ -69,32 +62,30 @@ function newestMissed(missed: PdsRelease[]): { shown: PdsRelease[]; more: number
 /**
  * Asks a PDS what version it runs and compares that with the releases of the
  * software it names. The logic is in src/lib/tools/pdsVersion.ts.
+ *
+ * Embedded in the Explorer's Checks tab, `subject` is the account's PDS
+ * host, from the page rather than the query string, and the tool draws
+ * without its head card or the host's facts, which the Explorer's PDS page
+ * has. Its runs are shared (checkRuns.ts) with the tab's overview.
  */
-export default function PdsVersionCheck() {
-  const [{ host: raw }, setQuery] = useToolQuery(['host'] as const);
+export default function PdsVersionCheck({ subject, heading }: { subject?: string; heading?: ReactNode } = {}) {
+  const [query, setQuery] = useToolQuery(['host'] as const);
+  const embedded = subject !== undefined;
+  const raw = embedded ? subject : query.host;
   // The same input as the relay crawl check: a host, or an account to find one by.
-  const input = raw ? normalizeRelayInput(raw) : null;
+  const input: RelayInput | null = embedded
+    ? subject
+      ? { ok: true, kind: 'host', host: subject }
+      : null
+    : raw
+      ? normalizeRelayInput(raw)
+      : null;
   const valid = input?.ok ? input : null;
-  const key = valid ? `${valid.kind}:${valid.kind === 'account' ? valid.identifier : valid.host}` : null;
 
-  const run = useToolRun<PdsTarget>(key, ({ signal, publish }) =>
-    resolvePdsTarget(valid as NonNullable<typeof valid>, signal, publish),
-  );
+  const run = usePdsTarget(valid);
   const target = run.data ?? null;
-  const probe = target?.pds;
-
-  // Only a version that could be a release of something needs that list read.
-  const software = softwareOf(probe?.version);
-  const releases = useSharedToolRun<PdsReleaseList>(software ? pdsReleasesRun(software) : null, ({ signal }) =>
-    fetchPdsReleases(software as PdsSoftwareId, signal),
-  );
-  const [now] = useState(() => Date.now());
-  const list = releases.data ?? null;
-  const listFailed = software !== null && releases.status === 'error';
-  const reading = probe ? readReportedVersion(probe.version, list) : null;
-  const standing = reading?.kind === 'release' && list ? versionStanding(reading.version, list, now) : null;
-  const verdict =
-    target && probe && reading ? pdsVersionVerdict(target.host, probe.reachable, reading, standing, now) : null;
+  // Only a version that could be a release of something has that list read.
+  const { probe, software, releases, listFailed, reading, standing, verdict, now } = usePdsVersion(target);
   const behind = standing?.state === 'behind' ? standing : null;
   const release = reading?.kind === 'release' ? reading : null;
   const product = release ? PDS_SOFTWARE[release.software] : null;
@@ -103,6 +94,8 @@ export default function PdsVersionCheck() {
   return (
     <ToolShell
       slug={SLUG}
+      embedded={embedded}
+      heading={heading}
       share={valid ? `${toolHref(SLUG)}?host=${encodeURIComponent(raw.trim())}` : undefined}
       form={
         <ToolForm
@@ -253,58 +246,60 @@ export default function PdsVersionCheck() {
             </ToolSection>
           )}
 
-          <ToolSection title="The host">
-            <ToolCard>
-              <ToolFacts>
-                <ToolFact label="Hostname" copy={target.host}>
-                  {target.host}
-                </ToolFact>
-                <ToolFact label="Answers as a PDS" plain>
-                  {probe === undefined ? 'Asking…' : probe.reachable ? 'Yes' : 'No. It did not answer describeServer.'}
-                </ToolFact>
-                {probe?.version && (
-                  <ToolFact label="Reports" wide>
-                    {probe.version.length > 80 ? `${probe.version.slice(0, 80)}…` : probe.version}
+          {!embedded && (
+            <ToolSection title="The host">
+              <ToolCard>
+                <ToolFacts>
+                  <ToolFact label="Hostname" copy={target.host}>
+                    {target.host}
                   </ToolFact>
-                )}
-                {probe?.did && (
-                  <ToolFact label="Server DID" copy={probe.did}>
-                    {probe.did}
+                  <ToolFact label="Answers as a PDS" plain>
+                    {probe === undefined ? 'Asking…' : probe.reachable ? 'Yes' : 'No. It did not answer describeServer.'}
                   </ToolFact>
-                )}
-                {target.account && (
-                  <ToolFact label="Looked up from">
-                    <Link href={`/explore/${target.account.did}`} prefetch={false}>
-                      {target.account.handle ? `@${target.account.handle}` : target.account.did}
+                  {probe?.version && (
+                    <ToolFact label="Reports" wide>
+                      {probe.version.length > 80 ? `${probe.version.slice(0, 80)}…` : probe.version}
+                    </ToolFact>
+                  )}
+                  {probe?.did && (
+                    <ToolFact label="Server DID" copy={probe.did}>
+                      {probe.did}
+                    </ToolFact>
+                  )}
+                  {target.account && (
+                    <ToolFact label="Looked up from">
+                      <Link href={`/explore/${target.account.did}`} prefetch={false}>
+                        {target.account.handle ? `@${target.account.handle}` : target.account.did}
+                      </Link>
+                    </ToolFact>
+                  )}
+                </ToolFacts>
+                {probe?.reachable && (
+                  <div className="fn-tool-actions">
+                    <Link
+                      href={`/explore/pds/${encodeURIComponent(target.host)}`}
+                      prefetch={false}
+                      className="fx-btn fx-btn-sm"
+                    >
+                      Open this PDS in the Explorer
                     </Link>
-                  </ToolFact>
+                    {/* A static page, so the link keeps its prefetch. */}
+                    <Link
+                      href={`${toolHref('relay')}?host=${encodeURIComponent(target.host)}`}
+                      rel="nofollow"
+                      className="fx-btn fx-btn-sm"
+                    >
+                      Relay crawl check
+                    </Link>
+                  </div>
                 )}
-              </ToolFacts>
-              {probe?.reachable && (
-                <div className="fn-tool-actions">
-                  <Link
-                    href={`/explore/pds/${encodeURIComponent(target.host)}`}
-                    prefetch={false}
-                    className="fx-btn fx-btn-sm"
-                  >
-                    Open this PDS in the Explorer
-                  </Link>
-                  {/* A static page, so the link keeps its prefetch. */}
-                  <Link
-                    href={`${toolHref('relay')}?host=${encodeURIComponent(target.host)}`}
-                    rel="nofollow"
-                    className="fx-btn fx-btn-sm"
-                  >
-                    Relay crawl check
-                  </Link>
-                </div>
-              )}
-            </ToolCard>
-          </ToolSection>
+              </ToolCard>
+            </ToolSection>
+          )}
         </>
       )}
 
-      {!raw && (
+      {!raw && !embedded && (
         <ToolIntro
           title="How it works"
           items={[

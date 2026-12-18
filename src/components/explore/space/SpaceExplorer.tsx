@@ -410,7 +410,7 @@ function ConfigSection({
               <DeleteSpaceButton
                 space={space}
                 transport={adminTransport}
-                returnPath={`/explore/${repoSeg}/space`}
+                returnPath={`/explore/${repoSeg}?tab=spaces`}
               />
             )}
           </span>

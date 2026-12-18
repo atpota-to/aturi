@@ -4626,6 +4626,13 @@ body.has-explore-chrome .fn-footer {
   gap: 0.5rem;
 }
 
+/* Seven tiles leave the last row of a 2- or 4-column grid one short, so the
+   last tile (Repo size, which grows a download link once measured) takes the
+   gap. */
+.account-stats-grid > :last-child {
+  grid-column: span 2;
+}
+
 @media (max-width: 600px) {
   .account-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -16,6 +16,10 @@ import { SpaceCollectionSkeleton } from '../skeletons/pages';
 import { SkeletonRecordRows } from '../skeletons/primitives';
 import { CHROME_RESULTS_ID, useChromeBarField } from '../ChromeBarContext';
 import { formatCount } from '../collectionListHelpers';
+import { RecordFileBody, RecordFileSkeleton } from '../RecordFile';
+import { CollectionsDisplaySwitch } from '../tabs/CollectionFolders';
+import { useCollectionsDisplay } from '../useCollectionsDisplay';
+import ScrollHint from '../ScrollHint';
 import { SpaceReadErrorPanel, SpaceRepoAccessPanel } from './SpaceAccessPanel';
 import SpaceTitleBar from './SpaceTitleBar';
 import { useResolvedIdentity, useSpaceAccess, useSpaceRepoAccess } from './useSpaceAccess';
@@ -117,6 +121,9 @@ function SpaceCollectionList({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [filter, setFilter] = useState('');
+  // Rows, or files under Files: the same choice as a public collection's
+  // records and the Spaces tab (src/lib/explorerView.ts).
+  const files = useCollectionsDisplay() === 'files';
   // No sort toggle: the beta's `listRecords` has no `reverse` parameter, and
   // reversing what has been fetched so far would make paging incoherent. The
   // host's own order is shown as is.
@@ -261,6 +268,7 @@ function SpaceCollectionList({
                       ? `${formatCount(visible.length)} of ${formatCount(records.length)}`
                       : `${formatCount(records.length)} record${records.length === 1 ? '' : 's'}`}
                 </span>
+                <CollectionsDisplaySwitch ariaLabel="Show records as" />
               </div>
 
               {error != null && (
@@ -273,9 +281,8 @@ function SpaceCollectionList({
               {error == null && records.length === 0 && done && (
                 <p className="fx-records-msg">No records in this collection.</p>
               )}
-              {error == null && records.length === 0 && !done && (
-                <SkeletonRecordRows rows={6} />
-              )}
+              {error == null && records.length === 0 && !done &&
+                (files ? <RecordFileSkeleton tiles={8} /> : <SkeletonRecordRows rows={6} />)}
               {records.length > 0 && visible.length === 0 && (
                 <p className="fx-records-msg">
                   No loaded records match <code>{filter.trim()}</code>.
@@ -283,7 +290,23 @@ function SpaceCollectionList({
                 </p>
               )}
 
-              {visible.length > 0 && (
+              {visible.length > 0 && files && (
+                <ul className="fx-fd-grid">
+                  {visible.map((record) => (
+                    <li key={record.rkey} className="fx-fd-item">
+                      <Link
+                        href={`${collectionPath}/${encodeURIComponent(record.rkey)}`}
+                        prefetch={false}
+                        rel="nofollow"
+                        className="fx-fd-tile"
+                      >
+                        <RecordFileBody rkey={record.rkey} value={record.value} collection={collection} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {visible.length > 0 && !files && (
                 <ul className="fx-rec-list fx-sp-recs">
                   <li className="fx-rec-head" aria-hidden>
                     <span>Record key</span>
@@ -303,6 +326,7 @@ function SpaceCollectionList({
                   ))}
                 </ul>
               )}
+              <ScrollHint page className="fx-scroll-more" />
             </section>
           </AppearIn>
         )}

@@ -10,15 +10,19 @@ import {
   addWaypointToGroup,
   type CustomWaypoint,
 } from '@/utils/preferences';
-import CustomWaypointForm from '../CustomWaypointForm';
+import CustomWaypointForm from './CustomWaypointForm';
 
 /**
- * Custom tab — manage the user's hand-written waypoints (URL templates
- * with placeholders). New customs auto-join a "My Waypoints" group on
- * save so they show up in the picker immediately; the user can move
- * them to other groups from the Waypoints tab.
+ * The Waypoints tab's last card: the user's hand-written waypoints (URL
+ * templates with placeholders). New customs auto-join a "My Waypoints"
+ * group on save so they show up in the picker immediately; the user can
+ * move them to other groups in the Waypoint groups card above.
+ *
+ * It was a tab of its own, Custom, beside Waypoints. One more tab for one
+ * card, about the same waypoints, so it joined them; `/account#custom`
+ * still opens Waypoints, scrolled to here (SettingsShell).
  */
-export default function CustomTab() {
+export default function CustomWaypointsCard() {
   const { prefs, update } = usePreferences();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addingNew, setAddingNew] = useState(false);
@@ -77,7 +81,7 @@ export default function CustomTab() {
   }
 
   return (
-    <section className="settings-card">
+    <section id="custom-waypoints" className="settings-card settings-card-anchor">
       <div className="settings-card-head">
         <h2 className="settings-card-title">Custom waypoints</h2>
         <p className="settings-card-sub">

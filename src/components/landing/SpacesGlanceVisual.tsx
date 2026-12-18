@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Static mock of the signed-in `/explore/<you>/space` view for the spaces
- * landing hero. Mirrors the live page's two blocks: the SpaceGlance stat
+ * Static mock of the signed-in Spaces tab (`/explore/<you>?tab=spaces`) for
+ * the spaces landing hero. Mirrors the live page's two blocks: the SpaceGlance stat
  * cells and the SpaceRows list beneath them, using the same example
  * addresses as the spaces OG image (`my.bulletin.board/self`).
  *

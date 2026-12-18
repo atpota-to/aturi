@@ -28,7 +28,7 @@ export default function TermsPage() {
       <div className="fn-c-wrap" data-width="article">
         <header className="fn-c-head">
           <h1 className="fn-c-title">Terms of Service &amp; Privacy Policy</h1>
-          <p className="fn-c-meta">Last updated: December 7, 2026</p>
+          <p className="fn-c-meta">Last updated: December 17, 2026</p>
         </header>
 
         <article className="fn-c-sheet fn-prose">
@@ -55,9 +55,8 @@ export default function TermsPage() {
                 The <strong>Atmosphere Explorer</strong> (the &ldquo;Explore&rdquo;
                 feature), which lets visitors browse public repository data,
                 identity history (via the PLC directory), collections, a live
-                Jetstream commit feed, backlinks (via the Constellation
-                third-party index), and cached reputation scores (via the
-                cred.blue third-party API) for any account on the Atmosphere.
+                Jetstream commit feed, and backlinks (via the Constellation
+                third-party index) for any account on the Atmosphere.
               </li>
               <li>
                 The <strong>Record Editor</strong> and other authenticated
@@ -153,8 +152,7 @@ export default function TermsPage() {
                 <code>plc.directory</code>) for identity-history lookups,
                 the Constellation third-party backlink index (
                 <code>constellation.microcosm.blue</code>) for incoming-link
-                aggregates, the cred.blue third-party API for cached
-                reputation scores when available, and a public Jetstream
+                aggregates, and a public Jetstream
                 relay (a WebSocket firehose of public atproto commits) for
                 live feed views. Aturi does not warehouse this data; we
                 display what those upstream services return, when you
@@ -457,11 +455,6 @@ export default function TermsPage() {
                 <code>constellation.microcosm.blue</code>): a
                 third-party backlink index queried for incoming-reference
                 counts on records.
-              </li>
-              <li>
-                <strong>cred.blue</strong> (<code>api.cred.blue</code>): a
-                third-party reputation/score API queried to display a
-                cached score badge on certain profile pages.
               </li>
               <li>
                 <strong>Slingshot</strong> (
@@ -954,10 +947,9 @@ export default function TermsPage() {
               landing page, request an OG image, or call the Resolve or
               oEmbed APIs, the Service may fetch records, identity
               documents (including PLC audit logs), blobs, profile data,
-              backlink aggregates, reputation scores, and live commit
-              streams from public atproto services (PDSes, the Bluesky
-              AppView, the PLC directory, Constellation, cred.blue,
-              Jetstream relays, and similar). That data is rendered or
+              backlink aggregates, and live commit streams from public
+              atproto services (PDSes, the Bluesky AppView, the PLC
+              directory, Constellation, Jetstream relays, and similar). That data is rendered or
               returned to you and is not stored by Aturi for any purpose
               other than fulfilling the request (subject to short-lived
               edge caching for performance). The identifiers (handles,
@@ -1086,10 +1078,6 @@ export default function TermsPage() {
                 <strong>Constellation</strong> (
                 <code>constellation.microcosm.blue</code>):
                 third-party backlink index.
-              </li>
-              <li>
-                <strong>cred.blue</strong> (<code>api.cred.blue</code>):
-                third-party reputation/score API.
               </li>
               <li>
                 <strong>Jetstream relays</strong> (e.g.,{' '}

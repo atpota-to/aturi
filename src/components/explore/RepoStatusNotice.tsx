@@ -85,8 +85,7 @@ export default function RepoStatusNotice({ identity }: { identity: IdentityBundl
             {copy.detail}
           </p>
           <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Its identity lives outside the PDS, so the Identity, Log and Backlinks tabs still
-            work.
+            Its identity lives outside the PDS, so the Identity and Backlinks tabs still work.
           </p>
         </div>
         <StatusFacts

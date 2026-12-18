@@ -1,10 +1,11 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Check, LoaderCircle, RadioTower, TriangleAlert, X } from 'lucide-react';
-import { RELAYS, normalizeRelayInput, relayVerdict, requestCrawlCommand } from '@/lib/tools/relay';
-import { resolvePdsTarget, type PdsTarget } from '@/lib/tools/pdsTargetClient';
+import { RELAYS, normalizeRelayInput, relayVerdict, requestCrawlCommand, type RelayInput } from '@/lib/tools/relay';
 import { toolHref } from '@/lib/tools/catalog';
+import { usePdsTarget } from './checkRuns';
 import { RelayStatusRows, useRelayStatuses } from './RelayStatusList';
 import {
   ToolCard,
@@ -18,7 +19,7 @@ import {
   ToolShell,
   ToolVerdict,
 } from './ToolFrame';
-import { useToolQuery, useToolRun } from './useToolQuery';
+import { useToolQuery } from './useToolQuery';
 
 const SLUG = 'relay';
 const EXAMPLES = [{ value: 'blacksky.app' }, { value: 'eurosky.social' }, { value: '@bsky.app' }];
@@ -33,16 +34,26 @@ const VERDICT_ICON = {
 /**
  * Asks each relay what it knows about a PDS host. The logic is in
  * src/lib/tools/relay.ts; the rows are RelayStatusList.tsx.
+ *
+ * Embedded in the Explorer's Checks tab, `subject` is the account's PDS
+ * host, from the page rather than the query string, and the tool draws
+ * without its head card or the host's facts, which the Explorer's PDS page
+ * has. Its runs are shared (checkRuns.ts) with the tab's overview.
  */
-export default function RelayCheck() {
-  const [{ host: raw }, setQuery] = useToolQuery(['host'] as const);
-  const input = raw ? normalizeRelayInput(raw) : null;
+export default function RelayCheck({ subject, heading }: { subject?: string; heading?: ReactNode } = {}) {
+  const [query, setQuery] = useToolQuery(['host'] as const);
+  const embedded = subject !== undefined;
+  const raw = embedded ? subject : query.host;
+  const input: RelayInput | null = embedded
+    ? subject
+      ? { ok: true, kind: 'host', host: subject }
+      : null
+    : raw
+      ? normalizeRelayInput(raw)
+      : null;
   const valid = input?.ok ? input : null;
-  const key = valid ? `${valid.kind}:${valid.kind === 'account' ? valid.identifier : valid.host}` : null;
 
-  const run = useToolRun<PdsTarget>(key, ({ signal, publish }) =>
-    resolvePdsTarget(valid as NonNullable<typeof valid>, signal, publish),
-  );
+  const run = usePdsTarget(valid);
   const target = run.data ?? null;
   const relays = useRelayStatuses(target?.host ?? null);
   const verdict = target ? relayVerdict(target.host, relays.results, target.pds) : null;
@@ -53,6 +64,8 @@ export default function RelayCheck() {
   return (
     <ToolShell
       slug={SLUG}
+      embedded={embedded}
+      heading={heading}
       share={valid ? `${toolHref(SLUG)}?host=${encodeURIComponent(raw.trim())}` : undefined}
       form={
         <ToolForm
@@ -122,50 +135,52 @@ export default function RelayCheck() {
             </ToolSection>
           )}
 
-          <ToolSection title="The host">
-            <ToolCard>
-              <ToolFacts>
-                <ToolFact label="Hostname" copy={target.host}>
-                  {target.host}
-                </ToolFact>
-                <ToolFact label="Answers as a PDS" plain>
-                  {target.pds === undefined
-                    ? 'Asking…'
-                    : target.pds.reachable
-                      ? 'Yes'
-                      : 'No. It did not answer describeServer.'}
-                </ToolFact>
-                {target.pds?.did && (
-                  <ToolFact label="Server DID" copy={target.pds.did}>
-                    {target.pds.did}
+          {!embedded && (
+            <ToolSection title="The host">
+              <ToolCard>
+                <ToolFacts>
+                  <ToolFact label="Hostname" copy={target.host}>
+                    {target.host}
                   </ToolFact>
-                )}
-                {target.pds?.version && <ToolFact label="Version">{target.pds.version}</ToolFact>}
-                {target.account && (
-                  <ToolFact label="Looked up from">
-                    <Link href={`/explore/${target.account.did}`} prefetch={false}>
-                      {target.account.handle ? `@${target.account.handle}` : target.account.did}
+                  <ToolFact label="Answers as a PDS" plain>
+                    {target.pds === undefined
+                      ? 'Asking…'
+                      : target.pds.reachable
+                        ? 'Yes'
+                        : 'No. It did not answer describeServer.'}
+                  </ToolFact>
+                  {target.pds?.did && (
+                    <ToolFact label="Server DID" copy={target.pds.did}>
+                      {target.pds.did}
+                    </ToolFact>
+                  )}
+                  {target.pds?.version && <ToolFact label="Version">{target.pds.version}</ToolFact>}
+                  {target.account && (
+                    <ToolFact label="Looked up from">
+                      <Link href={`/explore/${target.account.did}`} prefetch={false}>
+                        {target.account.handle ? `@${target.account.handle}` : target.account.did}
+                      </Link>
+                    </ToolFact>
+                  )}
+                </ToolFacts>
+                {target.pds?.reachable && (
+                  <div className="fn-tool-actions">
+                    <Link
+                      href={`/explore/pds/${encodeURIComponent(target.host)}`}
+                      prefetch={false}
+                      className="fx-btn fx-btn-sm"
+                    >
+                      Open this PDS in the Explorer
                     </Link>
-                  </ToolFact>
+                  </div>
                 )}
-              </ToolFacts>
-              {target.pds?.reachable && (
-                <div className="fn-tool-actions">
-                  <Link
-                    href={`/explore/pds/${encodeURIComponent(target.host)}`}
-                    prefetch={false}
-                    className="fx-btn fx-btn-sm"
-                  >
-                    Open this PDS in the Explorer
-                  </Link>
-                </div>
-              )}
-            </ToolCard>
-          </ToolSection>
+              </ToolCard>
+            </ToolSection>
+          )}
         </>
       )}
 
-      {!raw && (
+      {!raw && !embedded && (
         <ToolIntro
           title="How it works"
           items={[

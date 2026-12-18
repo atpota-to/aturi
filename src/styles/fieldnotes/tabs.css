@@ -18,9 +18,9 @@
    (Creates/Updates/Deletes, 1d/7d/30d, Dark/Light); toggles when more than
    one can be on at once (the record card's Fields/JSON).
 
-   Used by the repository card and its sidebar copy (RepoExplorer.tsx,
-   explorer.css), the settings shell (SettingsShell.tsx, account.css) and the
-   loading skeleton (skeletons/primitives.tsx). The landing-page popup mocks
+   Drawn by TabStrip.tsx for the repository card (RepoExplorer.tsx,
+   explorer.css) and the settings shell (SettingsShell.tsx, account.css),
+   and by the loading skeleton (skeletons/primitives.tsx). The landing-page popup mocks
    (landing.css) and the extension's real popup (popup.css, its own build)
    mirror the numbers by hand. A context sets the custom properties on its
    .fx-tabs; it never restyles the parts. The panel is a sibling, so a context
@@ -51,6 +51,14 @@
 }
 .fx-tabs::-webkit-scrollbar {
   display: none;
+}
+/* A row that carries more than its tabs (the More tab, TabStrip.tsx) keeps
+   the tabs in a tablist of their own, laid out as the row is. */
+.fx-tablist {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--tab-gap);
 }
 
 .fx-tab {
@@ -173,6 +181,89 @@
   cursor: default;
 }
 
+/* The loading stand-in's row (SkeletonRepoCard) keeps whole tabs only, as
+   the real row does with More: one row tall, its tabs free to wrap, so a
+   tab that doesn't fit goes to a second line out of sight rather than being
+   cut at the card's edge. The height is the open tab's. */
+.fx-tabs[data-skeleton] {
+  flex-wrap: wrap;
+  height: calc(2 * var(--tab-pad-y) + 22px + var(--tab-rise));
+  overflow: hidden;
+}
+
+/* Waiting behind More: out of the row's flow and out of sight, but drawn
+   at its full width, so the row can measure it to see when it fits again.
+   Hidden, it can't take focus or be read; the menu offers it instead. */
+.fx-tab[data-overflow] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* More: a filed tab like the rest, its mark turning over while its menu is
+   open, and touched for as long as it is, on touch screens too. */
+.fx-tab-more-mark {
+  flex: none;
+  margin-right: -2px;
+  transition: transform var(--motion-panel) var(--ease-soft);
+}
+.fx-tab-more[aria-expanded='true'] {
+  padding-top: calc(var(--tab-pad-y) + 1px);
+  background: color-mix(in srgb, var(--tab-filed) 50%, var(--tab-open));
+  color: var(--text-primary);
+}
+.fx-tab-more[aria-expanded='true'] .fx-tab-more-mark {
+  transform: rotate(180deg);
+}
+
+/* More's menu, drawn outside the row (whose sideways scroll would clip
+   it) and placed by TabStrip under More, or above it where there's no room
+   below, its right edge on More's. The rows are the sidebar's view rows (.fx-wb-view), as
+   buttons. */
+.fx-tabs-menu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-overlay);
+}
+.fx-tabs-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.fx-tabs-menu-item:hover,
+.fx-tabs-menu-item:focus-visible {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.fx-tabs-menu-item:focus-visible {
+  outline: 2px solid var(--accent-moss);
+  outline-offset: -2px;
+}
+
 /* Tucked one pixel up under the tab row, so each tab's bottom edge lies on
    the panel's top border: the open tab paints it out, the rest repeat it.
    `clip` rather than `hidden` keeps the rounded corners over edge-to-edge
@@ -204,7 +295,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fx-tab,
   .fx-tab::before,
-  .fx-tab::after {
+  .fx-tab::after,
+  .fx-tab-more-mark,
+  .fx-tabs-menu-item {
     transition: none;
   }
 }

@@ -165,3 +165,24 @@ test('requestCrawlCommand names the relay and the host', () => {
   assert.match(command, /https:\/\/relay\.example\.net\/xrpc\/com\.atproto\.sync\.requestCrawl/);
   assert.match(command, /\{"hostname":"pds\.example\.com"\}/);
 });
+
+test('each verdict has a short form without the hostname, for a row that already names the host', () => {
+  const cases = [
+    results(undefined, active),
+    results(silent, silent),
+    results(unknown, unknown),
+    results(active, active, silent),
+    results(active, offline),
+    results(offline, offline),
+  ];
+  const shorts = cases.map((c) => relayVerdict(HOST, c, { reachable: true }).short);
+  assert.deepEqual(shorts, [
+    'Asking 2 relays',
+    'None of the relays answered',
+    'No relay knows this host',
+    'Crawled by all 2 relays',
+    'Crawled by 1 of 2 relays',
+    'Known to relays, but none is reading it',
+  ]);
+  for (const short of shorts) assert.ok(!short.includes(HOST));
+});

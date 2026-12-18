@@ -6,7 +6,7 @@ import { parsePdsLocation, pdsAddress, type PdsLocation } from '@/lib/pdsExplore
 import { normalizePdsBase } from '@/utils/atproto/pdsServer';
 import { useBreadcrumbTrail } from '../BreadcrumbContext';
 import PdsExplorer from '../PdsExplorer';
-import RailScrollHint from '../RailScrollHint';
+import ScrollHint from '../ScrollHint';
 import { useRailFlow } from '../useRailFlow';
 import PdsRail, { type AddressPatch } from './PdsRail';
 
@@ -65,7 +65,7 @@ function PdsPage({ host }: { host: string }) {
     <div ref={frameRef} className="fx-frame" data-crumbs={scrolledPast || undefined}>
       <aside className="fx-rail fx-side" aria-label="PDS" onClickCapture={onClickCapture}>
         <PdsRail base={base} host={host} loc={loc} addressFor={addressFor} />
-        <RailScrollHint />
+        <ScrollHint />
       </aside>
       <div className="fx-frame-main">
         <PdsExplorer host={host} />

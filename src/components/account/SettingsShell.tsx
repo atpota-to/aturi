@@ -1,10 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CloudOff } from 'lucide-react';
+import {
+  CloudOff,
+  Compass,
+  CornerUpRight,
+  Info,
+  Keyboard,
+  LayoutPanelTop,
+  Megaphone,
+  SlidersHorizontal,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAtprotoSession } from '@/components/AtprotoSessionProvider';
-import { getReduceMotionSnapshot } from '@/lib/a11y';
 import { useFadeOnChange } from '@/components/useFadeOnChange';
+import TabStrip from '@/components/TabStrip';
 import AccountTab from './tabs/AccountTab';
 import GeneralTab from './tabs/GeneralTab';
 import KeyboardTab from './tabs/KeyboardTab';
@@ -12,7 +23,6 @@ import SectionsTab from './tabs/SectionsTab';
 import WaypointsTab from './tabs/WaypointsTab';
 import RedirectsTab from './tabs/RedirectsTab';
 import ClientsTab from './tabs/ClientsTab';
-import CustomTab from './tabs/CustomTab';
 import AboutTab from './tabs/AboutTab';
 
 type TabId =
@@ -23,19 +33,17 @@ type TabId =
   | 'waypoints'
   | 'redirects'
   | 'clients'
-  | 'custom'
   | 'about';
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: 'account', label: 'Account' },
-  { id: 'general', label: 'General' },
-  { id: 'keyboard', label: 'Keyboard' },
-  { id: 'sections', label: 'Sections' },
-  { id: 'waypoints', label: 'Waypoints' },
-  { id: 'redirects', label: 'Redirects' },
-  { id: 'clients', label: 'Clients' },
-  { id: 'custom', label: 'Custom' },
-  { id: 'about', label: 'About' },
+const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
+  { id: 'account', label: 'Account', icon: User },
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'keyboard', label: 'Keyboard', icon: Keyboard },
+  { id: 'sections', label: 'Sections', icon: LayoutPanelTop },
+  { id: 'waypoints', label: 'Waypoints', icon: Compass },
+  { id: 'redirects', label: 'Redirects', icon: CornerUpRight },
+  { id: 'clients', label: 'Clients', icon: Megaphone },
+  { id: 'about', label: 'About', icon: Info },
 ];
 
 const HASH_TO_TAB: Record<string, TabId> = {
@@ -46,8 +54,15 @@ const HASH_TO_TAB: Record<string, TabId> = {
   waypoints: 'waypoints',
   redirects: 'redirects',
   clients: 'clients',
-  custom: 'custom',
+  // Custom waypoints were a tab of their own; now the Waypoints tab's last
+  // card, which the link scrolls to (HASH_TO_CARD).
+  custom: 'waypoints',
   about: 'about',
+};
+
+/** Links to a card within a tab: the card's element id. */
+const HASH_TO_CARD: Record<string, string> = {
+  custom: 'custom-waypoints',
 };
 
 /**
@@ -56,10 +71,13 @@ const HASH_TO_TAB: Record<string, TabId> = {
  */
 const BOTTOM_TABS_QUERY = '(max-width: 639px)';
 
+function currentHash(): string {
+  if (typeof window === 'undefined') return '';
+  return window.location.hash.replace(/^#/, '').toLowerCase();
+}
+
 function tabFromHash(): TabId | null {
-  if (typeof window === 'undefined') return null;
-  const hash = window.location.hash.replace(/^#/, '').toLowerCase();
-  return HASH_TO_TAB[hash] ?? null;
+  return HASH_TO_TAB[currentHash()] ?? null;
 }
 
 /**
@@ -74,18 +92,31 @@ export default function SettingsShell() {
   const [tab, setTab] = useState<TabId>(
     () => tabFromHash() ?? (did ? 'account' : 'general'),
   );
+  // A link to a card (#custom) scrolls to it once its tab is drawn.
+  const [card, setCard] = useState<{ id: string } | null>(() => {
+    const id = HASH_TO_CARD[currentHash()];
+    return id ? { id } : null;
+  });
 
   useEffect(() => {
     function onHashChange() {
       const next = tabFromHash();
       if (next) setTab(next);
+      const id = HASH_TO_CARD[currentHash()];
+      if (id) setCard({ id });
     }
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  useEffect(() => {
+    if (!card) return;
+    document.getElementById(card.id)?.scrollIntoView({ block: 'start' });
+  }, [card, tab]);
+
   function pick(id: TabId) {
     setTab(id);
+    setCard(null);
     if (typeof window !== 'undefined') {
       // Update hash without scrolling — `replaceState` keeps the URL clean
       // and skips adding a history entry per tab click.
@@ -99,44 +130,6 @@ export default function SettingsShell() {
     }
   }
 
-  // On a phone the tabs are one row that scrolls sideways, and a tab opened
-  // from a link (#waypoints) can start out past the edge. Bring the open one
-  // into the row, horizontally only; on wider screens the list is a column
-  // that never overflows, so this does nothing there.
-  const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = navRef.current;
-    const el = nav?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!nav || !el) return;
-    const n = nav.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    const delta = r.left < n.left ? r.left - n.left - 16 : r.right > n.right ? r.right - n.right + 16 : 0;
-    if (delta) {
-      nav.scrollBy({ left: delta, behavior: getReduceMotionSnapshot() ? 'auto' : 'smooth' });
-    }
-  }, [tab]);
-
-  // The WAI-ARIA tabs pattern, as on the explorer's repository tabs: the
-  // list is one tab stop, and the arrow keys (either axis, since the list is
-  // a column on desktop and a row on phones), Home and End move between
-  // tabs, opening each as it takes focus.
-  function onTabKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-    const at = TABS.findIndex((t) => t.id === tab);
-    const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-    const next =
-      e.key in step
-        ? (at + step[e.key] + TABS.length) % TABS.length
-        : e.key === 'Home'
-          ? 0
-          : e.key === 'End'
-            ? TABS.length - 1
-            : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    pick(TABS[next].id);
-    document.getElementById(`settings-tab-${TABS[next].id}`)?.focus();
-  }
-
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   const panelRef = useRef<HTMLDivElement>(null);
   useFadeOnChange(panelRef, tab);
@@ -147,32 +140,20 @@ export default function SettingsShell() {
         {/* The site's folder tabs (tabs.css): on phones a row hanging from
             the page onto the bottom toolbar, on tablets a row on a baseline,
             and from 821px a column of side tabs against the content's spine
-            (account.css). The open tab is the one with aria-selected. */}
-        <nav
-          ref={navRef}
-          className="fx-tabs settings-nav"
-          role="tablist"
-          aria-label="Settings sections"
-          onKeyDown={onTabKeyDown}
+            (account.css). In a row, the tabs that don't fit wait behind More
+            (TabStrip), whose menu is placed against this header: under More
+            on a tablet, above it on a phone's bottom bar. */}
+        <TabStrip
+          tabs={TABS}
+          open={tab}
+          onOpen={(t) => pick(t.id)}
+          label="Settings sections"
+          idBase="settings"
+          panelId="settings-panel"
+          className="settings-nav"
         >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              id={`settings-tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls="settings-panel"
-              tabIndex={tab === t.id ? 0 : -1}
-              className="fx-tab"
-              onClick={() => pick(t.id)}
-            >
-              <span className="fx-tab-label" data-label={t.label}>
-                {t.label}
-              </span>
-            </button>
-          ))}
-        </nav>
+          {(menu) => menu}
+        </TabStrip>
       </header>
 
       {/* The tab panel, not a second <main>: the layout already provides
@@ -201,7 +182,6 @@ export default function SettingsShell() {
         {tab === 'waypoints' && <WaypointsTab />}
         {tab === 'redirects' && <RedirectsTab />}
         {tab === 'clients' && <ClientsTab onSignIn={() => pick('account')} />}
-        {tab === 'custom' && <CustomTab />}
         {tab === 'about' && <AboutTab />}
       </div>
     </div>

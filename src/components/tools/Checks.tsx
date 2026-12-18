@@ -32,7 +32,7 @@ export type CheckItem = {
 };
 
 /** The word beside the mark, so a status never rests on colour alone. */
-const STATUS_WORD: Record<CheckStatus, string> = {
+export const STATUS_WORD: Record<CheckStatus, string> = {
   pass: 'Pass',
   warn: 'Warning',
   fail: 'Fail',
