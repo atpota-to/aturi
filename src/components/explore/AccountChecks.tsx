@@ -489,8 +489,8 @@ export function VisibilityBadge({ state }: { state: VisibilityCheckState }) {
 }
 
 /**
- * A check's badge beside its view: in the rail, on a folder tab, in the
- * Checks tab's switch. `both` is the Checks tab itself, which holds the two.
+ * A check's badge beside its view: in the rail, on a folder tab. `both` is
+ * the Checks tab itself, which holds the two.
  */
 export function CheckNavBadge({ did, check }: { did: string; check: 'labels' | 'visibility' | 'both' }) {
   const { labels, visibility } = useAccountChecks(did);

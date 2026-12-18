@@ -168,6 +168,17 @@ export function softwareOf(reported: string | null | undefined): PdsSoftwareId |
 }
 
 /**
+ * Whether Bluesky runs the host: its own PDSs (`*.host.bsky.network`) and
+ * the `bsky.social` entryway. They report a commit hash, never a release
+ * (above), so the Explorer's account checks leave the version check out for
+ * them rather than show the same "can't compare" for most accounts.
+ */
+export function isBlueskyHost(host: string): boolean {
+  const name = host.trim().toLowerCase().replace(/\.$/, '');
+  return name === 'bsky.social' || name.endsWith('.host.bsky.network');
+}
+
+/**
  * The package version behind a number the self-host distribution reports.
  *
  * The distribution (github.com/bluesky-social/pds, service/index.ts) reports

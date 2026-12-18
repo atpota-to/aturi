@@ -1526,6 +1526,41 @@
   align-items: center;
   gap: 6px;
 }
+/* The Checks tab's overview (ChecksOverview.tsx): the tool pages' check
+   list (.fn-tool-checks, tool-pages.css), each row a link to its check's
+   view, with a chevron after the status word to say so. The card clips the
+   rows' hover to its corners. */
+.fx-checks-overview > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.fx-checks-overview a.fn-tool-check {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  border-top: 0;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s ease;
+}
+.fx-checks-overview a.fn-tool-check:hover {
+  background: var(--surface-subtle);
+}
+.fx-checks-overview a.fn-tool-check:focus-visible {
+  outline: 2px solid var(--accent-moss);
+  outline-offset: -2px;
+}
+.fx-checks-overview-body {
+  display: block;
+  min-width: 0;
+}
+.fx-checks-overview-body > .fn-tool-check-summary {
+  display: block;
+}
+.fx-checks-overview-go {
+  align-self: center;
+  color: var(--text-tertiary);
+}
+.fx-checks-overview a.fn-tool-check:hover .fx-checks-overview-go {
+  color: var(--text-primary);
+}
 /* The sidebar's copy is narrower: smaller type and a tighter inset so the
    four labels, bold widths reserved, fit the 300px column without
    scrolling (34px filed, 37px open). */

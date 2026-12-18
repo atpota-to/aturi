@@ -1,113 +1,22 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { AtSign, Check, LoaderCircle, TriangleAlert, X } from 'lucide-react';
-import { APPVIEW } from '@/utils/atproto/config';
-import { describeRepo, getRepoStatus } from '@/utils/atproto/pdsClient';
-import { fetchDidDocument } from '@/lib/tools/didDocument';
 import {
   buildHandleChecks,
   handleVerdict,
   normalizeHandleInput,
   pdsEndpointFrom,
-  resolvedDid,
-  type HandleEvidence,
-  type HandleProbe,
 } from '@/lib/tools/handle';
 import { toolHref } from '@/lib/tools/catalog';
 import { CheckList, type CheckItem } from './Checks';
+import { useHandleCheck } from './checkRuns';
 import { ToolError, ToolFact, ToolFacts, ToolForm, ToolIntro, ToolSection, ToolShell, ToolCard, ToolVerdict } from './ToolFrame';
-import { useToolQuery, useToolRun } from './useToolQuery';
+import { useToolQuery } from './useToolQuery';
 
 const SLUG = 'handle';
 const EXAMPLES = [{ value: 'bsky.app' }, { value: 'atproto.com' }, { value: 'aturi.to' }];
-
-async function json<T>(url: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as T;
-}
-
-/**
- * Gather the evidence for one handle, publishing as each part arrives so the
- * list fills in step by step. Nothing here throws for a failed lookup: a step
- * that could not be made is evidence too, and is recorded as `null`.
- */
-async function investigate(
-  handle: string,
-  signal: AbortSignal,
-  publish: (evidence: HandleEvidence) => void,
-): Promise<HandleEvidence> {
-  let evidence: HandleEvidence = { handle };
-  const update = (patch: Partial<HandleEvidence>) => {
-    evidence = { ...evidence, ...patch };
-    publish(evidence);
-  };
-  publish(evidence);
-
-  try {
-    const res = await fetch(`/api/tools/handle?handle=${encodeURIComponent(handle)}`, { signal });
-    const body = (await res.json()) as ({ ok: true } & HandleProbe) | { ok: false; error: string };
-    if (!body.ok) throw new Error(body.error);
-    update({ probe: body });
-  } catch (err) {
-    if (signal.aborted) throw err;
-    update({ probe: null, probeError: 'The lookup service did not answer. Try again in a moment.' });
-    return evidence;
-  }
-
-  const did = resolvedDid(evidence.probe);
-  if (!did) return evidence;
-
-  try {
-    update({ document: await fetchDidDocument(did, signal) });
-  } catch (err) {
-    if (signal.aborted) throw err;
-    update({ document: null, documentError: err instanceof Error ? err.message : undefined });
-    return evidence;
-  }
-
-  const endpoint = pdsEndpointFrom(evidence.document)?.replace(/\/$/, '') ?? null;
-  await Promise.all([
-    (async () => {
-      if (!endpoint) return;
-      try {
-        const [repo, status] = await Promise.all([
-          describeRepo(endpoint, did).catch(() => null),
-          getRepoStatus(endpoint, did).catch(() => null),
-        ]);
-        if (signal.aborted) return;
-        update({
-          pds:
-            repo || status
-              ? {
-                  endpoint,
-                  reachable: true,
-                  handle: repo?.handle,
-                  handleIsCorrect: repo?.handleIsCorrect,
-                  active: status?.active,
-                  status: status?.status,
-                }
-              : { endpoint, reachable: false },
-        });
-      } catch {
-        if (!signal.aborted) update({ pds: { endpoint, reachable: false } });
-      }
-    })(),
-    (async () => {
-      try {
-        const profile = await json<{ handle?: string }>(
-          `${APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`,
-          signal,
-        );
-        update({ appview: { handle: profile.handle } });
-      } catch (err) {
-        if (!signal.aborted) update({ appview: { error: err instanceof Error ? err.message : 'no answer' } });
-      }
-    })(),
-  ]);
-  return evidence;
-}
 
 const VERDICT_ICON = {
   pass: <Check size={18} strokeWidth={2.6} />,
@@ -118,17 +27,22 @@ const VERDICT_ICON = {
 
 /**
  * Checks a handle in both directions and says which step fails.
- * The logic is in src/lib/tools/handle.ts; this gathers the evidence and
- * draws it.
+ * The logic is in src/lib/tools/handle.ts and the requests in
+ * handleClient.ts; this draws the evidence as it arrives.
+ *
+ * Embedded in the Explorer's Checks tab, the handle is the account's own,
+ * from the page rather than the query string, and the tool draws without its
+ * head card or the identity the page around it already shows. The run is
+ * shared (checkRuns.ts) with the tab's overview and with this page.
  */
-export default function HandleDebugger() {
-  const [{ handle: raw }, setQuery] = useToolQuery(['handle'] as const);
+export default function HandleDebugger({ subject, heading }: { subject?: string; heading?: ReactNode } = {}) {
+  const [query, setQuery] = useToolQuery(['handle'] as const);
+  const embedded = subject !== undefined;
+  const raw = embedded ? subject : query.handle;
   const input = raw ? normalizeHandleInput(raw) : null;
   const handle = input?.ok ? input.handle : null;
 
-  const run = useToolRun<HandleEvidence>(handle, ({ signal, publish }) =>
-    investigate(handle as string, signal, publish),
-  );
+  const run = useHandleCheck(handle);
 
   const evidence = run.data ?? (handle ? { handle } : null);
   const checks = evidence ? buildHandleChecks(evidence) : [];
@@ -146,6 +60,8 @@ export default function HandleDebugger() {
   return (
     <ToolShell
       slug={SLUG}
+      embedded={embedded}
+      heading={heading}
       share={handle ? `${toolHref(SLUG)}?handle=${encodeURIComponent(handle)}` : undefined}
       form={
         <ToolForm
@@ -160,6 +76,11 @@ export default function HandleDebugger() {
       }
     >
       {input && !input.ok && <ToolError>{input.reason}</ToolError>}
+      {embedded && !raw && (
+        <ToolVerdict tone="info" title="No handle to check" icon={<AtSign size={18} />}>
+          The account’s DID document claims no handle, so there is nothing to resolve.
+        </ToolVerdict>
+      )}
 
       {verdict && evidence && (
         <>
@@ -186,7 +107,8 @@ export default function HandleDebugger() {
             <CheckList checks={items} label={`Checks for ${evidence.handle}`} />
           </ToolSection>
 
-          {verdict.did && (
+          {/* The Explorer around an embedded check already shows the account. */}
+          {verdict.did && !embedded && (
             <ToolSection title="Identity">
               <ToolCard>
                 <ToolFacts>
@@ -220,7 +142,7 @@ export default function HandleDebugger() {
         </>
       )}
 
-      {!raw && (
+      {!raw && !embedded && (
         <ToolIntro
           items={[
             {

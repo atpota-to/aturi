@@ -1,16 +1,19 @@
 'use client';
 
 /**
- * The runs behind the label and visibility checks, as hooks that every part
- * of the page asking about the same subject shares (src/lib/tools/runCache.ts).
+ * The runs behind the account checks, as hooks that every part of the page
+ * asking about the same subject shares (src/lib/tools/runCache.ts).
  *
  * The label checker and the shadowban checker draw these on their pages; the
  * Explorer draws them on the account card, in the rail's badges and in its
- * Labels and Visibility views. Keys are built here and nowhere else, so a run
- * started by the card is the one the view and the tool page join.
+ * Labels and Visibility views. The handle debugger, the relay crawl check and
+ * the PDS version check draw theirs on their pages and in the Explorer's
+ * Checks tab, both on its overview (ChecksOverview) and in each check's own
+ * view. Keys are built here and nowhere else, so a run started by the card or
+ * the overview is the one the view and the tool page join.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
   BLUESKY_MODERATION_DID,
   SCAN_CONCURRENCY,
@@ -35,6 +38,19 @@ import {
 } from '@/lib/tools/labelsClient';
 import { targetKey as visibilityTargetKey, type AppView, type Evidence, type ShadowbanTarget } from '@/lib/tools/shadowban';
 import { investigate } from '@/lib/tools/shadowbanClient';
+import type { HandleEvidence } from '@/lib/tools/handle';
+import { investigateHandle } from '@/lib/tools/handleClient';
+import type { RelayInput } from '@/lib/tools/relay';
+import { resolvePdsTarget, type PdsTarget } from '@/lib/tools/pdsTargetClient';
+import {
+  pdsVersionVerdict,
+  readReportedVersion,
+  softwareOf,
+  versionStanding,
+  type PdsReleaseList,
+  type PdsSoftwareId,
+} from '@/lib/tools/pdsVersion';
+import { fetchPdsReleases, pdsReleasesRun } from '@/lib/tools/pdsVersionClient';
 import { FinalError, accountNotFound } from '@/lib/tools/messages';
 import { useSharedToolRun } from './useToolQuery';
 
@@ -215,4 +231,47 @@ export function useVisibilityCheck(target: ShadowbanTarget | null, appview: AppV
   return useSharedToolRun<Evidence>(key, ({ signal, publish }) =>
     investigate(target as ShadowbanTarget, appview as AppView, signal, publish),
   );
+}
+
+/**
+ * The handle debugger's run for a handle, as handle.ts reads it. Its evidence
+ * is published step by step, which is what fills the check list.
+ */
+export function useHandleCheck(handle: string | null) {
+  return useSharedToolRun<HandleEvidence>(handle && `handle:${handle}`, ({ signal, publish }) =>
+    investigateHandle(handle as string, signal, publish),
+  );
+}
+
+/**
+ * The host the relay crawl check and the PDS version check are about,
+ * settled from what was typed (pdsTargetClient.ts). Shared by both, so going
+ * from one to the other with the same input asks the host once.
+ */
+export function usePdsTarget(input: Extract<RelayInput, { ok: true }> | null) {
+  const key = input ? `pds-target:${input.kind}:${input.kind === 'account' ? input.identifier : input.host}` : null;
+  return useSharedToolRun<PdsTarget>(key, ({ signal, publish }) =>
+    resolvePdsTarget(input as Extract<RelayInput, { ok: true }>, signal, publish),
+  );
+}
+
+/**
+ * The PDS version check's reading of a host's version (pdsVersion.ts), and
+ * its verdict once there is one. Only a version that could be a release of
+ * something has that software's release list read, a run shared with the
+ * Explorer's PDS page (VersionBadge).
+ */
+export function usePdsVersion(target: PdsTarget | null) {
+  const probe = target?.pds;
+  const software = softwareOf(probe?.version);
+  const releases = useSharedToolRun<PdsReleaseList>(software ? pdsReleasesRun(software) : null, ({ signal }) =>
+    fetchPdsReleases(software as PdsSoftwareId, signal),
+  );
+  const [now] = useState(() => Date.now());
+  const list = releases.data ?? null;
+  const reading = probe ? readReportedVersion(probe.version, list) : null;
+  const standing = reading?.kind === 'release' && list ? versionStanding(reading.version, list, now) : null;
+  const verdict =
+    target && probe && reading ? pdsVersionVerdict(target.host, probe.reachable, reading, standing, now) : null;
+  return { probe, software, releases, listFailed: software !== null && releases.status === 'error', reading, standing, verdict, now };
 }

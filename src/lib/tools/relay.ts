@@ -228,6 +228,8 @@ export type PdsProbe = {
 export type RelayVerdict = {
   tone: 'pass' | 'warn' | 'fail' | 'pending';
   title: string;
+  /** The title without the hostname, for a row that already says which host. */
+  short: string;
   text: string;
   /** Whether the page should explain how to ask for a crawl. */
   explainCrawl: boolean;
@@ -238,6 +240,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
     return {
       tone: 'pending',
       title: `Asking ${results.length} relays about ${host}`,
+      short: `Asking ${results.length} relays`,
       text: 'Each one is asked what it knows about this host.',
       explainCrawl: false,
     };
@@ -254,6 +257,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
     return {
       tone: 'warn',
       title: 'None of the relays answered',
+      short: 'None of the relays answered',
       text: 'That says nothing about the host. Try again in a moment.',
       explainCrawl: false,
     };
@@ -262,6 +266,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
     return {
       tone: 'fail',
       title: `No relay knows ${host}`,
+      short: 'No relay knows this host',
       text:
         (pds?.reachable === false
           ? 'It does not answer as a PDS either, so check the hostname first.'
@@ -273,6 +278,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
     return {
       tone: 'pass',
       title: `${host} is being crawled by ${answered.length === 1 ? 'the relay that answered' : `all ${answered.length} relays`}`,
+      short: `Crawled by ${answered.length === 1 ? 'the relay that answered' : `all ${answered.length} relays`}`,
       text: `Each one is connected and reading its events.${tail}`,
       explainCrawl: false,
     };
@@ -281,6 +287,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
     return {
       tone: 'warn',
       title: `${host} is being crawled by ${active.length} of ${answered.length} relays`,
+      short: `Crawled by ${active.length} of ${answered.length} relays`,
       text: `Apps that read from the others will not see what it writes.${tail}`,
       explainCrawl: stalled.length > 0 || known.length < answered.length,
     };
@@ -288,6 +295,7 @@ export function relayVerdict(host: string, results: RelayResult[], pds: PdsProbe
   return {
     tone: 'fail',
     title: `Relays know ${host}, but none is reading it`,
+    short: 'Known to relays, but none is reading it',
     text:
       (banned && stalled.length === 0
         ? 'It has been refused, which only a relay’s operator can undo.'

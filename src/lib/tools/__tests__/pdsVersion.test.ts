@@ -9,6 +9,7 @@ import {
   decodeDistributionVersion,
   formatReleaseDay,
   formatSpan,
+  isBlueskyHost,
   isPdsSoftwareId,
   pdsVersionBadge,
   pdsVersionVerdict,
@@ -478,4 +479,15 @@ test('dates read as a UTC day, and spans in one unit', () => {
   assert.equal(formatSpan(5 * DAY), '5 days');
   assert.equal(formatSpan(90 * DAY), '3 months');
   assert.equal(formatSpan(800 * DAY), '2 years');
+});
+
+test('Bluesky’s own hosts are told apart from everyone else’s', () => {
+  assert.equal(isBlueskyHost('morel.us-east.host.bsky.network'), true);
+  assert.equal(isBlueskyHost('Porcini.US-West.host.bsky.network.'), true);
+  assert.equal(isBlueskyHost('bsky.social'), true);
+  assert.equal(isBlueskyHost('pds.example.com'), false);
+  assert.equal(isBlueskyHost('eurosky.social'), false);
+  // Only Bluesky's own domain counts, not a lookalike ending in it.
+  assert.equal(isBlueskyHost('evilhost.bsky.network.example.com'), false);
+  assert.equal(isBlueskyHost('myhost.bsky.network'), false);
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { IdentityBundle } from '@/utils/atproto/identity';
 import RepoStatusNotice from './RepoStatusNotice';
 import { DEFAULT_REPO_SECTIONS, sectionHidden } from '@/utils/exploreSections';
@@ -11,6 +11,7 @@ import {
   BadgeCheck,
   CalendarDays,
   ChartColumn,
+  ChevronLeft,
   Eye,
   EyeOff,
   Fingerprint,
@@ -53,17 +54,23 @@ import ScrollHint from './ScrollHint';
 
 /**
  * The page's views, as `?tab=` names them. Each keeps the name it had when
- * it was a tab of its own, though two pairs now share one: a shared link,
- * the account card's rows (AccountChecks) and the iOS app's deep links
- * (DeepLinkRouting.swift) still open the view they always did.
+ * it was a tab of its own, though some now share one: a shared link, the
+ * account card's rows (AccountChecks) and the iOS app's deep links
+ * (DeepLinkRouting.swift) still open the view they always did. The iOS app
+ * opens a repo page on Collections for a name it doesn't know (`checks`,
+ * `handle`, `relays`, `pds`).
  */
 export type RepoViewId =
   | 'collections'
   | 'blobs'
   | 'spaces'
   | 'glance'
+  | 'checks'
   | 'labels'
   | 'visibility'
+  | 'handle'
+  | 'relays'
+  | 'pds'
   | 'identity'
   | 'audit'
   | 'backlinks'
@@ -81,17 +88,24 @@ export interface RepoTab {
 
 /**
  * The folder tabs. Ten ran past the card on anything short of a wide
- * desktop, so two pairs share a folder, switched at the top of its sheet
- * (ViewSwitch): Checks holds the label and visibility checks the account
- * card summarises, and Identity the DID document beside the PLC log of how
- * it came to be. What still doesn't fit waits behind More (TabStrip).
+ * desktop, so some views share a folder. Checks opens on an overview of
+ * every check on the account (ChecksOverview), each row opening that
+ * check's own view, with the way back at the top of it (ChecksBack).
+ * Identity holds the DID document beside the PLC log of how it came to be,
+ * switched at the top of its sheet (ViewSwitch). What still doesn't fit
+ * waits behind More (TabStrip).
  */
 const TABS: readonly RepoTab[] = [
   { id: 'collections', label: 'Collections', icon: FolderTree, views: ['collections'] },
   { id: 'blobs', label: 'Blobs', icon: Images, views: ['blobs'] },
   { id: 'spaces', label: 'Spaces', icon: Layers, views: ['spaces'] },
   { id: 'glance', label: 'Stats', icon: ChartColumn, views: ['glance'] },
-  { id: 'checks', label: 'Checks', icon: ShieldCheck, views: ['labels', 'visibility'] },
+  {
+    id: 'checks',
+    label: 'Checks',
+    icon: ShieldCheck,
+    views: ['checks', 'labels', 'visibility', 'handle', 'relays', 'pds'],
+  },
   { id: 'identity', label: 'Identity', icon: Fingerprint, views: ['identity', 'audit'] },
   { id: 'backlinks', label: 'Backlinks', icon: Link2, views: ['backlinks'] },
   { id: 'graph', label: 'Graph', icon: Orbit, views: ['graph'] },
@@ -111,10 +125,8 @@ const TOOL_TABS: readonly RepoTab[] = [
 export const REPO_TABS = TABS;
 export const REPO_TOOL_TABS = TOOL_TABS;
 
-/** A shared tab's views by the names its switch gives them. */
+/** A switched tab's views by the names its switch gives them. */
 const VIEW_LABELS: Partial<Record<RepoViewId, string>> = {
-  labels: 'Labels',
-  visibility: 'Visibility',
   identity: 'Document',
   audit: 'Log',
 };
@@ -141,6 +153,10 @@ export function RepoTabBadge({ tab, did }: { tab: RepoTab; did: string }) {
 const toolLoading = () => <ToolSkeleton rows={4} />;
 const LabelChecker = dynamic(() => import('@/components/tools/LabelChecker'), { loading: toolLoading });
 const ShadowbanChecker = dynamic(() => import('@/components/tools/ShadowbanChecker'), { loading: toolLoading });
+const HandleDebugger = dynamic(() => import('@/components/tools/HandleDebugger'), { loading: toolLoading });
+const RelayCheck = dynamic(() => import('@/components/tools/RelayCheck'), { loading: toolLoading });
+const PdsVersionCheck = dynamic(() => import('@/components/tools/PdsVersionCheck'), { loading: toolLoading });
+const ChecksOverview = dynamic(() => import('./ChecksOverview'), { loading: toolLoading });
 const Memberships = dynamic(() => import('@/components/tools/Memberships'), { loading: toolLoading });
 const ActivityCalendar = dynamic(() => import('@/components/tools/ActivityCalendar'), { loading: toolLoading });
 // The Stats and Blobs tabs carry the export reader with them.
@@ -362,6 +378,7 @@ export function useRepoTabs(): readonly RepoTab[] {
 
 function TabbedView({ identity }: { identity: IdentityBundle }) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabs = useRepoTabs();
   const { tab, view } = repoTabFor(searchParams.get('tab'), tabs);
@@ -372,15 +389,28 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useFadeOnChange(panelRef, view);
 
-  function openView(id: RepoViewId) {
+  function viewHref(id: RepoViewId): string {
     const next = new URLSearchParams(searchParams.toString());
     // A linking record open beside the Backlinks list belongs to that tab.
     next.delete('peek');
     if (id === 'collections') next.delete('tab');
     else next.set('tab', id);
     const qs = next.toString();
-    router.replace(qs ? `?${qs}` : '?', { scroll: false });
+    return qs ? `${pathname}?${qs}` : pathname;
   }
+
+  function openView(id: RepoViewId) {
+    router.replace(viewHref(id), { scroll: false });
+  }
+
+  // The top of a view's sheet: the way back to the Checks overview from one
+  // check, or the switch between a shared tab's views.
+  const viewSwitch =
+    tab.id === 'checks' ? (
+      view !== 'checks' && <ChecksBack href={viewHref('checks')} />
+    ) : (
+      tab.views.length > 1 && <ViewSwitch tab={tab} view={view} onChange={openView} />
+    );
 
   return (
     <section aria-label="Repository" className="fx-repo">
@@ -402,15 +432,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
               aria-labelledby={`repo-tab-${tab.id}`}
               className="fx-tabpanel"
             >
-              <RepoViewPanel
-                view={view}
-                identity={identity}
-                viewSwitch={
-                  tab.views.length > 1 && (
-                    <ViewSwitch tab={tab} view={view} onChange={openView} did={identity.did} />
-                  )
-                }
-              />
+              <RepoViewPanel view={view} identity={identity} viewSwitch={viewSwitch} hrefFor={viewHref} />
               <ScrollHint page className="fx-scroll-more" />
             </div>
             {menu}
@@ -422,8 +444,8 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
 }
 
 /**
- * One view's contents, in its tab's sheet. `viewSwitch` is the shared tab's
- * switch: an embedded tool has a bar of its own at the top (ToolShell's
+ * One view's contents, in its tab's sheet. `viewSwitch` is what goes at its
+ * top (TabbedView): an embedded tool has a bar of its own there (ToolShell's
  * `heading`), where it starts the row before the link to the tool page;
  * anything else gets a row of its own above it.
  */
@@ -431,12 +453,15 @@ function RepoViewPanel({
   view,
   identity,
   viewSwitch,
+  hrefFor,
 }: {
   view: RepoViewId;
   identity: IdentityBundle;
   viewSwitch?: ReactNode;
+  hrefFor: (view: RepoViewId) => string;
 }) {
   const own = viewSwitch ? <div className="fx-view-switch-row">{viewSwitch}</div> : null;
+  const heading = viewSwitch || undefined;
   switch (view) {
     case 'collections':
       return <CollectionsTab identity={identity} />;
@@ -446,16 +471,36 @@ function RepoViewPanel({
       return <SpacesTab identity={identity} />;
     case 'glance':
       return <RepoStatsTab identity={identity} />;
+    case 'checks':
+      return <ChecksOverview identity={identity} hrefFor={hrefFor} />;
     case 'labels':
       return (
         <div className="fx-tabpanel-tool">
-          <LabelChecker subject={identity.did} heading={viewSwitch || undefined} />
+          <LabelChecker subject={identity.did} heading={heading} />
         </div>
       );
     case 'visibility':
       return (
         <div className="fx-tabpanel-tool">
-          <ShadowbanChecker subject={identity.did} heading={viewSwitch || undefined} />
+          <ShadowbanChecker subject={identity.did} heading={heading} />
+        </div>
+      );
+    case 'handle':
+      return (
+        <div className="fx-tabpanel-tool">
+          <HandleDebugger subject={identity.handle ?? ''} heading={heading} />
+        </div>
+      );
+    case 'relays':
+      return (
+        <div className="fx-tabpanel-tool">
+          <RelayCheck subject={identity.pds ? pdsHostname(identity.pds) : ''} heading={heading} />
+        </div>
+      );
+    case 'pds':
+      return (
+        <div className="fx-tabpanel-tool">
+          <PdsVersionCheck subject={identity.pds ? pdsHostname(identity.pds) : ''} heading={heading} />
         </div>
       );
     case 'identity':
@@ -492,20 +537,30 @@ function RepoViewPanel({
 }
 
 /**
+ * The way back from one check's view to the Checks tab's overview, at the
+ * start of the embedded tool's bar, across from its link to the tool page.
+ */
+function ChecksBack({ href }: { href: string }) {
+  return (
+    <Link href={href} replace scroll={false} prefetch={false} className="fx-btn fx-btn-sm">
+      <ChevronLeft size={13} aria-hidden />
+      All checks
+    </Link>
+  );
+}
+
+/**
  * The switch at the top of a shared tab's sheet, between the views it
- * holds: the site's segmented control (tabs.css says when to use which),
- * each label carrying its check's badge where it has one.
+ * holds: the site's segmented control (tabs.css says when to use which).
  */
 function ViewSwitch({
   tab,
   view,
   onChange,
-  did,
 }: {
   tab: RepoTab;
   view: RepoViewId;
   onChange: (id: RepoViewId) => void;
-  did: string;
 }) {
   return (
     <div role="group" aria-label={`${tab.label} views`} className="fn-segmented fx-view-switch">
@@ -519,7 +574,6 @@ function ViewSwitch({
           className="fn-segmented-option"
         >
           {VIEW_LABELS[id] ?? id}
-          {(id === 'labels' || id === 'visibility') && <CheckNavBadge did={did} check={id} />}
         </button>
       ))}
     </div>
