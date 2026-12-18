@@ -140,90 +140,59 @@ export default function SignedInDevices() {
         </p>
       </div>
 
-      <ul
-        style={{
-          listStyle: 'none',
-          margin: 0,
-          padding: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.5rem',
-        }}
-      >
-        {state.sessions.map((s) => (
-          <li
-            key={s.id}
-            style={{
-              display: 'flex',
-              gap: '0.75rem',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              padding: '0.625rem 0.75rem',
-              background: 'var(--bg-tertiary)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <span style={{ color: 'var(--text-tertiary)', display: 'inline-flex' }}>
-              {s.client === 'extension' ? <Puzzle size={15} /> : <Monitor size={15} />}
-            </span>
-            <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
-              <div style={{ color: 'var(--text-primary)', fontSize: '0.9rem' }}>
-                {s.label ?? (s.client === 'extension' ? 'Aturi extension' : 'Browser')}
-                {s.current && (
-                  <span
-                    style={{
-                      marginLeft: '0.5rem',
-                      fontSize: '0.7rem',
-                      color: 'var(--text-accent)',
-                    }}
-                  >
-                    this one
+      <div>
+        <ul className="settings-list">
+          {state.sessions.map((s) => (
+            <li key={s.id} className="settings-list-item settings-device">
+              <span className="settings-device-icon" aria-hidden>
+                {s.client === 'extension' ? <Puzzle size={15} /> : <Monitor size={15} />}
+              </span>
+              <div className="settings-device-text">
+                <div className="settings-device-name">
+                  <span className="settings-list-title">
+                    {s.label ?? (s.client === 'extension' ? 'Aturi extension' : 'Browser')}
                   </span>
-                )}
+                  {s.current && <span className="settings-pill">this one</span>}
+                </div>
+                <div className="settings-device-meta">
+                  Last used {relativeTime(s.lastSeenAt)}
+                </div>
               </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                Last used {relativeTime(s.lastSeenAt)}
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => void revoke(s.id, s.current)}
-              style={rowButtonStyle()}
-            >
-              {busy === s.id ? <Loader2 size={12} className="explore-spin" /> : null}
-              {s.current ? 'Sign out' : 'End session'}
-            </button>
-          </li>
-        ))}
-      </ul>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void revoke(s.id, s.current)}
+                className="settings-btn is-small"
+              >
+                {busy === s.id ? <Loader2 size={12} className="explore-spin" /> : null}
+                {s.current ? 'Sign out' : 'End session'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {failure && (
-        <p
-          role="alert"
-          style={{
-            margin: '0.75rem 0 0',
-            fontSize: '0.78rem',
-            color: 'var(--danger)',
-          }}
-        >
+        <p role="alert" className="settings-error">
           {failure}
         </p>
       )}
 
-      <button
-        type="button"
-        disabled={busy !== null}
-        onClick={() => void signOutEverywhere()}
-        style={{ ...rowButtonStyle({ danger: true }), marginTop: '0.75rem' }}
-      >
-        {busy === 'all' ? (
-          <Loader2 size={12} className="explore-spin" />
-        ) : (
-          <LogOut size={13} />
-        )}
-        Sign out everywhere
-      </button>
+      <div>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => void signOutEverywhere()}
+          className="settings-btn is-danger"
+        >
+          {busy === 'all' ? (
+            <Loader2 size={14} className="explore-spin" />
+          ) : (
+            <LogOut size={14} />
+          )}
+          Sign out everywhere
+        </button>
+      </div>
     </section>
   );
 }
@@ -247,18 +216,4 @@ function relativeTime(iso: string): string {
 
 function plural(n: number, unit: string): string {
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
-}
-
-function rowButtonStyle(opts?: { danger?: boolean }): React.CSSProperties {
-  return {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    padding: '0.3rem 0.6rem',
-    fontSize: '0.75rem',
-    background: 'transparent',
-    border: `1px solid ${opts?.danger ? 'var(--danger-border)' : 'var(--border-medium)'}`,
-    color: opts?.danger ? 'var(--danger)' : 'var(--text-secondary)',
-    cursor: 'pointer',
-  };
 }
