@@ -8,6 +8,7 @@ import {
   Info,
   Keyboard,
   LayoutPanelTop,
+  Megaphone,
   SlidersHorizontal,
   User,
   type LucideIcon,
@@ -21,9 +22,18 @@ import KeyboardTab from './tabs/KeyboardTab';
 import SectionsTab from './tabs/SectionsTab';
 import WaypointsTab from './tabs/WaypointsTab';
 import RedirectsTab from './tabs/RedirectsTab';
+import ClientsTab from './tabs/ClientsTab';
 import AboutTab from './tabs/AboutTab';
 
-type TabId = 'account' | 'general' | 'keyboard' | 'sections' | 'waypoints' | 'redirects' | 'about';
+type TabId =
+  | 'account'
+  | 'general'
+  | 'keyboard'
+  | 'sections'
+  | 'waypoints'
+  | 'redirects'
+  | 'clients'
+  | 'about';
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'account', label: 'Account', icon: User },
@@ -32,6 +42,7 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'sections', label: 'Sections', icon: LayoutPanelTop },
   { id: 'waypoints', label: 'Waypoints', icon: Compass },
   { id: 'redirects', label: 'Redirects', icon: CornerUpRight },
+  { id: 'clients', label: 'Clients', icon: Megaphone },
   { id: 'about', label: 'About', icon: Info },
 ];
 
@@ -42,6 +53,7 @@ const HASH_TO_TAB: Record<string, TabId> = {
   sections: 'sections',
   waypoints: 'waypoints',
   redirects: 'redirects',
+  clients: 'clients',
   // Custom waypoints were a tab of their own; now the Waypoints tab's last
   // card, which the link scrolls to (HASH_TO_CARD).
   custom: 'waypoints',
@@ -157,14 +169,19 @@ export default function SettingsShell() {
           <h1 className="settings-page-title">{current.label}</h1>
         </div>
         {/* Not on the Account tab: there the sign-in card is the page, and
-            the note's link would only re-select the tab it is on. */}
-        {!did && tab !== 'account' && <LocalModeBanner onSignIn={() => pick('account')} />}
+            the note's link would only re-select the tab it is on. Not on
+            Clients either: nothing there is saved in the browser, so the
+            note would be wrong, and the tab asks for sign-in itself. */}
+        {!did && tab !== 'account' && tab !== 'clients' && (
+          <LocalModeBanner onSignIn={() => pick('account')} />
+        )}
         {tab === 'account' && <AccountTab />}
         {tab === 'general' && <GeneralTab />}
         {tab === 'keyboard' && <KeyboardTab />}
         {tab === 'sections' && <SectionsTab />}
         {tab === 'waypoints' && <WaypointsTab />}
         {tab === 'redirects' && <RedirectsTab />}
+        {tab === 'clients' && <ClientsTab onSignIn={() => pick('account')} />}
         {tab === 'about' && <AboutTab />}
       </div>
     </div>
