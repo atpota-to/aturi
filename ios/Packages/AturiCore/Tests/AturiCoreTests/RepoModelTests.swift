@@ -136,9 +136,6 @@ final class RepoModelTests: XCTestCase {
                 {"links":{"app.bsky.graph.follow":{".subject":{"records":5,"distinct_dids":4}},\
                 "app.bsky.graph.block":{".subject":{"records":3,"distinct_dids":2}}}}
                 """)),
-            ("api.cred.blue/api/score/alice.example", .init(status: 200, body: """
-                {"handle":"alice.example","did":"\(did)","scores":{"combined":540,"bluesky":300,"atproto":240}}
-                """)),
         ]
     }
 
@@ -311,7 +308,7 @@ final class RepoModelTests: XCTestCase {
         XCTAssertEqual(RepoStatusNotice(status: "deleted").headline, "This repo has been deleted.")
         let unknown = RepoStatusNotice(status: "frozen")
         XCTAssertEqual(unknown.headline, "This repo is marked frozen.")
-        XCTAssertEqual(unknown.detail, "Its host refuses record reads while the repo is in this state.")
+        XCTAssertEqual(unknown.detail, "Its host refuses record reads in this state.")
         let missing = RepoStatusNotice(status: nil)
         XCTAssertEqual(missing.status, "inactive")
         XCTAssertEqual(missing.accessibilityLabel, "Repo status: inactive")
@@ -438,8 +435,6 @@ final class RepoModelTests: XCTestCase {
         XCTAssertEqual(model.plcDocument.value??.id, Self.did)
         XCTAssertEqual(model.auditLog.value?.map(\.id), ["bafytwo", "bafyone"])
         XCTAssertEqual(model.backlinkSources.value?.map(\.count), [5, 3])
-        XCTAssertEqual(model.credBlue.value??.scores.combined, 540)
-        XCTAssertEqual(model.credBlueProfileURL?.absoluteString, "https://cred.blue/alice.example")
 
         let stats = model.stats
         XCTAssertEqual(stats?.namespaces, 2)
@@ -457,13 +452,12 @@ final class RepoModelTests: XCTestCase {
 
     func testDegradedReadsLeaveTheRestOfThePageStanding() async {
         var routes = healthyRoutes()
-        routes.removeAll { $0.0.contains("links/all") || $0.0.contains("cred.blue") || $0.0.contains("getProfile") || $0.0.contains("getLatestCommit") }
+        routes.removeAll { $0.0.contains("links/all") || $0.0.contains("getProfile") || $0.0.contains("getLatestCommit") }
         let model = makeModel(RepoRoutedTransport(routes))
         await model.load().value
 
         XCTAssertNotNil(model.identity.value)
         XCTAssertEqual(model.backlinkSources.errorMessage, "Backlinks unavailable (constellation).")
-        XCTAssertNil(model.credBlue.value ?? nil)
         XCTAssertNil(model.profile.value ?? nil, "no AppView profile means no card")
         XCTAssertNil(model.headRev.value ?? nil)
         XCTAssertEqual(model.stats?.collections, 4)
@@ -498,7 +492,7 @@ final class RepoModelTests: XCTestCase {
         XCTAssertEqual(facts?.handleVerified, true)
 
         XCTAssertTrue(model.collections.errorMessage?.contains("RepoTakendown") ?? false)
-        XCTAssertEqual(model.collectionsInactiveNotice, "No collections to list: this repo is takendown and its PDS refuses record reads.")
+        XCTAssertEqual(model.collectionsInactiveNotice, "No collections: this repo has been taken down.")
         XCTAssertTrue(model.groups.isEmpty)
         XCTAssertNil(model.collectionsStatusLabel)
 
@@ -529,6 +523,7 @@ final class RepoModelTests: XCTestCase {
         XCTAssertNil(model.statusFacts?.rev, "the relay answered 404")
         XCTAssertEqual(model.statusFacts?.revNote(), "no rev available")
         XCTAssertNil(model.headRev.value ?? nil)
+        XCTAssertEqual(model.collectionsInactiveNotice, "No collections: this repo is deactivated.")
     }
 
     func testUnresolvableInputFailsIdentityOnly() async {
@@ -540,12 +535,44 @@ final class RepoModelTests: XCTestCase {
         XCTAssertEqual(model.identity.errorMessage, "Could not resolve nobody.example")
         XCTAssertEqual(
             model.notFoundMessage,
-            "We tried to resolve \"nobody.example\" and the AT Protocol resolver returned: Could not resolve nobody.example. Try a handle, DID, or AT URI below."
+            "We couldn\u{2019}t find an account for \u{201C}nobody.example\u{201D}. Check the spelling, or try a DID or an at:// URI below."
         )
         XCTAssertNil(model.stats)
         XCTAssertNil(model.did)
         XCTAssertTrue(model.groups.isEmpty)
         if case .idle = model.collections {} else { XCTFail("collections never start without an identity") }
+    }
+
+    func testMalformedInputFailsWithoutARequest() async {
+        for input in ["coffee cake", "!!!@@@", "not a uri"] {
+            let transport = RepoRoutedTransport(healthyRoutes())
+            let model = makeModel(transport, input: input)
+            XCTAssertTrue(model.isMalformedInput, input)
+            await model.load().value
+            XCTAssertNotNil(model.identity.errorMessage, input)
+            XCTAssertEqual(transport.urls, [], "\(input) never reaches the network")
+        }
+    }
+
+    func testMalformedInputMessagesNameTheProblem() async {
+        let spaced = makeModel(RepoRoutedTransport([]), input: "coffee cake")
+        await spaced.load().value
+        XCTAssertEqual(
+            spaced.notFoundMessage,
+            "Handles can\u{2019}t contain spaces. Full-text search isn\u{2019}t supported; enter a handle (alice.bsky.social), a DID or an at:// URI."
+        )
+        let symbols = makeModel(RepoRoutedTransport([]), input: "!!!@@@")
+        await symbols.load().value
+        XCTAssertEqual(
+            symbols.notFoundMessage,
+            "\u{201C}!!!@@@\u{201D} isn\u{2019}t a valid handle or DID. Handles look like alice.bsky.social."
+        )
+    }
+
+    func testWellFormedInputIsNotMalformed() async {
+        for input in ["alice.bsky.social", "@alice.bsky.social", "did:plc:abc"] {
+            XCTAssertFalse(makeModel(RepoRoutedTransport([]), input: input).isMalformedInput, input)
+        }
     }
 
     func testDidWebSkipsThePlcDirectory() async {

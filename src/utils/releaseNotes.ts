@@ -49,6 +49,47 @@ export type Release = {
 /** Newest first. The order here is the order readers see. */
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-field-notes',
+    label: 'December 2026',
+    entries: [
+      {
+        id: 'field-notes',
+        title: 'A new look',
+        body: 'Every page has a new design: paper and ink, folder tabs, eight colour schemes in light and dark, and a toolbar along the bottom of the screen on phones. The theme now follows your device until you choose one in Settings.',
+        href: '/account',
+        linkLabel: 'Open Settings',
+      },
+      {
+        id: 'tools',
+        title: 'Tools',
+        body: 'Twenty small checks for the network, from a handle debugger and a label checker to a record validator, an XRPC console and a live stream monitor. Most of them also open inside the Explorer, next to the account or record they read.',
+        href: '/tools',
+        linkLabel: 'Open the tools',
+      },
+      {
+        id: 'explorer',
+        title: 'A steadier Explorer',
+        body: 'An account keeps one sidebar while you move between its collections and records, records open beside their list, and every account has a Graph of who it talks to, label and visibility checks, and a full-screen view of any thread.',
+        href: '/explore',
+        linkLabel: 'Open the Explorer',
+      },
+      {
+        id: 'app',
+        title: 'Aturi for iPhone and iPad',
+        body: 'The Explorer, the tools and the waypoint picker in an app, with aturi.to links opening straight in it. The app also brings the browser extension to Safari: on iPhone and iPad, and on the Mac through a small companion app.',
+        href: '/extension',
+        linkLabel: 'Get the app',
+      },
+      {
+        id: 'waypoints',
+        title: 'Waypoints',
+        body: 'The universal links page is now Waypoints: the links, plus the MIT packages and the keyless API that put the same app picker in your own app. Old /links addresses still work.',
+        href: '/waypoints',
+        linkLabel: 'Open Waypoints',
+      },
+    ],
+  },
+  {
     id: '2026-08-space-admin',
     label: 'August 2026',
     entries: [

@@ -8,9 +8,9 @@
  *
  * Custom waypoints live in groups too — they can be moved into any group
  * the user wants, not pinned to a "Custom" bucket. New customs that
- * haven't been added to a group yet (e.g. just created from the Custom
- * tab) get appended to a default `custom` group automatically by the
- * preferences provider.
+ * haven't been added to a group yet (e.g. just created in the Waypoints
+ * tab's Custom waypoints card) get appended to a default `custom` group
+ * automatically by the preferences provider.
  */
 
 import { Globe } from 'lucide-react';

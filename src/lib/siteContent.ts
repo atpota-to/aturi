@@ -121,7 +121,7 @@ export const ABOUT_PAGE: ContentPage = {
       blocks: [
         {
           kind: 'p',
-          text: 'Five surfaces share one catalog of clients and one URI parser, so they never disagree about where a record can be opened:',
+          text: 'Each part shares one catalog of clients and one URI parser, so none of them disagrees about where a record can be opened:',
         },
         {
           kind: 'ul',
@@ -129,7 +129,9 @@ export const ABOUT_PAGE: ContentPage = {
             '**Universal links.** Drop an `aturi.to/…` URL into a DM, a footer or a bio. The recipient lands on a preview of the record and picks which Atmosphere client to open it in. No login, no client lock-in.',
             '**The [Atmosphere Explorer](/explore).** Browse any account\'s PDS: every collection, every record, identity history, the PLC audit log, inbound backlinks, trending lexicons, and a live view of the firehose. Sign in with atproto OAuth to edit records in your own repo.',
             '**A [browser extension](/extension)** for Chrome, Firefox and Safari. Jump from a post in one client to the same post in another in one click, or flip on auto-redirect and have links rewritten to your preferred client before they load.',
-            '**The [waypoints packages](/docs).** The same catalog, link builders and URI resolution the other three run on, published to npm as `@aturi.to/waypoints` (zero runtime dependencies) and `@aturi.to/waypoints-react`, both MIT-licensed, so any app can add the same picker.',
+            '**The [waypoints packages](/docs).** The same catalog, link builders and URI resolution the rest run on, published to npm as `@aturi.to/waypoints` (zero runtime dependencies) and `@aturi.to/waypoints-react`, both MIT-licensed, so any app can add the same picker.',
+            '**[Tools](/tools).** Small single-purpose checks: a handle debugger, label and visibility checks, a record validator, an XRPC console, a live stream monitor and more. Most of them also open inside the Explorer, next to the account or record they read.',
+            '**The Aturi app** for iPhone and iPad, with the Explorer and the tools built in, and aturi.to links that open straight in it. It carries the Safari extension, as a small companion app does on the Mac.',
             '**The [Atmosphere MCP](/mcp).** The same reads, as tools an AI agent can call: resolve a link, read any repository, trace backlinks across every app, sample Jetstream. Keyless, read-only, and in beta.',
           ],
         },
@@ -159,7 +161,7 @@ export const ABOUT_PAGE: ContentPage = {
         },
         {
           kind: 'p',
-          text: 'Your personalization — waypoint groups, ordering, pins, custom waypoints, colour scheme — is written to a `to.aturi.actor.preferences/self` record in your own repository, not to a server here. Move to a different PDS and it moves with you. The browser extension makes no background network calls at all and keeps its preferences in local storage. The [Terms and Privacy Policy](/terms) spell out what each surface touches.',
+          text: 'Your personalization — waypoint groups, ordering, pins, custom waypoints, color scheme — is written to a `to.aturi.actor.preferences/self` record on your own PDS, not to a server here. Where your PDS supports atproto spaces it lives in a private space only your account can read; otherwise it is a public record in your repository. Move to a different PDS and it moves with you. The browser extension makes no background network calls at all and keeps its preferences in local storage. The [Terms and Privacy Policy](/terms) spell out what each surface touches.',
         },
       ],
     },
@@ -203,7 +205,7 @@ export const CONTACT_PAGE: ContentPage = {
       blocks: [
         {
           kind: 'p',
-          text: 'Do not open a public issue for a vulnerability. Report it privately through [GitHub Security Advisories](https://github.com/atpota-to/aturi/security/advisories/new), or email `aturi@atpota.to`. Expect an acknowledgement within a week; if you hear nothing after that, DM [@aturi.to on Bluesky](https://bsky.app/profile/aturi.to) referencing the report without describing the issue publicly.',
+          text: 'Do not open a public issue for a vulnerability. Report it privately through [GitHub Security Advisories](https://github.com/atpota-to/aturi/security/advisories/new), or email [aturi@atpota.to](mailto:aturi@atpota.to). Expect an acknowledgement within a week; if you hear nothing after that, DM [@aturi.to on Bluesky](https://bsky.app/profile/aturi.to) referencing the report without describing the issue publicly.',
         },
       ],
     },
@@ -213,12 +215,12 @@ export const CONTACT_PAGE: ContentPage = {
       blocks: [
         {
           kind: 'p',
-          text: 'For anything that is not a bug, a feature or a vulnerability — press, takedown requests, questions about the packages, or wanting to add a client to the waypoint catalog — email `contact@aturi.to`.',
+          text: 'For anything that is not a bug, a feature or a vulnerability — press, takedown requests, or questions about the packages — email [contact@aturi.to](mailto:contact@aturi.to).',
         },
         {
           kind: 'ul',
           items: [
-            'Email: `contact@aturi.to` (general) · `aturi@atpota.to` (security)',
+            'Email: [contact@aturi.to](mailto:contact@aturi.to) (general) · [aturi@atpota.to](mailto:aturi@atpota.to) (security)',
             'Bluesky: [@aturi.to](https://bsky.app/profile/aturi.to)',
             'Maintainer: [dame](https://atpota.to)',
             'Source: [github.com/atpota-to/aturi](https://github.com/atpota-to/aturi)',
@@ -226,7 +228,7 @@ export const CONTACT_PAGE: ContentPage = {
         },
         {
           kind: 'p',
-          text: 'To add a client to the waypoint catalog, an issue or a pull request is better than an email — the catalog lives in one file and the [developer docs](/docs) describe its shape.',
+          text: 'To add a client to the waypoint catalog, open an [Add a waypoint issue](https://github.com/atpota-to/aturi/issues/new?template=add-waypoint.yml), or a pull request if you would rather add it yourself: the catalog lives in one file, and [CONTRIBUTING](https://github.com/atpota-to/aturi/blob/main/CONTRIBUTING.md#adding-a-waypoint) describes its shape. Email works too.',
         },
       ],
     },
@@ -264,7 +266,7 @@ export const HOME_PAGE: ContentPage = {
             '`aturi.to/{handle}` — a profile, e.g. [aturi.to/aturi.to](/aturi.to)',
             '`aturi.to/profile/{handle}/post/{rkey}` — a Bluesky post',
             '`aturi.to/{handle}/{collection}/{rkey}` — any record in any lexicon',
-            'More detail at [/links](/links).',
+            'More detail at [/waypoints](/waypoints).',
           ],
         },
       ],

@@ -1,223 +1,157 @@
 /**
- * Resolving a space authority from its DID document.
+ * What a space client needs to learn from DID documents, and whether a host
+ * can serve spaces at all.
  *
- * A space authority publishes two optional entries that a space client needs
- * before it can talk to the space at all:
+ * In the beta, a space's host is simply its authority's PDS: the `#atproto_pds`
+ * service in the authority's DID document. The alpha's optional
+ * `#atproto_space_host` service and `#atproto_space` signing key are gone, and
+ * credentials are signed with the authority's ordinary `#atproto` key.
  *
- *   - service `#atproto_space_host`  — where space-host requests go
- *   - verificationMethod `#atproto_space` — the key that signs space credentials
- *
- * Both are optional and both fall back to the account's ordinary atproto
- * entries (`#atproto_pds` and `#atproto`). An authority hosted on a PDS — which
- * is every simplespace authority — publishes neither, so in practice the
- * fallbacks are the common path and the dedicated entries are the exception.
- *
- * Note the space host is *not* the same thing as the audience a delegation
- * token is addressed to. That audience is always the literal
- * `{authorityDid}#atproto_space_host` whether or not the entry exists; the
- * authority derives it itself and the client never constructs it.
+ * The one new entry is per *member*, not per authority: `#atproto_kem`, a P-256
+ * key each account's PDS publishes so a reader can request a response MAC only
+ * that PDS can produce (see ./spaceSignature). Hosts are publishing these to
+ * PLC gradually, so an account without one is normal for now, not an error.
  */
 
-import { fetchDidDocument, type DidDocument } from '../didResolver';
+import { extractPdsEndpoint, fetchDidDocument, type DidDocument } from '../didResolver';
 import { TTLMap } from './cache';
-import { getServerHealth } from './pdsServer';
+import { getServerHealth, normalizePdsBase } from './pdsServer';
 
 export type SpaceAuthority = {
   did: string;
-  /** Where space-host requests go. */
+  /** Where space-host requests go: the authority's PDS. */
   spaceHost: string;
-  /**
-   * True when spaceHost came from a dedicated #atproto_space_host entry
-   * rather than the #atproto_pds fallback.
-   */
-  dedicatedHost: boolean;
-  /** Which verification method signs this authority's credentials. */
-  spaceKeyId: '#atproto' | '#atproto_space';
-  spaceKeyMultibase: string | null;
 };
 
-const SPACE_HOST_FRAGMENT = '#atproto_space_host';
-const PDS_FRAGMENT = '#atproto_pds';
-const SPACE_KEY_FRAGMENT = '#atproto_space';
-const SIGNING_KEY_FRAGMENT = '#atproto';
+const KEM_FRAGMENT = '#atproto_kem';
 
 /**
- * DID documents spell entry ids either as a bare fragment (`#atproto_pds`, the
- * PLC directory's form) or fully qualified (`did:plc:…#atproto_pds`, common in
+ * DID documents spell entry ids either as a bare fragment (`#atproto_kem`, the
+ * PLC directory's form) or fully qualified (`did:plc:…#atproto_kem`, common in
  * did:web documents). Match on the fragment either way.
  */
 function hasFragment(id: string | undefined, fragment: string): boolean {
   return typeof id === 'string' && (id === fragment || id.endsWith(fragment));
 }
 
-/**
- * Resolve the space host endpoint, preferring a dedicated `#atproto_space_host`
- * service and falling back to the account's PDS. Written to mirror
- * `extractPdsEndpoint` in ../didResolver — find, truthy-check, warn, null.
- */
-export function extractSpaceHost(
-  didDoc: DidDocument,
-): { endpoint: string | null; dedicated: boolean } {
-  try {
-    const dedicated = didDoc.service?.find((s) => hasFragment(s.id, SPACE_HOST_FRAGMENT));
-    if (dedicated?.serviceEndpoint) {
-      return { endpoint: stripTrailingSlash(dedicated.serviceEndpoint), dedicated: true };
-    }
-
-    const pds = didDoc.service?.find(
-      (s) => hasFragment(s.id, PDS_FRAGMENT) || s.type === 'AtprotoPersonalDataServer',
-    );
-    if (pds?.serviceEndpoint) {
-      return { endpoint: stripTrailingSlash(pds.serviceEndpoint), dedicated: false };
-    }
-
-    console.warn('No space host or PDS endpoint found in DID document');
-    return { endpoint: null, dedicated: false };
-  } catch (error) {
-    console.error('Failed to extract space host:', error);
-    return { endpoint: null, dedicated: false };
-  }
+/** The `#atproto_kem` multikey a DID document publishes, or null. */
+export function extractKemKey(didDoc: DidDocument): string | null {
+  const method = didDoc.verificationMethod?.find((vm) => hasFragment(vm.id, KEM_FRAGMENT));
+  return method?.publicKeyMultibase ?? null;
 }
 
 /**
- * Resolve the key that verifies this authority's space credentials. The id is
- * returned alongside the key material so the UI can show whether the authority
- * publishes a dedicated space key or signs with its ordinary atproto key.
- *
- * `#atproto_space` is checked first, and the check is order-sensitive rather
- * than merely preferential: `…#atproto_space` does not end in `#atproto`, so
- * the two tests are disjoint, but the dedicated entry must still win when both
- * are published.
+ * Resolved documents are the same for the whole life of a page and are read on
+ * every space route, so they are cached for the 30 minutes the DID→handle cache
+ * uses. Only successes are cached: a transient PLC failure should not pin an
+ * authority as unreachable.
  */
-export function extractSpaceKey(
-  didDoc: DidDocument,
-): { id: '#atproto' | '#atproto_space'; multibase: string | null } | null {
-  try {
-    const dedicated = didDoc.verificationMethod?.find((vm) =>
-      hasFragment(vm.id, SPACE_KEY_FRAGMENT),
-    );
-    if (dedicated) {
-      return { id: SPACE_KEY_FRAGMENT, multibase: dedicated.publicKeyMultibase ?? null };
-    }
+const DOC_TTL = 30 * 60_000;
+const docCache = new TTLMap<string, DidDocument>(DOC_TTL);
+const docInflight = new Map<string, Promise<DidDocument | null>>();
 
-    const signing = didDoc.verificationMethod?.find((vm) =>
-      hasFragment(vm.id, SIGNING_KEY_FRAGMENT),
-    );
-    if (signing) {
-      return { id: SIGNING_KEY_FRAGMENT, multibase: signing.publicKeyMultibase ?? null };
-    }
-
-    console.warn('No space signing key found in DID document');
-    return null;
-  } catch (error) {
-    console.error('Failed to extract space key:', error);
-    return null;
-  }
-}
-
-function stripTrailingSlash(value: string): string {
-  return value.replace(/\/+$/, '');
-}
-
-/**
- * A resolved authority is the same shape for the whole life of a page and is
- * read on every space route, so it is cached for the same 30 minutes the
- * DID→handle cache uses. Only successes are cached: a transient PLC failure
- * should not pin an authority as unreachable.
- */
-const AUTHORITY_TTL = 30 * 60_000;
-const authorityCache = new TTLMap<string, SpaceAuthority>(AUTHORITY_TTL);
-const authorityInflight = new Map<string, Promise<SpaceAuthority | null>>();
-
-/**
- * Resolve a space authority DID to everything a space client needs to address
- * it. Returns null on any failure — an unresolvable DID document, a document
- * with no reachable endpoint — so callers keep their "unknown" state rather
- * than treating a lookup failure as a missing space.
- */
-export async function resolveSpaceAuthority(did: string): Promise<SpaceAuthority | null> {
+async function resolveDidDocument(did: string, noCache = false): Promise<DidDocument | null> {
   if (!did || !did.startsWith('did:')) return null;
+  if (!noCache) {
+    const cached = docCache.get(did);
+    if (cached) return cached;
+    const existing = docInflight.get(did);
+    if (existing) return existing;
+  }
 
-  const cached = authorityCache.get(did);
-  if (cached) return cached;
-  const existing = authorityInflight.get(did);
-  if (existing) return existing;
-
-  const pending = (async (): Promise<SpaceAuthority | null> => {
-    const didDoc = await fetchDidDocument(did);
-    if (!didDoc) return null;
-
-    const { endpoint, dedicated } = extractSpaceHost(didDoc);
-    if (!endpoint) return null;
-
-    const key = extractSpaceKey(didDoc);
-    const authority: SpaceAuthority = {
-      did,
-      spaceHost: endpoint,
-      dedicatedHost: dedicated,
-      spaceKeyId: key?.id ?? SIGNING_KEY_FRAGMENT,
-      spaceKeyMultibase: key?.multibase ?? null,
-    };
-    authorityCache.set(did, authority);
-    return authority;
-  })()
+  const pending = fetchDidDocument(did)
+    .then((doc) => {
+      if (doc) docCache.set(did, doc);
+      return doc;
+    })
     .catch(() => null)
     .finally(() => {
-      authorityInflight.delete(did);
+      docInflight.delete(did);
     });
-
-  authorityInflight.set(did, pending);
+  docInflight.set(did, pending);
   return pending;
 }
 
+/**
+ * Resolve a space authority DID to the host that answers for the space.
+ * Returns null on any failure — an unresolvable DID document, a document with
+ * no PDS — so callers keep their "unknown" state rather than treating a lookup
+ * failure as a missing space.
+ */
+export async function resolveSpaceAuthority(did: string): Promise<SpaceAuthority | null> {
+  const doc = await resolveDidDocument(did);
+  if (!doc) return null;
+  const endpoint = extractPdsEndpoint(doc);
+  if (!endpoint) return null;
+  return { did, spaceHost: endpoint.replace(/\/+$/, '') };
+}
+
+/**
+ * A member's `#atproto_kem` key, or null when their document has none yet.
+ * `refresh` bypasses the cache, for the one retry after a MAC fails — the
+ * likeliest innocent cause of which is a key the account has since rotated.
+ */
+export async function resolveKemKey(did: string, refresh = false): Promise<string | null> {
+  const doc = await resolveDidDocument(did, refresh);
+  return doc ? extractKemKey(doc) : null;
+}
+
 /* -------------------------------------------------------------------------- *
- * Does this host run the spaces alpha?
+ * Does this host serve spaces?
  * -------------------------------------------------------------------------- */
-
-/**
- * The `_health` version string the spaces-capable PDS build reports.
- *
- * The reference PDS normally reports a commit hash here (bsky.social answers
- * `88465e21…`); the spaces build reports this name instead. It is the only
- * capability signal in the protocol that can be read *before* signing in —
- * OAuth authorization-server metadata says nothing about spaces, and
- * `scopes_supported` is a fixed list that never enumerates the dynamic atproto
- * scopes — so it is what tells a visitor whether their server can do this at
- * all, rather than making them find out from a grant that came back empty.
- */
-const SPACES_PDS_VERSION = 'permissioned-data';
-
-/**
- * The hosted alpha PDS, named in the copy that has to tell someone their own
- * server can't do this yet. During the alpha this is the only host running the
- * spaces build; when that stops being true the mention is stale but harmless,
- * because nothing branches on it — the capability check below is the thing
- * that decides, and it asks the host itself.
- */
-export const SPACES_ALPHA_PDS = 'spaces-alpha.host.bsky.network';
 
 const SPACES_PDS_TTL = 10 * 60_000;
 const spacesPdsCache = new TTLMap<string, boolean>(SPACES_PDS_TTL);
 
 /**
- * Whether a PDS runs a spaces-capable build.
+ * Whether a PDS serves the `com.atproto.space.*` methods.
  *
- * Unreachable, 404, or any other failure answers `false`: `_health` is a
- * convenience endpoint rather than a lexicon method, so a host that doesn't
- * serve it tells us nothing, and "we couldn't confirm" and "no" lead to the
- * same advice. Callers that need to distinguish those should say so in their
- * copy rather than asking this to carry a third state.
+ * Nothing in atproto advertises this before sign-in — OAuth server metadata
+ * says nothing about spaces — so it is inferred, two ways:
+ *
+ *   1. The reference PDS's `_health` reports a `spacesMigration` object on every
+ *      build that has spaces. That is a property of the software, not of the
+ *      lexicon, so it is the cheap first check and not the only one.
+ *   2. Otherwise, ask a space method a malformed question. A host that has the
+ *      method rejects the parameter or the missing credential in its own words;
+ *      a host that doesn't forwards an unknown method to the AppView, which
+ *      refuses it as `AuthMissing`, or answers that the method doesn't exist.
+ *      This is what catches non-reference implementations.
+ *
+ * Any failure answers `false`. "We couldn't confirm" and "no" lead to the same
+ * advice, and callers that need to tell them apart should say so in their copy
+ * rather than asking this to carry a third state.
  */
 export async function pdsSupportsSpaces(pds: string): Promise<boolean> {
   if (!pds) return false;
-  const cached = spacesPdsCache.get(pds);
+  const base = normalizePdsBase(pds);
+  const cached = spacesPdsCache.get(base);
   if (cached !== undefined) return cached;
-  try {
-    const health = await getServerHealth(pds);
-    const supported = health.version === SPACES_PDS_VERSION;
-    spacesPdsCache.set(pds, supported);
-    return supported;
-  } catch {
-    return false;
-  }
+
+  const supported = await (async () => {
+    try {
+      const health = (await getServerHealth(base)) as { spacesMigration?: unknown };
+      if (health && typeof health.spacesMigration === 'object' && health.spacesMigration) {
+        return true;
+      }
+    } catch {
+      // Not every PDS serves `_health`; fall through to the probe.
+    }
+    try {
+      const res = await fetch(`${base}/xrpc/com.atproto.space.getSpace?space=-`, {
+        headers: { accept: 'application/json' },
+        redirect: 'error',
+      });
+      if (res.status === 404 || res.status === 501) return false;
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      const error = typeof body?.error === 'string' ? body.error : '';
+      if (!error || error === 'AuthMissing' || error === 'MethodNotImplemented') return false;
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  spacesPdsCache.set(base, supported);
+  return supported;
 }

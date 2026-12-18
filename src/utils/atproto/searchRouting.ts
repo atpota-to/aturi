@@ -6,7 +6,7 @@
  */
 
 import { encodeRepo, explorePathFromAtUri, spaceExplorePathFromSegments } from './urls';
-import { SPACE_MARKER } from './spaceUri';
+import { SPACE_MARKER, SPACE_URI_PREFIX } from './spaceUri';
 import { pdsHostname } from './pdsServer';
 import { matchSupportedUrl } from '../reverseParsers';
 import type { ParsedURI } from '../uriParser';
@@ -102,7 +102,7 @@ function explorePathFromAturiUrl(url: URL): string | null {
  */
 function looksLikeBarePdsHostname(input: string): boolean {
   if (input.includes('/')) return false;
-  if (input.startsWith('did:') || input.startsWith('at://')) return false;
+  if (input.startsWith('did:') || input.startsWith('at:')) return false;
   if (!/^pds\.[^\s.]+\.[^\s.]+/i.test(input)) return false;
   return true;
 }
@@ -124,8 +124,9 @@ export function resolveSearchTarget(rawInput: string): SearchTarget | null {
   // 1. at:// URIs — drill down as far as the URI allows. `explorePathFromAtUri`
   //    already walks the same repo → collection → rkey ladder, and it is the
   //    only place that knows the permissioned-space grammar, so routing goes
-  //    through it rather than re-deriving the ladder here.
-  if (v.startsWith('at://')) {
+  //    through it rather than re-deriving the ladder here. Space addresses
+  //    have their own `at:space/` prefix and take the same route.
+  if (v.startsWith('at://') || v.startsWith(SPACE_URI_PREFIX)) {
     const path = explorePathFromAtUri(v);
     return path ? match(path) : null;
   }

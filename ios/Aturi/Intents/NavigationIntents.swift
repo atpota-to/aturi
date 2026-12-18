@@ -1,10 +1,11 @@
 import AppIntents
 
-/* The tab bar as an App Enum, so a shortcut can name a tab and Siri can
-   take one in a phrase ("Open Lexicons in Aturi"). */
-extension Tab: AppEnum {
+/* The app's sections as an App Enum, so a shortcut can name one and Siri
+   can take one in a phrase ("Open Lexicons in Aturi"). Links and Lexicons
+   are no longer tabs but stay here, landing inside Explore. */
+extension AppSection: AppEnum {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Section", synonyms: ["Tab"])
-    static let caseDisplayRepresentations: [Tab: DisplayRepresentation] = [
+    static let caseDisplayRepresentations: [AppSection: DisplayRepresentation] = [
         .explore: DisplayRepresentation(
             title: "Explore",
             subtitle: "The Atmosphere Explorer",
@@ -20,10 +21,25 @@ extension Tab: AppEnum {
             subtitle: "Every lexicon in the Atmosphere",
             image: DisplayRepresentation.Image(systemName: "book.closed")
         ),
+        .tools: DisplayRepresentation(
+            title: "Tools",
+            subtitle: "Handle, record, feed and network checks",
+            image: DisplayRepresentation.Image(systemName: "wrench.and.screwdriver")
+        ),
+        .profile: DisplayRepresentation(
+            title: "Profile",
+            subtitle: "Your own repo",
+            image: DisplayRepresentation.Image(systemName: "person.crop.circle")
+        ),
         .settings: DisplayRepresentation(
             title: "Settings",
-            subtitle: "Waypoints, redirects and your account",
+            subtitle: "Waypoints, redirects and appearance",
             image: DisplayRepresentation.Image(systemName: "gearshape")
+        ),
+        .account: DisplayRepresentation(
+            title: "Account",
+            subtitle: "Sign in and sync your settings",
+            image: DisplayRepresentation.Image(systemName: "person.crop.circle")
         ),
     ]
 }
@@ -31,14 +47,14 @@ extension Tab: AppEnum {
 struct OpenSectionIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Section in Aturi"
     static let description = IntentDescription(
-        "Opens Aturi on one of its tabs, Explore, Links, Lexicons or Settings, back at the top of the tab.",
+        "Opens Aturi on a section: Explore, Links, Lexicons, Tools, Profile, Settings or Account.",
         categoryName: "Navigation",
-        searchKeywords: ["tab", "explore", "links", "lexicons", "settings"]
+        searchKeywords: ["tab", "explore", "links", "lexicons", "tools", "profile", "settings", "account"]
     )
     static let openAppWhenRun = true
 
     @Parameter(title: "Section", requestValueDialog: "Which section?")
-    var section: Tab
+    var section: AppSection
 
     static var parameterSummary: some ParameterSummary {
         Summary("Open \(\.$section) in Aturi")
@@ -46,9 +62,7 @@ struct OpenSectionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let router = AppEnvironment.shared.router
-        router.popToRoot(section)
-        router.select(section)
+        AppEnvironment.shared.router.show(section)
         return .result()
     }
 }

@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Pin, X } from 'lucide-react';
+import SegmentThumb from '@/components/SegmentThumb';
 import {
   applyTheme,
   getStoredTheme,
-  isTheme,
+  getThemeChoice,
   setStoredTheme,
   THEME_STORAGE_KEY,
-  type Theme,
-  DEFAULT_THEME,
+  type ThemeChoice,
 } from '@/lib/theme';
 import {
   applyColorScheme,
@@ -81,16 +81,12 @@ function UpdatesCard() {
     <section className="settings-card">
       <div className="settings-card-head">
         <h2 className="settings-card-title">Updates</h2>
-        <p className="settings-card-sub">
-          When Aturi ships something new — a client joining the catalog, a new
-          feature — it can tell you about it the next time you visit.
-        </p>
       </div>
 
       <Toggle
         id="announce-releases"
         label="Announce new releases"
-        description="Show a summary of what changed the first time you visit after an update. The bell in the header always keeps the notes available, whether this is on or off."
+        description="Show what changed on your first visit after an update. The bell keeps the notes either way."
         checked={prefs.announceReleases}
         onChange={(next) => update((p) => ({ ...p, announceReleases: next }))}
       />
@@ -103,13 +99,6 @@ function AppearanceCard() {
     <section className="settings-card">
       <div className="settings-card-head">
         <h2 className="settings-card-title">Appearance</h2>
-        <p className="settings-card-sub">
-          Pick a color scheme, flip it between dark and light, tune the text
-          size, and dial in accessibility options. The page chrome and accent
-          palette move together; explorer panels, embeds, and the home strip
-          all follow. Choose which explorer sections appear (and in what
-          order) under the <strong>Sections</strong> tab.
-        </p>
       </div>
       <ColorSchemePicker />
       <ThemePicker />
@@ -132,9 +121,8 @@ function ExplorerCard() {
       <div className="settings-card-head">
         <h2 className="settings-card-title">Explorer</h2>
         <p className="settings-card-sub">
-          Pin lexicons (or entire NSID groups like <code>app.bsky.feed.*</code>)
-          from any repo&apos;s collections tab to surface them at the top of the
-          list. Useful for jumping straight to the records you touch most.
+          Pinned lexicons and groups (<code>app.bsky.feed.*</code>) sit at the
+          top of a repo&apos;s Collections tab.
         </p>
       </div>
 
@@ -144,23 +132,17 @@ function ExplorerCard() {
             Show pinned section on
           </span>
           <span className="settings-toggle-label-sub">
-            <em>My repo</em> shows the Pinned section only on your own account
-            page. <em>Every repo</em> bubbles a single shared list up on
-            every page that has a match. <em>Separate</em> lets you keep
-            two different lists: one for your repo, another for everyone
-            else&apos;s.
+            <em>My repo</em>: your account only. <em>Every repo</em>: one list
+            everywhere. <em>Separate</em>: one list for yours, one for
+            everyone else&apos;s.
           </span>
         </div>
         <div
           role="radiogroup"
           aria-label="Pin scope"
-          style={{
-            display: 'inline-flex',
-            border: '1px solid var(--border-medium)',
-            overflow: 'hidden',
-            flexShrink: 0,
-          }}
+          className="settings-seg"
         >
+          <SegmentThumb active={prefs.pinScope} />
           {(
             [
               { value: 'own', label: 'my repo' },
@@ -176,18 +158,7 @@ function ExplorerCard() {
                 role="radio"
                 aria-checked={active}
                 onClick={() => pickScope(value)}
-                style={{
-                  padding: '0.4rem 0.875rem',
-                  fontSize: '0.85rem',
-                  background: active ? 'var(--accent-forest)' : 'transparent',
-                  color: active ? 'var(--text-on-accent)' : 'var(--text-secondary)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'background 0.2s ease, color 0.2s ease',
-                  textTransform: 'lowercase',
-                  letterSpacing: '0.02em',
-                  fontFamily: 'var(--font-serif)',
-                }}
+                className={`settings-seg-option ${active ? 'is-active' : ''}`}
               >
                 {label}
               </button>
@@ -199,7 +170,6 @@ function ExplorerCard() {
       <Toggle
         id="collections-collapse-default"
         label="Start lexicon groups collapsed"
-        description="When on, every group on the explorer's Collections tab starts folded. Use the toggle next to the filter bar to flip everything at once."
         checked={prefs.collectionGroupsCollapsedByDefault}
         onChange={(next) =>
           update((p) => ({ ...p, collectionGroupsCollapsedByDefault: next }))
@@ -315,7 +285,7 @@ function PinnedList({
     if (!v) return;
     if (!isLikelyPinEntry(v)) {
       setErr(
-        'That doesn’t look like a valid NSID. Expected lowercase, dotted (e.g. app.bsky.feed.post), or a group wildcard (e.g. app.bsky.feed.*).',
+        'Not a valid NSID. Use lowercase and dots (app.bsky.feed.post) or a group (app.bsky.feed.*).',
       );
       return;
     }
@@ -359,25 +329,11 @@ function PinnedList({
   }
 
   return (
-    <div style={{ marginTop: '1rem' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem',
-          fontFamily: 'var(--font-serif)',
-          fontSize: '0.75rem',
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          color: 'var(--text-tertiary)',
-          marginBottom: '0.5rem',
-        }}
-      >
+    <div className="settings-pins">
+      <div className="settings-kicker">
         <Pin size={12} aria-hidden />
         {title}
-        <span style={{ marginLeft: 'auto', letterSpacing: '0.04em' }}>
-          {list.length}
-        </span>
+        <span className="settings-count">{list.length}</span>
       </div>
 
       <form
@@ -386,14 +342,9 @@ function PinnedList({
           submit();
         }}
         ref={containerRef}
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          marginBottom: '0.5rem',
-          position: 'relative',
-        }}
+        className="settings-pin-form"
       >
-        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+        <div className="settings-pin-field">
           <input
             type="text"
             inputMode="text"
@@ -420,36 +371,13 @@ function PinnedList({
               suggestionsOpen ? `pinned-suggestion-${target}-${activeIdx}` : undefined
             }
             role="combobox"
-            style={{
-              width: '100%',
-              padding: '0.45rem 0.65rem',
-              background: 'var(--bg-tertiary)',
-              border: `1px solid ${err ? 'var(--danger)' : 'var(--border-medium)'}`,
-              color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: '0.85rem',
-              outline: 'none',
-            }}
+            className={`settings-input is-mono ${err ? 'is-invalid' : ''}`}
           />
           {suggestionsOpen && (
             <ul
               id={`pinned-suggestions-${target}`}
               role="listbox"
-              style={{
-                listStyle: 'none',
-                margin: 0,
-                padding: 0,
-                position: 'absolute',
-                top: 'calc(100% + 2px)',
-                left: 0,
-                right: 0,
-                zIndex: 5,
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-medium)',
-                maxHeight: '16rem',
-                overflowY: 'auto',
-                boxShadow: '0 6px 18px rgba(0,0,0,0.25)',
-              }}
+              className="settings-suggest"
             >
               {suggestions.map((nsid, i) => (
                 <li
@@ -462,19 +390,7 @@ function PinnedList({
                     pin(nsid);
                   }}
                   onMouseEnter={() => setActiveIdx(i)}
-                  style={{
-                    padding: '0.4rem 0.65rem',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.8rem',
-                    background:
-                      i === activeIdx ? 'var(--bg-tertiary)' : 'transparent',
-                    color:
-                      i === activeIdx
-                        ? 'var(--text-accent)'
-                        : 'var(--text-primary)',
-                    cursor: 'pointer',
-                    wordBreak: 'break-all',
-                  }}
+                  className={`settings-suggest-item ${i === activeIdx ? 'is-active' : ''}`}
                 >
                   {highlightMatch(nsid, draft)}
                 </li>
@@ -485,107 +401,30 @@ function PinnedList({
         <button
           type="submit"
           disabled={draft.trim().length === 0}
-          style={{
-            padding: '0.45rem 0.9rem',
-            background: 'var(--accent-forest)',
-            color: 'var(--text-on-accent)',
-            border: 0,
-            cursor: draft.trim() ? 'pointer' : 'not-allowed',
-            fontFamily: 'var(--font-serif)',
-            fontSize: '0.85rem',
-            opacity: draft.trim() ? 1 : 0.5,
-          }}
+          className="settings-btn is-primary"
         >
           Pin
         </button>
       </form>
-      {err && (
-        <p
-          style={{
-            margin: '0 0 0.5rem 0',
-            fontSize: '0.75rem',
-            color: 'var(--danger)',
-          }}
-        >
-          {err}
-        </p>
-      )}
+      {err && <p className="settings-error">{err}</p>}
 
       {list.length === 0 ? (
-        <p
-          style={{
-            fontSize: '0.85rem',
-            color: 'var(--text-tertiary)',
-            fontStyle: 'italic',
-            margin: 0,
-          }}
-        >
-          Nothing pinned yet. Add an NSID or a group wildcard (e.g.
-          app.bsky.feed.*) above, or use the pin button on rows and group
-          headers in any repo&apos;s Collections tab.
+        <p className="settings-empty">
+          Nothing pinned yet. Add one above or pin from a repo&apos;s
+          Collections tab.
         </p>
       ) : (
-        <ul
-          style={{
-            listStyle: 'none',
-            margin: 0,
-            padding: 0,
-            border: '1px solid var(--border-medium)',
-          }}
-        >
-          {list.map((nsid, i) => (
-            <li
-              key={nsid}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.45rem 0.75rem',
-                background: i % 2 === 0 ? 'var(--bg-primary)' : 'transparent',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.85rem',
-                wordBreak: 'break-all',
-              }}
-            >
+        <ul className="settings-list">
+          {list.map((nsid) => (
+            <li key={nsid} className="settings-list-item is-mono">
               <span style={{ flex: 1, minWidth: 0 }}>{nsid}</span>
-              {isPinGroup(nsid) && (
-                <span
-                  style={{
-                    flexShrink: 0,
-                    fontFamily: 'var(--font-serif)',
-                    fontSize: '0.65rem',
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                    color: 'var(--text-accent)',
-                    border: '1px solid var(--text-accent)',
-                    padding: '0.05rem 0.35rem',
-                  }}
-                >
-                  group
-                </span>
-              )}
+              {isPinGroup(nsid) && <span className="settings-pill">group</span>}
               <button
                 type="button"
                 onClick={() => unpin(nsid)}
                 aria-label={`Unpin ${nsid}`}
                 title="Remove pin"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0.25rem',
-                  background: 'transparent',
-                  border: 0,
-                  color: 'var(--text-tertiary)',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = 'var(--text-accent)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = 'var(--text-tertiary)';
-                }}
+                className="settings-icon-btn"
               >
                 <X size={14} aria-hidden />
               </button>
@@ -605,14 +444,16 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener('storage', handler);
 }
 
-function getSnapshot(): Theme {
-  const attr = document.documentElement.dataset.theme;
-  if (isTheme(attr)) return attr;
-  return getStoredTheme();
+/**
+ * The picker shows the choice, not the theme on screen: a visitor on
+ * `system` sees System lit whichever way the device is set.
+ */
+function getSnapshot(): ThemeChoice {
+  return getThemeChoice();
 }
 
-function getServerSnapshot(): Theme {
-  return DEFAULT_THEME;
+function getServerSnapshot(): ThemeChoice {
+  return 'system';
 }
 
 /**
@@ -628,9 +469,7 @@ function highlightMatch(nsid: string, query: string): React.ReactNode {
   return (
     <>
       {nsid.slice(0, idx)}
-      <strong style={{ color: 'var(--text-accent)', fontWeight: 600 }}>
-        {nsid.slice(idx, idx + q.length)}
-      </strong>
+      <strong>{nsid.slice(idx, idx + q.length)}</strong>
       {nsid.slice(idx + q.length)}
     </>
   );
@@ -655,10 +494,7 @@ function ColorSchemePicker() {
       <div className="settings-toggle-label">
         <span className="settings-toggle-label-text">Color scheme</span>
         <span className="settings-toggle-label-sub">
-          The palette the whole app is painted in. Every scheme has a dark and
-          a light variant — the row below picks which one you see. Saved with
-          the rest of your settings, so it follows you to other devices when
-          you&apos;re signed in.
+          Synced when you&apos;re signed in.
         </span>
       </div>
       <div
@@ -698,11 +534,14 @@ function ColorSchemePicker() {
 function ThemePicker() {
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  function pick(next: Theme) {
+  function pick(next: ThemeChoice) {
     setStoredTheme(next);
-    applyTheme(next);
+    applyTheme(getStoredTheme());
     window.dispatchEvent(
-      new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: next }),
+      new StorageEvent('storage', {
+        key: THEME_STORAGE_KEY,
+        newValue: next === 'system' ? null : next,
+      }),
     );
   }
 
@@ -711,21 +550,16 @@ function ThemePicker() {
       <div className="settings-toggle-label">
         <span className="settings-toggle-label-text">Dark or light</span>
         <span className="settings-toggle-label-sub">
-          Which variant of the scheme above to show. Saved in this browser, so
-          you can run light here and dark on your phone.
+          System follows your device. Saved in this browser.
         </span>
       </div>
       <div
         role="radiogroup"
         aria-label="Dark or light"
-        style={{
-          display: 'inline-flex',
-          border: '1px solid var(--border-medium)',
-          overflow: 'hidden',
-          flexShrink: 0,
-        }}
+        className="settings-seg"
       >
-        {(['dark', 'light'] as const).map((value) => {
+        <SegmentThumb active={theme} />
+        {(['system', 'light', 'dark'] as const).map((value) => {
           const active = theme === value;
           return (
             <button
@@ -734,18 +568,7 @@ function ThemePicker() {
               role="radio"
               aria-checked={active}
               onClick={() => pick(value)}
-              style={{
-                padding: '0.4rem 0.875rem',
-                fontSize: '0.85rem',
-                background: active ? 'var(--accent-forest)' : 'transparent',
-                color: active ? 'var(--text-on-accent)' : 'var(--text-secondary)',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'background 0.2s ease, color 0.2s ease',
-                textTransform: 'lowercase',
-                letterSpacing: '0.02em',
-                fontFamily: 'var(--font-serif)',
-              }}
+              className={`settings-seg-option ${active ? 'is-active' : ''}`}
             >
               {value}
             </button>
@@ -797,19 +620,15 @@ function FontScalePicker() {
       <div className="settings-toggle-label">
         <span className="settings-toggle-label-text">Font size</span>
         <span className="settings-toggle-label-sub">
-          Adjusts text size across the app. Saved in this browser.
+          Saved in this browser.
         </span>
       </div>
       <div
         role="radiogroup"
         aria-label="Font size"
-        style={{
-          display: 'inline-flex',
-          border: '1px solid var(--border-medium)',
-          overflow: 'hidden',
-          flexShrink: 0,
-        }}
+        className="settings-seg"
       >
+        <SegmentThumb active={scale} />
         {FONT_SCALE_OPTIONS.map(({ value, label }) => {
           const active = scale === value;
           return (
@@ -819,18 +638,7 @@ function FontScalePicker() {
               role="radio"
               aria-checked={active}
               onClick={() => pick(value)}
-              style={{
-                padding: '0.4rem 0.875rem',
-                fontSize: '0.85rem',
-                background: active ? 'var(--accent-forest)' : 'transparent',
-                color: active ? 'var(--text-on-accent)' : 'var(--text-secondary)',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'background 0.2s ease, color 0.2s ease',
-                textTransform: 'lowercase',
-                letterSpacing: '0.02em',
-                fontFamily: 'var(--font-serif)',
-              }}
+              className={`settings-seg-option ${active ? 'is-active' : ''}`}
             >
               {label}
             </button>
@@ -863,7 +671,7 @@ function ReduceMotionToggle() {
     <Toggle
       id="reduce-motion"
       label="Reduce motion"
-      description="Stops the drifting background glow and pauses page, hover, and loading animations across the site. Defaults to your system setting."
+      description="Defaults to your system setting."
       checked={on}
       onChange={set}
     />
@@ -892,7 +700,7 @@ function HighContrastToggle() {
     <Toggle
       id="high-contrast"
       label="High contrast"
-      description="Boosts text and border contrast and removes the ambient glow and grain overlays for a sharper, more legible interface. Defaults to your system setting."
+      description="Defaults to your system setting."
       checked={on}
       onChange={set}
     />
