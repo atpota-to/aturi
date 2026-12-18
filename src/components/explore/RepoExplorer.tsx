@@ -31,6 +31,7 @@ import ExchangeCard from './graph/ExchangeCard';
 import NotFoundPanel from '@/components/NotFoundPanel';
 import SkeletonSwap from './skeletons/SkeletonSwap';
 import { useFadeOnChange } from '@/components/useFadeOnChange';
+import { useDragScroll } from '@/components/useDragScroll';
 import { RepoSkeleton } from './skeletons/pages';
 import { useCollectionsDisplay } from './useCollectionsDisplay';
 import ScrollHint from './ScrollHint';
@@ -301,6 +302,9 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
   // The open folder's sheet fades its new contents in as the tab rises.
   const panelRef = useRef<HTMLDivElement>(null);
   useFadeOnChange(panelRef, tab);
+  // A mouse can drag the row along when it runs past the card's edge.
+  const stripRef = useRef<HTMLDivElement>(null);
+  useDragScroll(stripRef);
 
   function selectTab(id: TabId) {
     const next = new URLSearchParams(searchParams.toString());
@@ -336,6 +340,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
   return (
     <section aria-label="Repository" className="fx-repo">
       <div
+        ref={stripRef}
         role="tablist"
         aria-label="Repository views"
         className="fx-tabs"

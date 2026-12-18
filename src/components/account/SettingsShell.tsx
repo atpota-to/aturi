@@ -5,6 +5,7 @@ import { CloudOff } from 'lucide-react';
 import { useAtprotoSession } from '@/components/AtprotoSessionProvider';
 import { getReduceMotionSnapshot } from '@/lib/a11y';
 import { useFadeOnChange } from '@/components/useFadeOnChange';
+import { useDragScroll } from '@/components/useDragScroll';
 import AccountTab from './tabs/AccountTab';
 import GeneralTab from './tabs/GeneralTab';
 import KeyboardTab from './tabs/KeyboardTab';
@@ -111,6 +112,8 @@ export default function SettingsShell() {
       nav.scrollBy({ left: delta, behavior: getReduceMotionSnapshot() ? 'auto' : 'smooth' });
     }
   }, [tab]);
+  // The same row in a narrow desktop window: a mouse can drag it along.
+  useDragScroll(navRef);
 
   // The WAI-ARIA tabs pattern, as on the explorer's repository tabs: the
   // list is one tab stop, and the arrow keys (either axis, since the list is

@@ -52,6 +52,13 @@
 .fx-tabs::-webkit-scrollbar {
   display: none;
 }
+/* Dragged along by a mouse (useDragScroll): the hand closes over the whole
+   row, tabs included, and no label is selected as it passes. */
+.fx-tabs[data-dragging],
+.fx-tabs[data-dragging] .fx-tab {
+  cursor: grabbing;
+  user-select: none;
+}
 
 .fx-tab {
   position: relative;
