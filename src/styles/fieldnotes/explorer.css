@@ -3102,6 +3102,555 @@ a.fx-bl-nav-row:hover > .fx-bl-nav-go {
   }
 }
 
+/* --- Stats tab: inside the repo (stats/RepoStatsTab.tsx, RepoCharts.tsx) ---
+   One hue, the theme's accent, for every mark, and a gray for what a
+   highlight pushes back: no chart here needs color to tell series apart.
+   The grid's four shades are the accent mixed into the card at 44, 63, 82
+   and 100%; 44 is the faintest that still clears 2:1 against the card in the
+   moss theme, light and dark. The two timelines share a label gutter and
+   equal columns, so a period lines up from one chart to the next. */
+.fx-rs {
+  --fx-rs-gutter: 8.5rem;
+  --fx-rs-mark: var(--text-accent);
+  --fx-rs-mute: color-mix(in srgb, var(--text-tertiary) 32%, var(--bg-secondary));
+  --fx-rs-heat-0: color-mix(in srgb, var(--text-primary) 6%, var(--bg-secondary));
+  --fx-rs-heat-1: color-mix(in srgb, var(--text-accent) 44%, var(--bg-secondary));
+  --fx-rs-heat-2: color-mix(in srgb, var(--text-accent) 63%, var(--bg-secondary));
+  --fx-rs-heat-3: color-mix(in srgb, var(--text-accent) 82%, var(--bg-secondary));
+  --fx-rs-heat-4: var(--text-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .fx-rs {
+    --fx-rs-gutter: 5.75rem;
+  }
+}
+.fx-rs-contents {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.fx-rs-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.fx-rs-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+.fx-rs-note {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.fx-rs-note p {
+  margin: 0;
+}
+
+/* The same chrome as the at-a-glance tiles above (AccountStats). */
+.fx-rs-card,
+.fx-rs-progress,
+.fx-rs-fig {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+}
+.fx-rs-card {
+  margin: 0;
+  min-width: 0;
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-rs-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+/* The line under a chart's title says what is under the pointer, or what
+   the chart shows when nothing is; a fixed height, so it never jumps. */
+.fx-rs-readout {
+  margin: 2px 0 0;
+  min-height: 1.45em;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.fx-rs-readout strong,
+.fx-rs-focus strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+/* The highlight's key: a short stroke of the mark color beside its name. */
+.fx-rs-key {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fx-rs-mark);
+  vertical-align: middle;
+}
+
+.fx-rs-progress {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-rs-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-rs-progress-head > svg {
+  flex: none;
+  color: var(--text-accent);
+}
+.fx-rs-progress-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.fx-rs-progress-head strong {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+.fx-rs-progress-head p {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rs-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (max-width: 1099px) {
+  .fx-rs-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 769px) and (max-width: 959px) {
+  .fx-rs-figs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.fx-rs-fig {
+  min-width: 0;
+  padding: 0.75rem 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.fx-rs-fig-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fx-rs-fig-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.fx-rs-fig-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+
+.fx-rs-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-size: 13px;
+}
+.fx-rs-focus strong {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* A timeline row: the label gutter, then the columns. */
+.fx-rs-row {
+  display: grid;
+  grid-template-columns: var(--fx-rs-gutter) minmax(0, 1fr);
+}
+
+.fx-rs-plotrow {
+  height: 160px;
+}
+.fx-rs-yaxis {
+  position: relative;
+  margin-right: 8px;
+}
+.fx-rs-yaxis > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-plot {
+  position: relative;
+  min-width: 0;
+  border-radius: 4px;
+  outline: none;
+  touch-action: pan-y;
+}
+.fx-rs-plot:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-soft-ring);
+}
+.fx-rs-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fx-rs-grid > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.fx-rs-grid > span:first-child {
+  background: var(--border-strong);
+}
+.fx-rs-cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.fx-rs-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fx-rs-col[data-active] {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+/* A column's total (i), and over it the highlighted share (b). Never wider
+   than 24px, with the rest of the slot left as air; at least 2px apart. */
+.fx-rs-col > i,
+.fx-rs-col > b {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(24px, calc(100% - 2px));
+  transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-cols[data-focus] .fx-rs-col > i {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-xaxis {
+  position: relative;
+  height: 15px;
+  margin-top: 6px;
+}
+.fx-rs-xaxis > span {
+  position: absolute;
+  top: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rs-heat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  touch-action: pan-y;
+}
+.fx-rs-heat-row {
+  height: 18px;
+}
+.fx-rs-heat-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 8px 0 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.fx-rs-heat-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.fx-rs-heat-name {
+  cursor: pointer;
+}
+button.fx-rs-heat-name:hover {
+  color: var(--text-primary);
+}
+.fx-rs-heat-name[data-other] {
+  padding-left: 20px;
+  color: var(--text-tertiary);
+}
+.fx-rs-heat-row[data-on] .fx-rs-heat-name {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.fx-rs-heat-row[data-dim] .fx-rs-heat-cells {
+  opacity: 0.3;
+}
+.fx-rs-heat-cells {
+  display: flex;
+  min-width: 0;
+}
+.fx-rs-heat-cells > span {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 1px;
+  border-radius: 2px;
+  background: var(--fx-rs-heat-0);
+}
+.fx-rs-heat-cells > span[data-level='1'] {
+  background: var(--fx-rs-heat-1);
+}
+.fx-rs-heat-cells > span[data-level='2'] {
+  background: var(--fx-rs-heat-2);
+}
+.fx-rs-heat-cells > span[data-level='3'] {
+  background: var(--fx-rs-heat-3);
+}
+.fx-rs-heat-cells > span[data-level='4'] {
+  background: var(--fx-rs-heat-4);
+}
+.fx-rs-heat-cells > span[data-active] {
+  outline: 1.5px solid var(--text-primary);
+}
+
+.fx-rs-shares-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.fx-rs-shares-head > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.fx-rs-shares-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fx-rs-shares {
+  list-style: none;
+  margin: 0 -6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fx-rs-share {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fx-rs-share-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 4.75rem 2.75rem;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-rs-share-main:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+.fx-rs-share[data-on] .fx-rs-share-main {
+  background: var(--accent-soft);
+}
+.fx-rs-share-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.fx-rs-share-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Ranked bars: square where they start, rounded at the value end. */
+.fx-rs-share-bar {
+  height: 8px;
+}
+.fx-rs-share-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--fx-rs-mark);
+}
+.fx-rs-shares[data-focus] .fx-rs-share:not([data-on]) .fx-rs-share-bar > span {
+  background: var(--fx-rs-mute);
+}
+.fx-rs-share-value,
+.fx-rs-share-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-rs-share-value {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.fx-rs-share-pct {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.fx-rs-share-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+}
+a.fx-rs-share-open:hover {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+/* Narrow, the bar drops under the name, as a meter list does. */
+@media (max-width: 640px) {
+  .fx-rs-share-main {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name value pct'
+      'bar bar bar';
+    row-gap: 5px;
+  }
+  .fx-rs-share-name {
+    grid-area: name;
+  }
+  .fx-rs-share-bar {
+    grid-area: bar;
+  }
+  .fx-rs-share-value {
+    grid-area: value;
+  }
+  .fx-rs-share-pct {
+    grid-area: pct;
+  }
+}
+.fx-rs-more {
+  align-self: flex-start;
+}
+
+/* Every chart's numbers, behind a disclosure under it. */
+.fx-rs-table summary {
+  width: fit-content;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.fx-rs-table summary:hover {
+  color: var(--text-secondary);
+}
+.fx-rs-table-scroll {
+  max-height: 280px;
+  margin-top: 8px;
+  overflow: auto;
+}
+.fx-rs-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.fx-rs-table th,
+.fx-rs-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: right;
+  white-space: nowrap;
+}
+.fx-rs-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.fx-rs-table th[scope='row'],
+.fx-rs-table thead th:first-child {
+  text-align: left;
+}
+.fx-rs-table th[scope='row'] {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.fx-rs-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-rs-foot p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.fx-rs-foot a {
+  color: var(--text-accent);
+}
+
 /* Phone: the bottom chrome bar carries the same filter / search (one piece of
    state), pinned where a thumb reaches it, so the in-page copies step aside —
    the design's single field at the foot of the screen. */

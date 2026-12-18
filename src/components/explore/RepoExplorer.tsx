@@ -21,7 +21,6 @@ import ProfileHeader from './ProfileHeader';
 import RelationshipStrip from './RelationshipStrip';
 import { STACKED_QUERY, useMediaQuery } from './useIsNarrow';
 import { useRepoIdentity } from './useRepoIdentity';
-import AccountStats from '@/components/account/AccountStats';
 import CollectionsTab from './tabs/CollectionsTab';
 import SpacesTab from './tabs/SpacesTab';
 import IdentityTab from './tabs/IdentityTab';
@@ -73,6 +72,8 @@ const LabelChecker = dynamic(() => import('@/components/tools/LabelChecker'), { 
 const ShadowbanChecker = dynamic(() => import('@/components/tools/ShadowbanChecker'), { loading: toolLoading });
 const Memberships = dynamic(() => import('@/components/tools/Memberships'), { loading: toolLoading });
 const ActivityCalendar = dynamic(() => import('@/components/tools/ActivityCalendar'), { loading: toolLoading });
+// The Stats tab carries its charts and the export reader with it.
+const RepoStatsTab = dynamic(() => import('./stats/RepoStatsTab'), { loading: toolLoading });
 
 export default function RepoExplorer({ repo }: { repo: string }) {
   const { identity, error } = useRepoIdentity(repo);
@@ -370,11 +371,7 @@ function TabbedView({ identity }: { identity: IdentityBundle }) {
       >
         {tab === 'collections' && <CollectionsTab identity={identity} />}
         {tab === 'spaces' && <SpacesTab identity={identity} />}
-        {tab === 'glance' && (
-          <div className="fx-tabpanel-tool">
-            <AccountStats did={identity.did} />
-          </div>
-        )}
+        {tab === 'glance' && <RepoStatsTab identity={identity} />}
         {tab === 'labels' && (
           <div className="fx-tabpanel-tool">
             <LabelChecker subject={identity.did} />

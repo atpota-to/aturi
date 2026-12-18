@@ -36,6 +36,13 @@ type Props = {
    * default `true` so visitors can read the hint hover text.
    */
   interactive?: boolean;
+  /**
+   * The repo's size, measured by the page around the tiles. The explorer's
+   * Stats tab downloads the whole export by itself to chart it, so the tile
+   * shows that download as it runs instead of offering a second one. Left
+   * out, the tile measures on its own button press.
+   */
+  size?: RepoSizeState;
 };
 
 type Stats = {
@@ -69,9 +76,10 @@ type Stats = {
  *
  * Each fetch is independent; one failure doesn't block the others. The repo
  * size tile is the exception — it downloads the full repo CAR and so is only
- * measured on an explicit button press, never on load (see `RepoSizeTile`).
+ * measured on an explicit button press, never on load (see `RepoSizeTile`),
+ * unless the page passes in a download of its own (`size`).
  */
-export default function AccountStats({ did, interactive = true }: Props) {
+export default function AccountStats({ did, interactive = true, size }: Props) {
   // The stats are keyed by the DID they were fetched for, so when the account
   // changes the derived values below reset on their own — no synchronous
   // reset-setState inside the effect.
@@ -282,13 +290,15 @@ export default function AccountStats({ did, interactive = true }: Props) {
         interactive={interactive}
       />
       {/* The one stat that isn't fetched on load — measuring it downloads the
-          full repo CAR, so it stays behind an explicit button. Keyed on `did`
-          so switching repos resets it to idle (and unmounts the old fetch). */}
+          full repo CAR, so it stays behind an explicit button unless the page
+          is downloading it anyway. Keyed on `did` so switching repos resets it
+          to idle (and unmounts the old fetch). */}
       <RepoSizeTile
         key={did}
         did={did}
         interactive={interactive}
         inactive={stats?.inactive ?? null}
+        reading={size}
       />
     </section>
   );
@@ -420,13 +430,15 @@ function TileLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
-type RepoSizeState =
+export type RepoSizeState =
   | { status: 'idle' }
   | { status: 'loading'; bytes: number }
   // `href` is the PDS getRepo URL we just streamed. Kept on the state so the
   // ready tile can offer the CAR as a download without re-resolving identity.
   | { status: 'ready'; bytes: number; href: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** A download the visitor stopped, `bytes` in. Only a page's own download stops. */
+  | { status: 'stopped'; bytes: number };
 
 /**
  * Repo-size tile — the one stat that isn't fetched on page load. Measuring it
@@ -439,18 +451,24 @@ type RepoSizeState =
  * unmounting) cancels it instead of leaking the fetch and updating dead state.
  * Non-interactive demo surfaces (the homepage strip) render the button as an
  * inert preview so a marketing card never kicks off a multi-MB download.
+ *
+ * Given a `reading`, the tile only reports it: the page is downloading the
+ * export already, and owns starting, stopping and retrying it.
  */
 function RepoSizeTile({
   did,
   interactive,
   inactive,
+  reading,
 }: {
   did: string;
   interactive: boolean;
   /** Hosting status when the repo won't serve reads; null while readable. */
   inactive: string | null;
+  reading?: RepoSizeState;
 }) {
-  const [state, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const [ownState, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const state = reading ?? ownState;
   const abortRef = useRef<AbortController | null>(null);
   // Throttle the live counter to ~one paint per 256 KB downloaded — a large
   // CAR streams in thousands of small chunks and a setState per chunk would
@@ -522,13 +540,35 @@ function RepoSizeTile({
       </>
     );
   } else if (state.status === 'error') {
-    content = (
+    content = reading ? (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t download</div>
+      </>
+    ) : (
       <>
         <MeasureButton interactive={interactive} onClick={measure} label="Retry" />
         <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t measure</div>
       </>
     );
     titleAttr = interactive ? `Couldn't measure repo: ${state.message}` : undefined;
+  } else if (state.status === 'stopped') {
+    // A part-way count is not the size, so it is said as where the download
+    // stopped rather than shown as the value.
+    content = (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>stopped at {formatBytes(state.bytes)}</div>
+      </>
+    );
   } else if (inactive) {
     // getRepo is refused for an inactive repo, so the button would only ever
     // buy the visitor a 400. Show the same "—" the other unreadable tiles do.
@@ -540,6 +580,13 @@ function RepoSizeTile({
       </div>
     );
     titleAttr = interactive ? `No CAR export: this repo is ${inactive}` : undefined;
+  } else if (reading) {
+    // The page has yet to start its download.
+    content = (
+      <div style={TILE_VALUE_STYLE}>
+        <Skeleton width="3rem" height="0.875rem" style={{ display: 'inline-block', verticalAlign: 'middle' }} />
+      </div>
+    );
   } else {
     content = <MeasureButton interactive={interactive} onClick={measure} />;
     titleAttr = interactive
