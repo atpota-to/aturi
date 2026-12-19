@@ -8,6 +8,7 @@ import NetworkExplorer from '@/components/explore/network/NetworkExplorer';
 import NetworkView, { DEFAULT_PREFS, type GraphPrefs } from '@/components/explore/network/NetworkView';
 import { closeGraph, GRAPH_QUERY_KEYS, isGraphHash, openGraph, setGraphQuery } from '@/components/explore/network/open';
 import { GRAPH_SAMPLES, useGraphSample } from '@/components/explore/network/useGraphSample';
+import { MIN_SPLIT, RUNS } from '@/lib/networkCommunities';
 import { nodeNamed, viewBlocks, viewFor, type GraphSample } from '@/lib/networkGraph';
 import { ToolCard, ToolError, ToolForm, ToolSection, ToolShell, ToolSkeleton } from './ToolFrame';
 import { useToolQuery } from './useToolQuery';
@@ -16,6 +17,13 @@ const SLUG = 'graph';
 const SAMPLE = GRAPH_SAMPLES[0];
 /** The section the map is in, which the blocks section's button scrolls back to. */
 const MAP_ID = 'graph-map';
+
+/**
+ * How the map's finer communities are found, for the notes: unlike the
+ * file's own, they are worked out in the browser (lib/networkCommunities.ts).
+ */
+const finerNote = (many: string) =>
+  `Not in the file: found in the browser when the map’s Communities menu asks for them. Each community is split again by the same method (Louvain, resolution 1), using only the ${many} among its own accounts, so every finer community sits inside one of the file’s; the finest are each of those split once more. A community under ${MIN_SPLIT} accounts is left whole. Each split is run ${RUNS} times with the accounts in a different order and the best run kept; a finer community’s firmness is how often two of its members were put together by the other runs.`;
 
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -27,13 +35,13 @@ const day = (iso: string) =>
  * graph file (src/lib/networkGraph.ts).
  *
  * The address holds what is being looked at (`?view=`, `?layer=`,
- * `?account=`, `?with=`), so a link reopens it. The field in the head card finds an
+ * `?split=`, `?account=`, `?with=`), so a link reopens it. The field in the head card finds an
  * account and adds a history entry, as the other tools' inputs do; picking
  * on the map replaces the address instead, so Back never has to walk
  * through every dot that was clicked (network/open.ts).
  */
 export default function SocialGraph() {
-  const [{ view, layer, account, with: other }, setQuery] = useToolQuery(GRAPH_QUERY_KEYS);
+  const [{ view, layer, split, account, with: other }, setQuery] = useToolQuery(GRAPH_QUERY_KEYS);
   const [attempt, setAttempt] = useState(0);
   const state = useGraphSample(SAMPLE.id, attempt);
   const sample = state.status === 'done' ? state.sample : null;
@@ -68,7 +76,7 @@ export default function SocialGraph() {
     setQuery({ layer: onBlocks ? '' : 'blocks' }, { replace: true });
     document.getElementById(MAP_ID)?.scrollIntoView({ block: 'nearest' });
   };
-  const params = new URLSearchParams(Object.entries({ view, layer, account, with: other }).filter(([, value]) => value));
+  const params = new URLSearchParams(Object.entries({ view, layer, split, account, with: other }).filter(([, value]) => value));
 
   const form = (
     <ToolForm
@@ -83,7 +91,7 @@ export default function SocialGraph() {
   );
 
   const shared = sample
-    ? { sample, viewId: viewFor(sample, view, account), layer, account, other, prefs, onPrefs: setPrefs, onQuery: setGraphQuery }
+    ? { sample, viewId: viewFor(sample, view, account), layer, split, account, other, prefs, onPrefs: setPrefs, onQuery: setGraphQuery }
     : null;
   const full = shared && (open || leaving);
 
@@ -158,7 +166,7 @@ export default function SocialGraph() {
             <ToolSection title="How it was gathered">
               <ToolCard>
                 <dl className="fx-nx-notes">
-                  {sample.notes.map(([term, text]) => (
+                  {[...sample.notes, ['Finer communities', finerNote(sample.link.many)]].map(([term, text]) => (
                     <div key={term}>
                       <dt className="fn-dt">{term}</dt>
                       <dd>{text}</dd>

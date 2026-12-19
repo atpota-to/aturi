@@ -17,7 +17,11 @@ import { getReduceMotionSnapshot } from '@/lib/a11y';
 import {
   allLinks,
   areLinked,
+  BADGE_RISE,
+  badgesShown,
+  badgeWidth,
   blockWay,
+  clusterAnchors,
   dotGrowth,
   dotScale,
   fitTransform,
@@ -80,6 +84,12 @@ const NetworkCanvas = forwardRef<
     colors: readonly string[];
     /** Each community's colour, where the map is coloured by community. */
     clusterColors?: readonly string[];
+    /**
+     * Each community's community in the file, where the view's are finer
+     * ones found inside those: their ground is cut out of their parent's,
+     * and the parent's edge is drawn over it.
+     */
+    parents?: readonly number[];
     /** The accounts kept at full strength; null for all of them. */
     lit: ReadonlySet<number> | null;
     selected: number;
@@ -109,6 +119,7 @@ const NetworkCanvas = forwardRef<
     view,
     colors,
     clusterColors,
+    parents,
     lit,
     selected,
     other,
@@ -308,21 +319,15 @@ const NetworkCanvas = forwardRef<
     }
   };
 
-  const ground = useMemo(() => territories(view), [view]);
-  const badges = useMemo(
-    () =>
-      view.clusters.map((_, c) => {
-        const xs: number[] = [];
-        let top = Infinity;
-        view.cluster.forEach((cl, i) => {
-          if (cl !== c) return;
-          xs.push(view.x[i]);
-          top = Math.min(top, view.y[i]);
-        });
-        return { x: xs.reduce((sum, x) => sum + x, 0) / Math.max(1, xs.length), y: top };
-      }),
-    [view],
-  );
+  const ground = useMemo(() => territories(view, parents), [view, parents]);
+  const edges = useMemo(() => {
+    if (!parents) return null;
+    const count = Math.max(-1, ...parents) + 1;
+    return territories({ ...view, cluster: view.cluster.map((c) => parents[c]), clusters: Array.from({ length: count }, () => '') });
+  }, [view, parents]);
+  const badges = useMemo(() => clusterAnchors(view, !!parents), [view, parents]);
+  // The file's communities are few enough to badge them all; finer ones take turns with the zoom.
+  const badged = useMemo(() => (parents ? badgesShown(view, badges, t.k) : view.clusters.map((_, c) => c)), [view, badges, parents, t.k]);
   const texture = useMemo(
     () => (linksMode === 'none' ? '' : linkPath(view, linksMode === 'all' ? allLinks(view) : nearestLinks(view, 2))),
     [view, linksMode],
@@ -444,6 +449,7 @@ const NetworkCanvas = forwardRef<
                     }
                   />
                 ))}
+                {edges?.map((d, c) => <path key={`edge:${c}`} d={d} fillRule="evenodd" className="fx-nx-terr-edge" />)}
               </g>
             )}
             {texture && <path d={texture} className="fx-nx-link" data-all={linksMode === 'all' || undefined} data-dim={shown ? '' : undefined} />}
@@ -472,9 +478,10 @@ const NetworkCanvas = forwardRef<
             {ring(other, 'other')}
             {ring(selected, 'picked')}
             {showTerritories &&
-              badges.map((b, c) => (
-                <g key={c} transform={`translate(${b.x},${b.y - 15 * px}) scale(${px})`} className="fx-nx-badge" aria-hidden>
-                  <circle r={10} />
+              badged.map((c) => (
+                <g key={c} transform={`translate(${badges[c].x},${badges[c].y - BADGE_RISE * px}) scale(${px})`} className="fx-nx-badge" aria-hidden>
+                  {/* Round for a letter, a pill for the longer names of finer communities. */}
+                  <rect x={-badgeWidth(view.clusters[c]) / 2} y={-10} width={badgeWidth(view.clusters[c])} height={20} rx={10} />
                   <text textAnchor="middle" dy="0.36em">
                     {view.clusters[c]}
                   </text>

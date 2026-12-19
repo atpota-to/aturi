@@ -7,10 +7,11 @@
  * draws it, and the Social graph explorer tool (/tools/graph) opens it.
  *
  * A graph arrives as one JSON file (`parseGraph`), with its places and
- * communities already worked out: the explorer lays nothing out and finds
- * no communities of its own, so what it shows is what the file's author
- * computed, and a second graph is a second file. The sample's is built by
- * scripts/build-graph-sample.mjs.
+ * communities already worked out: the explorer lays nothing out, and the
+ * communities it shows first are the file's author's. A second graph is a
+ * second file. The sample's is built by scripts/build-graph-sample.mjs.
+ * The one thing worked out here is finer communities on request, each of
+ * the file's split again by its own links (networkCommunities.ts).
  *
  * Distinct from `socialGraph.ts`, which is one account's neighbourhood
  * read live for the account Graph tab. This is many accounts, none of them
@@ -518,8 +519,15 @@ const HOLD = 0.35;
  * meet along one shared border and never overlap, and a stray account far
  * from its own gets a small island rather than stretching the territory
  * across the map.
+ *
+ * With `parent` (each community's coarser community, where the view's are
+ * a finer level: networkCommunities.ts) the coarser communities divide the
+ * ground first, their fields the sum of their parts', and each part then
+ * holds the stretch of its parent's ground where it is the strongest of
+ * the parts. So the parts tile their parent's territory exactly, and its
+ * edge, traced from the coarser view, runs along theirs.
  */
-export function territories(view: GraphView): string[] {
+export function territories(view: GraphView, parent?: readonly number[]): string[] {
   const margin = REACH * 3;
   const gw = Math.ceil((view.width + 2 * margin) / CELL) + 1;
   const gh = Math.ceil((view.height + 2 * margin) / CELL) + 1;
@@ -536,17 +544,31 @@ export function territories(view: GraphView): string[] {
       }
     }
   });
+  const cells = gw * gh;
+  let held: Float64Array[];
+  if (parent) {
+    const parentHeld = heldGround(sumFields(fields, parent), cells);
+    held = view.clusters.map(() => new Float64Array(cells));
+    // Inside its parent's ground, a part holds where it leads the other parts, however faint it is there.
+    parentHeld.forEach((ground, p) => {
+      const parts = fields.flatMap((_, c) => (parent[c] === p ? [c] : []));
+      const lead = heldGround(
+        parts.map((c) => fields[c]),
+        cells,
+        -Infinity,
+      );
+      parts.forEach((c, at) => {
+        for (let i = 0; i < cells; i++) held[c][i] = Math.min(ground[i], lead[at][i]);
+      });
+    });
+  } else {
+    held = heldGround(fields, cells);
+  }
   const trace = contours().size([gw, gh]).thresholds([0]);
-  return fields.map((field, c) => {
-    const held = new Float64Array(gw * gh);
-    for (let i = 0; i < held.length; i++) {
-      let rival = 0;
-      for (let o = 0; o < fields.length; o++) if (o !== c && fields[o][i] > rival) rival = fields[o][i];
-      held[i] = Math.min(field[i] - HOLD, field[i] - rival);
-    }
+  return held.map((ground) => {
     let d = '';
     // d3-contour places value (i, j) at ⟨i + 0.5, j + 0.5⟩.
-    for (const polygon of trace(Array.from(held))[0].coordinates) {
+    for (const polygon of trace(Array.from(ground))[0].coordinates) {
       for (const ring of polygon) {
         ring.forEach(([gx, gy], at) => {
           d += `${at ? 'L' : 'M'}${round1((gx - 0.5) * CELL - margin)},${round1((gy - 0.5) * CELL - margin)}`;
@@ -555,6 +577,103 @@ export function territories(view: GraphView): string[] {
       }
     }
     return d;
+  });
+}
+
+/** A community badge's width, in screen pixels: a circle round one letter, wider for "A1a". */
+export const badgeWidth = (name: string) => Math.max(20, 7.5 * name.length + 8);
+/** How far above its anchor a badge is drawn, in screen pixels, and its height. */
+export const BADGE_RISE = 15;
+const BADGE_H = 20;
+
+/**
+ * Where each community's badge goes. The file's communities sit in one
+ * region each, so theirs goes above their accounts, over the middle of
+ * them. Finer ones (`peak`) are often spread through their parent's ground,
+ * where the middle of their accounts can fall on someone else's; theirs goes
+ * over the account with the most of its own community close by, the top of
+ * its field, which is where its ground is widest.
+ */
+export function clusterAnchors(view: GraphView, peak = false): { x: number; y: number }[] {
+  const members: number[][] = view.clusters.map(() => []);
+  view.cluster.forEach((c, i) => members[c].push(i));
+  return members.map((list) => {
+    if (!list.length) return { x: 0, y: 0 };
+    if (!peak) {
+      const x = list.reduce((sum, i) => sum + view.x[i], 0) / list.length;
+      return { x, y: Math.min(...list.map((i) => view.y[i])) };
+    }
+    let best = list[0];
+    let bestScore = -1;
+    for (const i of list) {
+      let score = 0;
+      for (const j of list) score += Math.exp(-dist2(view, i, j) / (8 * REACH * REACH));
+      if (score > bestScore + 1e-9) {
+        best = i;
+        bestScore = score;
+      }
+    }
+    return { x: view.x[best], y: view.y[best] };
+  });
+}
+
+/**
+ * The badges with room at a zoom of `k` screen pixels to the unit, larger
+ * communities first, each left out where it would cover one already placed.
+ * Zooming in spreads them apart, so more of them show, as names do.
+ */
+export function badgesShown(view: GraphView, anchors: readonly { x: number; y: number }[], k: number): number[] {
+  const size = view.clusters.map(() => 0);
+  view.cluster.forEach((c) => (size[c] += 1));
+  const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const out: number[] = [];
+  const order = view.clusters.map((_, c) => c).sort((a, b) => size[b] - size[a] || a - b);
+  for (const c of order) {
+    if (!size[c]) continue;
+    const w = badgeWidth(view.clusters[c]) + 4;
+    const sx = anchors[c].x * k;
+    const sy = anchors[c].y * k - BADGE_RISE;
+    const box = { x0: sx - w / 2, y0: sy - BADGE_H / 2 - 2, x1: sx + w / 2, y1: sy + BADGE_H / 2 + 2 };
+    if (placed.some((p) => box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0)) continue;
+    placed.push(box);
+    out.push(c);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/** Each coarser community's field: the sum of its parts'. */
+function sumFields(fields: readonly Float64Array[], parent: readonly number[]): Float64Array[] {
+  const out = Array.from({ length: Math.max(-1, ...parent) + 1 }, () => new Float64Array(fields[0]?.length ?? 0));
+  fields.forEach((field, c) => {
+    const into = out[parent[c]];
+    for (let i = 0; i < field.length; i++) into[i] += field[i];
+  });
+  return out;
+}
+
+/**
+ * For each field, how far it is above both `hold` and every other field at
+ * each point: positive where it holds the ground. One pass finds each
+ * point's highest field and the next, which is every field's rival there.
+ */
+function heldGround(fields: readonly Float64Array[], cells: number, hold = HOLD): Float64Array[] {
+  const top = new Int32Array(cells).fill(-1);
+  const first = new Float64Array(cells);
+  const second = new Float64Array(cells);
+  fields.forEach((field, c) => {
+    for (let i = 0; i < cells; i++) {
+      const v = field[i];
+      if (top[i] < 0 || v > first[i]) {
+        second[i] = top[i] < 0 ? 0 : first[i];
+        first[i] = v;
+        top[i] = c;
+      } else if (v > second[i]) second[i] = v;
+    }
+  });
+  return fields.map((field, c) => {
+    const held = new Float64Array(cells);
+    for (let i = 0; i < cells; i++) held[i] = Math.min(field[i] - hold, field[i] - (top[i] === c ? second[i] : first[i]));
+    return held;
   });
 }
 

@@ -6,7 +6,8 @@
  *
  * It is full screen while the address ends in `#graph`, so Back closes it,
  * as it does the other two. What is being looked at (the view, the layer,
- * the account picked, the account it is compared with) is in the query string, so a
+ * how finely its communities are split, the account picked, the account it
+ * is compared with) is in the query string, so a
  * link reopens it, and a change replaces the address rather than adding an
  * entry: Back leaves the tool in one step however much was explored.
  *
@@ -20,8 +21,9 @@ const HASH = '#graph';
 let pushed = false;
 let opener: HTMLElement | null = null;
 
-export type GraphQuery = { view: string; layer: string; account: string; with: string };
-export const GRAPH_QUERY_KEYS = ['view', 'layer', 'account', 'with'] as const;
+/** `split` is how many times the communities are split again: '' (the file's own), '1' or '2'. */
+export type GraphQuery = { view: string; layer: string; split: string; account: string; with: string };
+export const GRAPH_QUERY_KEYS = ['view', 'layer', 'split', 'account', 'with'] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
 

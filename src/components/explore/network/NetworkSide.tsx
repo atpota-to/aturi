@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Check, LocateFixed, X } from 'lucide-react';
+import { ancestorOf, groupDensity, MIN_SPLIT, RUNS, type CommunityLevel } from '@/lib/networkCommunities';
 import {
   areLinked,
   clusterMembers,
@@ -15,11 +16,19 @@ import { profilesFor, type Profile } from '@/utils/atproto/graphData';
 import { encodeRepo } from '@/utils/atproto/urls';
 import { Avatar, fmt } from '../graph/shared';
 
-/** What the map is narrowed to from the key or a list: one value of a facet, or one community. */
-export type Spot = { kind: 'facet'; facet: number; value: number } | { kind: 'cluster'; cluster: number };
+/**
+ * What the map is narrowed to from the key or a list: one value of a facet,
+ * or one community on one level of them (0 the file's, then finer ones), so
+ * a community picked before the map is split finer stays picked after.
+ */
+export type Spot = { kind: 'facet'; facet: number; value: number } | { kind: 'cluster'; cluster: number; level: number };
 
 export const sameSpot = (a: Spot | null, b: Spot) =>
-  !!a && a.kind === b.kind && (a.kind === 'cluster' ? a.cluster === (b as typeof a).cluster : a.facet === (b as typeof a).facet && a.value === (b as typeof a).value);
+  !!a &&
+  a.kind === b.kind &&
+  (a.kind === 'cluster'
+    ? a.cluster === (b as typeof a).cluster && a.level === (b as typeof a).level
+    : a.facet === (b as typeof a).facet && a.value === (b as typeof a).value);
 
 export type SideProps = {
   sample: GraphSample;
@@ -27,7 +36,11 @@ export type SideProps = {
   /** The facet the map is coloured by, or -1 for communities. */
   colorBy: number;
   valueColor: (facet: number, value: number) => string;
-  clusterColor: (cluster: number) => string;
+  /** A community's colour, on the level shown unless another is named. */
+  clusterColor: (cluster: number, level?: number) => string;
+  /** The file's communities and the finer ones under them, as far as the map is split (`level`); `view` has the finest of these. */
+  levels: readonly CommunityLevel[];
+  level: number;
   selected: number;
   other: number;
   shared: readonly number[];
@@ -48,6 +61,27 @@ const LONG = 40;
 
 export const pct = (n: number) => `${n.toFixed(1)}%`;
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A community's name with the coarser ones it sits in: "A2b (in A2, in A)". */
+export function communityName(levels: readonly CommunityLevel[], level: number, cluster: number): string {
+  const names = levels.slice(0, level + 1).map((_, at) => levels[at].clusters[ancestorOf(levels, level, cluster, at)]);
+  const outer = [...new Set(names.slice(0, -1).reverse())].filter((name) => name !== names[level]);
+  return outer.length ? `${names[level]} (in ${outer.join(', in ')})` : names[level];
+}
+
+/** Two accounts' communities, for a pair: both in one, or in two, and when those are parts of one coarser community, which. */
+export function pairCommunities(levels: readonly CommunityLevel[], level: number, view: GraphView, a: number, b: number): { k: string; v: string } {
+  const ca = view.cluster[a];
+  const cb = view.cluster[b];
+  if (ca === cb) return { k: 'Community', v: `Both in ${view.clusters[ca]}` };
+  let shared = -1;
+  for (let at = level - 1; at >= 0 && shared < 0; at--) {
+    const pa = ancestorOf(levels, level, ca, at);
+    if (pa === ancestorOf(levels, level, cb, at)) shared = at;
+  }
+  const both = shared >= 0 ? `, both in ${levels[shared].clusters[ancestorOf(levels, level, ca, shared)]}` : '';
+  return { k: 'Communities', v: `${view.clusters[ca]} and ${view.clusters[cb]}${both}` };
+}
 
 const known = new Map<string, Profile>();
 
@@ -231,7 +265,7 @@ export function AccountList({
   );
 }
 
-function Overview({ sample, view, colorBy, valueColor, clusterColor, spot, onSpot, onOpen, onPreview }: SideProps) {
+function Overview({ sample, view, colorBy, valueColor, clusterColor, levels, level, spot, onSpot, onOpen, onPreview }: SideProps) {
   const members = useMemo(() => clusterMembers(view), [view]);
   // Coloured by community, the breakdown under each community is the first facet's.
   const facetAt = colorBy >= 0 ? colorBy : sample.facets.findIndex((f) => !f.list);
@@ -251,45 +285,46 @@ function Overview({ sample, view, colorBy, valueColor, clusterColor, spot, onSpo
         </p>
       </div>
 
-      <Section title="Communities" meta="found in the links">
-        <ul className="fx-nx-list">
-          {members.map((list, c) => {
-            const inside = facet ? facetCounts(sample, view, facetAt, list) : [];
-            const share = facet?.share ? facetShare(facet, inside) : null;
-            return (
+      <Section title="Communities" meta={level ? `each split ${level === 1 ? 'once' : 'twice'}` : 'found in the links'}>
+        {level > 0 && (
+          <p className="fx-nx-hint">
+            Each community split again by the {sample.link.many} among its own accounts. Firm: how often two of its members were put together
+            when the split was run {RUNS - 1} more times. 100% is the same group every time; near 50%, the runs disagreed about where it ends.
+          </p>
+        )}
+        {level ? (
+          <CommunityTree
+            sample={sample}
+            view={view}
+            colorBy={colorBy}
+            valueColor={valueColor}
+            clusterColor={clusterColor}
+            levels={levels}
+            level={level}
+            members={members}
+            facetAt={facetAt}
+            spot={spot}
+            onToggle={toggle}
+          />
+        ) : (
+          <ul className="fx-nx-list">
+            {members.map((list, c) => (
               <li key={c}>
-                <button
-                  type="button"
-                  className="fx-nx-row fx-nx-community"
-                  aria-pressed={sameSpot(spot, { kind: 'cluster', cluster: c })}
-                  onClick={() => toggle({ kind: 'cluster', cluster: c })}
-                >
-                  <span className="fx-nx-row-top">
-                    <span className="fx-nx-letter" style={colorBy < 0 ? { borderColor: clusterColor(c), color: clusterColor(c) } : undefined} aria-hidden>
-                      {view.clusters[c]}
-                    </span>
-                    <span className="fx-nx-row-label">
-                      Community {view.clusters[c]}
-                      {share != null && (
-                        <small>
-                          {' '}
-                          {pct(share)} {facet.share}
-                        </small>
-                      )}
-                    </span>
-                    <span className="fx-nx-row-n">{fmt(list.length)}</span>
-                  </span>
-                  {facet && (
-                    <span className="fx-nx-stack" aria-hidden>
-                      {inside.map((n, value) => (n ? <span key={value} style={{ flexGrow: n, background: valueColor(facetAt, value) }} /> : null))}
-                    </span>
-                  )}
-                  <span className="fx-nx-row-note">{list.slice(0, 3).map(handleOf).join(', ')}</span>
-                </button>
+                <CommunityRow
+                  sample={sample}
+                  label={view.clusters[c]}
+                  list={list}
+                  view={view}
+                  color={colorBy < 0 ? clusterColor(c) : undefined}
+                  valueColor={valueColor}
+                  facetAt={facetAt}
+                  pressed={sameSpot(spot, { kind: 'cluster', cluster: c, level: 0 })}
+                  onClick={() => toggle({ kind: 'cluster', cluster: c, level: 0 })}
+                />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
       </Section>
 
       {sample.facets.map((f, at) => {
@@ -339,6 +374,166 @@ function Overview({ sample, view, colorBy, valueColor, clusterColor, spot, onSpo
   );
 }
 
+/**
+ * A community in the Communities list: its letter, its size, the share of
+ * it the first facet sets apart, a bar of how its accounts divide by that
+ * facet, and its most linked accounts. `compact` leaves out the bar and the
+ * names, for a coarser community heading the finer ones inside it; `notes`
+ * adds lines under the names.
+ */
+function CommunityRow({
+  sample,
+  view,
+  label,
+  list,
+  color,
+  valueColor,
+  facetAt,
+  pressed,
+  compact = false,
+  notes = [],
+  onClick,
+}: {
+  sample: GraphSample;
+  view: GraphView;
+  label: string;
+  /** Its accounts, most linked first. */
+  list: readonly number[];
+  color?: string;
+  valueColor: (facet: number, value: number) => string;
+  facetAt: number;
+  pressed: boolean;
+  compact?: boolean;
+  notes?: string[];
+  onClick: () => void;
+}) {
+  const facet = sample.facets[facetAt];
+  const inside = facet ? facetCounts(sample, view, facetAt, list) : [];
+  const share = facet?.share ? facetShare(facet, inside) : null;
+  return (
+    <button type="button" className="fx-nx-row fx-nx-community" data-compact={compact || undefined} aria-pressed={pressed} onClick={onClick}>
+      <span className="fx-nx-row-top">
+        <span className="fx-nx-letter" style={color ? { borderColor: color, color } : undefined} aria-hidden>
+          {label}
+        </span>
+        <span className="fx-nx-row-label">
+          Community {label}
+          {share != null && (
+            <small>
+              {' '}
+              {pct(share)} {facet.share}
+            </small>
+          )}
+        </span>
+        <span className="fx-nx-row-n">{fmt(list.length)}</span>
+      </span>
+      {facet && !compact && (
+        <span className="fx-nx-stack" aria-hidden>
+          {inside.map((n, value) => (n ? <span key={value} style={{ flexGrow: n, background: valueColor(facetAt, value) }} /> : null))}
+        </span>
+      )}
+      {!compact && <span className="fx-nx-row-note">{list.slice(0, 3).map((pos) => sample.nodes[view.ids[pos]].handle).join(', ')}</span>}
+      {notes.map((note) => (
+        <span key={note} className="fx-nx-row-note">
+          {note}
+        </span>
+      ))}
+    </button>
+  );
+}
+
+/**
+ * The Communities list once the map is split finer: each of the file's
+ * communities as a heading, the finer ones found inside it under it (and on
+ * the second split, inside those), every one a button that narrows the map
+ * to it. A community that did not divide is listed once, not as a heading
+ * over itself.
+ */
+function CommunityTree({
+  sample,
+  view,
+  colorBy,
+  valueColor,
+  clusterColor,
+  levels,
+  level,
+  members,
+  facetAt,
+  spot,
+  onToggle,
+}: Pick<SideProps, 'sample' | 'view' | 'colorBy' | 'valueColor' | 'clusterColor' | 'levels' | 'level' | 'spot'> & {
+  /** Each community on the level shown, its accounts most linked first. */
+  members: number[][];
+  facetAt: number;
+  onToggle: (spot: Spot) => void;
+}) {
+  const { many } = sample.link;
+  const density = useMemo(() => groupDensity(view.adj, view.cluster, view.clusters.length), [view]);
+  // Each community on each level, as the communities on the level shown that it holds.
+  const parts = useMemo(
+    () => levels.map((stack, at) => stack.clusters.map((_, c) => view.clusters.flatMap((__, f) => (ancestorOf(levels, level, f, at) === c ? [f] : [])))),
+    [levels, level, view],
+  );
+  const accountsOf = (at: number, c: number) => {
+    const out = parts[at][c].flatMap((f) => members[f]);
+    return out.sort((a, b) => view.degree[b] - view.degree[a] || a - b);
+  };
+  const children = (at: number, c: number) => levels[at + 1].clusters.flatMap((_, k) => (levels[at + 1].parent[k] === c ? [k] : []));
+
+  const leafNotes = (c: number): string[] => {
+    const tight = `${Math.round(100 * density[c])}% of its pairs are ${many}`;
+    const firm = levels[level].firmness[c];
+    if (!levels[level].whole[c]) return [`${firm == null ? '' : `${Math.round(100 * firm)}% firm · `}${tight}`];
+    const size = members[c].length;
+    return [`${size < MIN_SPLIT ? 'Too few accounts to split' : 'Did not divide'}${firm == null ? '' : ` · ${Math.round(100 * firm)}% firm`} · ${tight}`];
+  };
+
+  const node = (at: number, c: number): ReactNode => {
+    if (at === level) {
+      return (
+        <li key={`${at}:${c}`}>
+          <CommunityRow
+            sample={sample}
+            view={view}
+            label={view.clusters[c]}
+            list={members[c]}
+            color={colorBy < 0 ? clusterColor(c) : undefined}
+            valueColor={valueColor}
+            facetAt={facetAt}
+            pressed={sameSpot(spot, { kind: 'cluster', cluster: c, level })}
+            notes={leafNotes(c)}
+            onClick={() => onToggle({ kind: 'cluster', cluster: c, level })}
+          />
+        </li>
+      );
+    }
+    const kids = children(at, c);
+    if (kids.length === 1 && levels[at + 1].whole[kids[0]]) return node(at + 1, kids[0]);
+    const label = levels[at].clusters[c];
+    const firm = levels[at].firmness[c];
+    return (
+      <li key={`${at}:${c}`} className="fx-nx-branch">
+        <CommunityRow
+          sample={sample}
+          view={view}
+          label={label}
+          list={accountsOf(at, c)}
+          color={colorBy < 0 ? clusterColor(c, at) : undefined}
+          valueColor={valueColor}
+          facetAt={facetAt}
+          pressed={sameSpot(spot, { kind: 'cluster', cluster: c, level: at })}
+          compact
+          notes={[`Splits into ${kids.length}${firm == null ? '' : ` · ${Math.round(100 * firm)}% firm`}`]}
+          onClick={() => onToggle({ kind: 'cluster', cluster: c, level: at })}
+        />
+        <ul className="fx-nx-list fx-nx-parts">{kids.map((k) => node(at + 1, k))}</ul>
+      </li>
+    );
+  };
+
+  return <ul className="fx-nx-list">{levels[0].clusters.map((_, c) => node(0, c))}</ul>;
+}
+
 function FacetSection({
   title,
   count,
@@ -360,6 +555,57 @@ function FacetSection({
         </button>
       )}
     </Section>
+  );
+}
+
+/**
+ * How a set of accounts (an account's links, or the accounts that block it)
+ * spreads over the communities: a row for each, with how much of it the set
+ * holds. `own` is the account's own community, counted without it. Split
+ * finer (`fine`) the communities are many, so only the ones the set reaches
+ * get a row, and the rest are named in one line.
+ */
+export function CommunitySpread({
+  view,
+  members,
+  among,
+  own,
+  fine,
+  colorBy,
+  clusterColor,
+}: {
+  view: GraphView;
+  members: readonly (readonly number[])[];
+  among: ReadonlySet<number>;
+  own: number;
+  fine: boolean;
+  colorBy: number;
+  clusterColor: (cluster: number) => string;
+}) {
+  const rows = members.map((list, c) => ({
+    c,
+    n: list.reduce((sum, pos) => sum + (among.has(pos) ? 1 : 0), 0),
+    size: list.length - (own === c ? 1 : 0),
+  }));
+  const shown = fine ? rows.filter((r) => r.n > 0) : rows;
+  const none = fine ? rows.filter((r) => r.n === 0) : [];
+  return (
+    <>
+      <ul className="fx-nx-list">
+        {shown.map(({ c, n, size }) => (
+          <li key={c}>
+            <CountRow
+              swatch={colorBy < 0 ? clusterColor(c) : undefined}
+              label={`Community ${view.clusters[c]}`}
+              count={n}
+              of={size}
+              note={size ? `${pct((100 * n) / size)} of its ${fmt(size)}${own === c ? ' others' : ''}` : undefined}
+            />
+          </li>
+        ))}
+      </ul>
+      {none.length > 0 && <p className="fx-nx-hint">None in {none.map((r) => view.clusters[r.c]).join(', ')}.</p>}
+    </>
   );
 }
 
@@ -385,7 +631,7 @@ export function Fact({ k, v }: { k: string; v: ReactNode }) {
   );
 }
 
-function AccountPane({ sample, view, clusterColor, colorBy, selected, onOpen, onCompare, onPreview, onLocate }: SideProps) {
+function AccountPane({ sample, view, clusterColor, colorBy, levels, level, selected, onOpen, onCompare, onPreview, onLocate }: SideProps) {
   const node = sample.nodes[view.ids[selected]];
   const profiles = useProfiles([node.did]);
   const members = useMemo(() => clusterMembers(view), [view]);
@@ -418,7 +664,7 @@ function AccountPane({ sample, view, clusterColor, colorBy, selected, onOpen, on
       <Who profile={profiles.get(node.did)} handle={node.handle} />
       <dl className="fx-graph-facts fx-nx-facts">
         <Fact k={cap(many)} v={`${fmt(links.length)} of ${fmt(view.ids.length - 1)}`} />
-        <Fact k="Community" v={view.clusters[view.cluster[selected]]} />
+        <Fact k="Community" v={communityName(levels, level, view.cluster[selected])} />
         {sample.facets.map((f, at) => (f.list ? null : <Fact key={f.key} k={f.label} v={f.values[node.f[at]].label} />))}
         {node.facts?.map(([k, v]) => <Fact key={k} k={k} v={v} />)}
       </dl>
@@ -436,23 +682,7 @@ function AccountPane({ sample, view, clusterColor, colorBy, selected, onOpen, on
       </p>
 
       <Section title={`Where their ${many} are`}>
-        <ul className="fx-nx-list">
-          {members.map((list, c) => {
-            const n = list.reduce((sum, pos) => sum + (mine.has(pos) ? 1 : 0), 0);
-            const size = list.length - (view.cluster[selected] === c ? 1 : 0);
-            return (
-              <li key={c}>
-                <CountRow
-                  swatch={colorBy < 0 ? clusterColor(c) : undefined}
-                  label={`Community ${view.clusters[c]}`}
-                  count={n}
-                  of={size}
-                  note={size ? `${pct((100 * n) / size)} of its ${fmt(size)}${view.cluster[selected] === c ? ' others' : ''}` : undefined}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <CommunitySpread view={view} members={members} among={mine} own={view.cluster[selected]} fine={level > 0} colorBy={colorBy} clusterColor={clusterColor} />
       </Section>
 
       <Section
@@ -482,14 +712,13 @@ function AccountPane({ sample, view, clusterColor, colorBy, selected, onOpen, on
   );
 }
 
-function PairPane({ sample, view, selected, other, shared, chain, onOpen, onCompare, onPreview }: SideProps) {
+function PairPane({ sample, view, levels, level, selected, other, shared, chain, onOpen, onCompare, onPreview }: SideProps) {
   const a = sample.nodes[view.ids[selected]];
   const b = sample.nodes[view.ids[other]];
   const profiles = useProfiles([a.did, b.did]);
   const linked = areLinked(view, selected, other);
   const { many, sentence } = sample.link;
-  const ca = view.clusters[view.cluster[selected]];
-  const cb = view.clusters[view.cluster[other]];
+  const communities = pairCommunities(levels, level, view, selected, other);
   const share = (pos: number) => (view.degree[pos] ? pct((100 * shared.length) / view.degree[pos]) : '–');
   const rows = shared.map((pos) => ({
     pos,
@@ -515,7 +744,7 @@ function PairPane({ sample, view, selected, other, shared, chain, onOpen, onComp
         <Fact k={`${cap(many)} in common`} v={fmt(shared.length)} />
         <Fact k={`Of @${a.handle}’s ${fmt(view.degree[selected])}`} v={share(selected)} />
         <Fact k={`Of @${b.handle}’s ${fmt(view.degree[other])}`} v={share(other)} />
-        <Fact k={ca === cb ? 'Community' : 'Communities'} v={ca === cb ? `Both in ${ca}` : `${ca} and ${cb}`} />
+        <Fact k={communities.k} v={communities.v} />
       </dl>
       {!linked && !shared.length && (
         <p className="fx-graph-detail-text">

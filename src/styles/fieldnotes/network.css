@@ -60,9 +60,24 @@
   stroke-linejoin: round;
 }
 
-.fx-nx-badge circle {
+.fx-nx-badge rect {
   fill: var(--bg-elevated);
   stroke: var(--border-strong);
+}
+
+/* A key entry for a community split finer: a strip of its parts' shades. */
+.fx-nx-key .fx-graph-swatch[data-wide] {
+  width: 22px;
+  border-radius: 5px;
+}
+
+/* The edge of a file's community, over the finer communities that tile it. */
+.fx-nx-terr-edge {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: calc(var(--nx-px) * 1.6);
+  stroke-linejoin: round;
+  stroke-opacity: 0.7;
 }
 
 .fx-nx-badge text {
@@ -678,13 +693,28 @@ button.fx-nx-row[aria-pressed='true'] .fx-nx-row-bar {
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
+  box-sizing: border-box;
+  min-width: 20px;
   height: 20px;
+  padding: 0 4px;
   border: 1.5px solid var(--border-strong);
-  border-radius: 50%;
+  border-radius: 10px;
   font-size: 11px;
   font-weight: 700;
   color: var(--text-secondary);
+}
+
+/* Split finer: the communities found inside one, under it and set in, on a
+   rule that ties them to it. */
+.fx-nx-parts {
+  margin: 2px 0 4px 18px;
+  padding-left: 6px;
+  border-left: 1.5px solid var(--border-subtle);
+}
+
+/* A community heading the finer ones inside it: its name and size, no bar. */
+.fx-nx-community[data-compact] {
+  gap: 2px;
 }
 
 /* A community's make-up as one bar, a segment per kind. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Ban, Check, LocateFixed, X } from 'lucide-react';
 import {
@@ -16,7 +16,20 @@ import {
 } from '@/lib/networkGraph';
 import { encodeRepo } from '@/utils/atproto/urls';
 import { fmt } from '../graph/shared';
-import { AccountList, cap, CountRow, Fact, pct, Section, SHORT, useProfiles, Who, type SideProps } from './NetworkSide';
+import {
+  AccountList,
+  cap,
+  communityName,
+  CommunitySpread,
+  CountRow,
+  Fact,
+  pairCommunities,
+  Section,
+  SHORT,
+  useProfiles,
+  Who,
+  type SideProps,
+} from './NetworkSide';
 
 type BlocksSideProps = SideProps & {
   blocks: GraphBlocks;
@@ -30,6 +43,8 @@ const day = (iso: string) =>
 const month = (ym: string) =>
   ym ? new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
 const pairs = (n: number) => `${fmt(n)} ${n === 1 ? 'pair' : 'pairs'}`;
+/** How many pairs of communities "Between communities" lists before "Show all": every pair of the file's, in the sample. */
+const BETWEEN = 12;
 
 /** A line as the map draws it for one way a block runs, beside the list it stands for. */
 function Way({ way }: { way: BlockWay }) {
@@ -66,6 +81,9 @@ function Overview({ sample, view, blocks, colorBy, clusterColor, onOpen, onPair,
     return { blocked: by(blocks.in), blocking: by(blocks.out) };
   }, [view, blocks]);
   const between = useMemo(() => blocksBetween(view, blocks), [view, blocks]);
+  // Split finer, every pair of communities is a row: hundreds of them. The fullest come first.
+  const [allBetween, setAllBetween] = useState(false);
+  const betweenShown = allBetween ? between : between.slice(0, BETWEEN);
   const years = useMemo(() => blockYears(sample, view, blocks), [sample, view, blocks]);
   const close = useMemo(() => blockedPairs(view, blocks), [view, blocks]);
   const still = close.reduce((sum, pair) => sum + (pair.linked ? 1 : 0), 0);
@@ -111,7 +129,7 @@ function Overview({ sample, view, blocks, colorBy, clusterColor, onOpen, onPair,
       {view.clusters.length > 1 && (
         <Section title="Between communities" meta="fullest first">
           <ul className="fx-nx-list">
-            {between.map((r) => (
+            {betweenShown.map((r) => (
               <li key={`${r.from}:${r.to}`}>
                 <CountRow
                   swatch={colorBy < 0 ? clusterColor(r.from) : undefined}
@@ -124,6 +142,11 @@ function Overview({ sample, view, blocks, colorBy, clusterColor, onOpen, onPair,
               </li>
             ))}
           </ul>
+          {between.length > BETWEEN && (
+            <button type="button" className="fx-nx-more" onClick={() => setAllBetween((v) => !v)}>
+              {allBetween ? 'Show fewer' : `Show all ${fmt(between.length)}`}
+            </button>
+          )}
         </Section>
       )}
 
@@ -175,7 +198,7 @@ function Overview({ sample, view, blocks, colorBy, clusterColor, onOpen, onPair,
   );
 }
 
-function AccountPane({ sample, view, blocks, colorBy, clusterColor, selected, onOpen, onCompare, onPreview, onLocate }: BlocksSideProps) {
+function AccountPane({ sample, view, blocks, colorBy, clusterColor, levels, level, selected, onOpen, onCompare, onPreview, onLocate }: BlocksSideProps) {
   const node = sample.nodes[view.ids[selected]];
   const profiles = useProfiles([node.did]);
   const members = useMemo(() => clusterMembers(view), [view]);
@@ -227,7 +250,7 @@ function AccountPane({ sample, view, blocks, colorBy, clusterColor, selected, on
         <Fact k="Blocked by" v={`${fmt(blockedBy.length)} of ${fmt(view.ids.length - 1)} here`} />
         <Fact k="Blocks" v={`${fmt(blocking.length)} here`} />
         <Fact k={cap(many)} v={fmt(view.degree[selected])} />
-        <Fact k="Community" v={view.clusters[view.cluster[selected]]} />
+        <Fact k="Community" v={communityName(levels, level, view.cluster[selected])} />
         {listed.length > 0 && <Fact k="Through a block list" v={`${fmt(listed.length)} more`} />}
       </dl>
       <p className="fx-graph-links fx-nx-links">
@@ -242,23 +265,7 @@ function AccountPane({ sample, view, blocks, colorBy, clusterColor, selected, on
 
       {blockedBy.length > 0 && view.clusters.length > 1 && (
         <Section title="Where the accounts that block them are">
-          <ul className="fx-nx-list">
-            {members.map((list, c) => {
-              const n = list.reduce((sum, pos) => sum + (theirs.has(pos) ? 1 : 0), 0);
-              const size = list.length - (view.cluster[selected] === c ? 1 : 0);
-              return (
-                <li key={c}>
-                  <CountRow
-                    swatch={colorBy < 0 ? clusterColor(c) : undefined}
-                    label={`Community ${view.clusters[c]}`}
-                    count={n}
-                    of={size}
-                    note={size ? `${pct((100 * n) / size)} of its ${fmt(size)}${view.cluster[selected] === c ? ' others' : ''}` : undefined}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+          <CommunitySpread view={view} members={members} among={theirs} own={view.cluster[selected]} fine={level > 0} colorBy={colorBy} clusterColor={clusterColor} />
         </Section>
       )}
 
@@ -271,15 +278,14 @@ function AccountPane({ sample, view, blocks, colorBy, clusterColor, selected, on
   );
 }
 
-function PairPane({ sample, view, blocks, selected, other, shared, onOpen, onCompare, onPreview }: BlocksSideProps) {
+function PairPane({ sample, view, blocks, levels, level, selected, other, shared, onOpen, onCompare, onPreview }: BlocksSideProps) {
   const a = sample.nodes[view.ids[selected]];
   const b = sample.nodes[view.ids[other]];
   const profiles = useProfiles([a.did, b.did]);
   const { many, sentence } = sample.link;
   const way = blockWay(blocks, selected, other);
   const linked = areLinked(view, selected, other);
-  const ca = view.clusters[view.cluster[selected]];
-  const cb = view.clusters[view.cluster[other]];
+  const communities = pairCommunities(levels, level, view, selected, other);
   const made = (from: number, to: number) => month(blockMonth(sample, view, from, to)) || 'Not dated';
   const verdict =
     way === 'both'
@@ -316,7 +322,7 @@ function PairPane({ sample, view, blocks, selected, other, shared, onOpen, onCom
         {(way === 'out' || way === 'both') && <Fact k={`@${a.handle}’s block`} v={made(selected, other)} />}
         {(way === 'in' || way === 'both') && <Fact k={`@${b.handle}’s block`} v={made(other, selected)} />}
         <Fact k={`${cap(many)} in common`} v={fmt(shared.length)} />
-        <Fact k={ca === cb ? 'Community' : 'Communities'} v={ca === cb ? `Both in ${ca}` : `${ca} and ${cb}`} />
+        <Fact k={communities.k} v={communities.v} />
       </dl>
       {way && linked && (
         <p className="fx-graph-detail-text">

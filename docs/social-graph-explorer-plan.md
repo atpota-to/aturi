@@ -26,6 +26,12 @@ account, a distance check between any two accounts, saved snapshots, and
   blocks whom, from the file's optional `blocks` (`GraphBlockData`).
   `scripts/gather-graph-blocks.mjs` reads it for a file: each account's
   block records, and `getRelationships` for every pair.
+- Finer communities (`?split=1`, `?split=2`): `src/lib/networkCommunities.ts`
+  is a pure, tested Louvain (`louvain`, `modularity`), run several times
+  with seeded shuffles (`splitLinks`, which also scores each group's
+  firmness), and `communityLevels`, which splits each of a view's
+  communities by its own links, once or twice, so the finer ones nest
+  inside the file's. Computed in the browser; the file is unchanged.
 
 The map reads any file `parseGraph` accepts, so every phase below produces
 that format and leaves the map, panel, search and pair view alone.
@@ -48,8 +54,8 @@ that format and leaves the map, panel, search and pair view alone.
 - **D2 (size):** a live build stops at 300 accounts and says what it left
   out. Larger sets are built by script (phase 2).
 - **D3 (dependencies):** layout uses d3-force (already added). Community
-  detection is written here (Louvain, about 150 lines, pure, tested), not
-  taken from a library.
+  detection is written here, not taken from a library: done, as
+  `src/lib/networkCommunities.ts` (see "What exists").
 - **D4 (the header field):** the tool's field becomes the source ("A list,
   starter pack or account"), with the sample as an example chip. Finding an
   account stays in the map's own search box.
@@ -109,9 +115,11 @@ would wipe its reads.
 
 New pure module, `src/lib/networkBuild.ts`, with tests:
 
-- `communities(links)`: Louvain at resolution 1, deterministic (fixed node
-  order, no random seed). Lettered A, B, C by size. Communities under three
-  members fold into the one they link to most.
+- `communities(links)`: Louvain at resolution 1, deterministic. Reuse
+  `splitLinks` from `networkCommunities.ts` (best of several seeded runs,
+  groups under `MIN_GROUP` folded into the one they link to most) and letter
+  the result A, B, C by size; on the sample it matches the file's own
+  communities (the core view exactly, the full view on 99.4% of pairs).
 - `layout(links)`: the sample's method. Link each account to the 8 whose
   links overlap most with its own (Jaccard), run d3-force on that graph for
   a fixed number of ticks from d3's deterministic start, then rotate so the

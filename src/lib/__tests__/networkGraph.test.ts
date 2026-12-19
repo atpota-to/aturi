@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   allLinks,
   areLinked,
+  badgesShown,
   blockedPairs,
   blockMonth,
   blocksBetween,
@@ -11,6 +12,7 @@ import {
   blockWay,
   blockYears,
   buildView,
+  clusterAnchors,
   clusterMembers,
   dotGrowth,
   facetCounts,
@@ -140,6 +142,33 @@ test('territories give each community its own ground', () => {
   assert.ok(Math.max(...xs) < view.x[3], 'A does not reach B’s accounts');
   // B has two accounts together and a stray one: an island each.
   assert.equal(paths[1].split('Z').length - 1, 2);
+});
+
+test('finer communities tile their parent’s ground', () => {
+  const broad = buildView(toy(), 'all');
+  // A split in two (a and b, then c); B left whole.
+  const view = { ...broad, cluster: [0, 0, 1, 2, 2, 2], clusters: ['A1', 'A2', 'B'] };
+  const paths = territories(view, [0, 0, 1]);
+  assert.equal(paths.length, 3);
+  paths.forEach((d) => assert.ok(d.length > 0));
+  for (const d of paths.slice(0, 2)) {
+    const xs = [...d.matchAll(/[ML]([-\d.]+),/g)].map((m) => Number(m[1]));
+    assert.ok(Math.max(...xs) < view.x[3], 'a part of A stays on A’s ground');
+  }
+  assert.equal(paths[2], territories(broad)[1], 'a community left whole holds the same ground as before');
+});
+
+test('badges: above the middle of a community, or on its thickest spot, and only where there is room', () => {
+  const view = buildView(toy(), 'all');
+  const middle = clusterAnchors(view);
+  assert.equal(middle[1].y, Math.min(view.y[3], view.y[4], view.y[5]), 'above its highest account');
+  const peak = clusterAnchors(view, true);
+  // B's two accounts together outweigh its stray one.
+  assert.ok([3, 4].some((i) => peak[1].x === view.x[i] && peak[1].y === view.y[i]));
+  // Zoomed far out the two badges overlap, and the larger community's is kept; zoomed in both show.
+  const both = [{ x: 500, y: 100 }, { x: 505, y: 100 }];
+  assert.equal(badgesShown(view, both, 0.01).length, 1);
+  assert.deepEqual(badgesShown(view, both, 10), [0, 1]);
 });
 
 test('search ranks an exact handle, then a prefix, then the most linked', () => {
