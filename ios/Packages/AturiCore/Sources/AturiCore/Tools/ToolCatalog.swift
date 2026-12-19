@@ -155,6 +155,14 @@ public enum ToolCatalog {
             keywords: ["relationships", "compare", "connections", "social graph", "degrees", "distance", "shared follows", "interactions", "engagement", "mutuals"]
         ),
         ToolEntry(
+            slug: "graph",
+            title: "Social graph explorer",
+            desc: "A community’s follow graph as a map to search and zoom.",
+            lead: "Experimental. For now it draws one built-in sample: the simcluster, 537 accounts and the mutual follows between them.",
+            group: .accounts,
+            keywords: ["social graph", "graph", "network", "map", "community", "communities", "cluster", "simcluster", "mutuals", "moots", "connections", "visualization"]
+        ),
+        ToolEntry(
             slug: "car",
             title: "Repo archive inspector",
             desc: "Browse a repository export (CAR file).",

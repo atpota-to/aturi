@@ -42,6 +42,7 @@ import "@/styles/fieldnotes/landing.css";
 import "@/styles/fieldnotes/account.css";
 import "@/styles/fieldnotes/graph.css";
 import "@/styles/fieldnotes/relationship.css";
+import "@/styles/fieldnotes/network.css";
 import "@/styles/fieldnotes/tools.css";
 import "@/styles/fieldnotes/tool-pages.css";
 // Motion shared across surfaces, last so it can restate their transitions.

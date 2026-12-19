@@ -33,6 +33,7 @@
     "@modelcontextprotocol/server": "^2.0.0",
     "@vercel/analytics": "^1.6.1",
     "@vercel/og": "^0.8.6",
+    "d3": "^7.9.2",
     "framer-motion": "^12.23.26",
     "lucide-react": "^0.562.0",
     "mcp-handler": "^2.1.1",
@@ -43,6 +44,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/d3": "^7.4.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

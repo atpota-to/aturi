@@ -61,6 +61,7 @@ enum ToolIcon {
         case "shadowban": return "eye.slash"
         case "mutuals": return "person.2"
         case "relationships": return "point.3.connected.trianglepath.dotted"
+        case "graph": return "circle.hexagongrid"
         case "car": return "archivebox"
         case "validate": return "checkmark.shield"
         case "post": return "doc.text.magnifyingglass"
