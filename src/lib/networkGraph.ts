@@ -16,6 +16,10 @@
  * read live for the account Graph tab. This is many accounts, none of them
  * the centre, read once and kept.
  *
+ * A file may also carry the blocks among its accounts (`GraphBlockData`):
+ * a second layer over the same map, the accounts where they were and the
+ * lines now who blocks whom (`viewBlocks`, `blocksView`).
+ *
  * The drawing's geometry comes from d3: d3-force nudges overlapping dots
  * apart, and d3-contour traces the edge of each community's territory.
  */
@@ -71,6 +75,23 @@ export type GraphViewData = {
   clusters: string[];
 };
 
+/**
+ * The blocks among a graph's accounts, where the file has them, read apart
+ * from the links (scripts/gather-graph-blocks.mjs). A block has a direction,
+ * which a link has not, so it is listed from the account that made it, to
+ * earlier and later accounts alike.
+ */
+export type GraphBlockData = {
+  /** The day the blocks were read, as YYYY-MM-DD. */
+  gathered: string;
+  /** `out[i]` lists the accounts `i` blocks. */
+  out: number[][];
+  /** The month each of those blocks was made, as YYYY-MM, in the same order; '' where it is not known. */
+  when?: string[][];
+  /** `lists[i]` lists the accounts `i` blocks only through a block list it subscribes to. */
+  lists?: number[][];
+};
+
 export type GraphSample = {
   id: string;
   title: string;
@@ -85,6 +106,7 @@ export type GraphSample = {
   views: GraphViewData[];
   /** Every link once: `links[i]` lists the accounts after `i` it is linked to. */
   links: number[][];
+  blocks?: GraphBlockData;
   notes: [string, string][];
 };
 
@@ -133,6 +155,23 @@ export function parseGraph(raw: unknown): GraphSample {
     if (count < 1 || (view.nodes !== null && !isIndexList(view.nodes, nodes.length))) return bad(`view ${view.id} names unknown accounts`);
     if (!isNumberList(view.x, count) || !isNumberList(view.y, count)) return bad(`view ${view.id} does not place every account`);
     if (!isIndexList(view.c, view.clusters.length) || view.c.length !== count) return bad(`view ${view.id} has an unknown community`);
+  }
+  if (raw.blocks !== undefined) {
+    const { blocks } = raw;
+    const perAccount = (v: unknown): v is unknown[] => Array.isArray(v) && v.length === nodes.length;
+    if (!isObject(blocks) || !perAccount(blocks.out)) return bad('blocks do not match the accounts');
+    for (const lists of [blocks.out, ...(blocks.lists === undefined ? [] : [blocks.lists])]) {
+      if (!perAccount(lists)) return bad('blocks do not match the accounts');
+      lists.forEach((list, i) => {
+        if (!isIndexList(list, nodes.length) || list.includes(i)) bad(`account ${i} has a block that is not on another account`);
+      });
+    }
+    if (blocks.when !== undefined) {
+      const when = blocks.when;
+      const dated = (list: unknown, i: number) =>
+        Array.isArray(list) && list.length === (blocks.out as number[][])[i].length && list.every((m) => typeof m === 'string');
+      if (!perAccount(when) || !when.every(dated)) return bad('blocks are not all dated');
+    }
   }
   return raw as GraphSample;
 }
@@ -313,6 +352,150 @@ export function linkPath(view: GraphView, pairs: readonly (readonly [number, num
   let d = '';
   for (const [a, b] of pairs) d += `M${view.x[a]},${view.y[a]}L${view.x[b]},${view.y[b]}`;
   return d;
+}
+
+/* ------------------------------------------------------------------ */
+/* Blocks                                                               */
+/* ------------------------------------------------------------------ */
+
+/** A view's blocks, by position in the view. */
+export type GraphBlocks = {
+  /** Who each account blocks, and who blocks it. */
+  out: number[][];
+  in: number[][];
+  /** The same for blocks made only through a block list the blocker subscribes to. */
+  listOut: number[][];
+  listIn: number[][];
+  /** How many blocks the view holds, between how many pairs, and how many of those pairs block each other. */
+  count: number;
+  pairs: number;
+  mutual: number;
+  /** How many more blocks come through a list. */
+  listed: number;
+};
+
+/** The blocks between the accounts a view draws (all it needs of the view is which they are), or null where the file has none. */
+export function viewBlocks(sample: GraphSample, view: Pick<GraphView, 'ids'>): GraphBlocks | null {
+  const data = sample.blocks;
+  if (!data) return null;
+  const at = new Map(view.ids.map((id, pos) => [id, pos]));
+  const within = (lists: number[][] | undefined) => {
+    const out: number[][] = view.ids.map(() => []);
+    const into: number[][] = view.ids.map(() => []);
+    view.ids.forEach((id, a) => {
+      for (const other of lists?.[id] ?? []) {
+        const b = at.get(other);
+        if (b === undefined) continue;
+        out[a].push(b);
+        into[b].push(a);
+      }
+    });
+    return { out, into };
+  };
+  const direct = within(data.out);
+  const byList = within(data.lists);
+  const count = direct.out.reduce((sum, list) => sum + list.length, 0);
+  let mutual = 0;
+  direct.out.forEach((list, a) => {
+    for (const b of list) if (b > a && direct.out[b].includes(a)) mutual += 1;
+  });
+  return {
+    out: direct.out,
+    in: direct.into,
+    listOut: byList.out,
+    listIn: byList.into,
+    count,
+    pairs: count - mutual,
+    mutual,
+    listed: byList.out.reduce((sum, list) => sum + list.length, 0),
+  };
+}
+
+/** How a block between two accounts runs, seen from the first: it blocks, is blocked, both, or either only through a list. */
+export type BlockWay = 'out' | 'in' | 'both' | 'list';
+
+export function blockWay(blocks: GraphBlocks, a: number, b: number): BlockWay | null {
+  const out = blocks.out[a].includes(b);
+  const back = blocks.out[b].includes(a);
+  if (out || back) return out && back ? 'both' : out ? 'out' : 'in';
+  return blocks.listOut[a].includes(b) || blocks.listOut[b].includes(a) ? 'list' : null;
+}
+
+/**
+ * The same map with blocks for links: every account where it was, as wide
+ * as the number of accounts here that block it, and joined to whoever it
+ * blocks or is blocked by. Whatever reads a view's links (the names the map
+ * has room for, the search's order, what pointing at a dot lights) then
+ * reads blocks, with nothing else changed. Blocks through a list are left
+ * out of it: they are drawn only for the account picked.
+ *
+ * Width goes by the square root, so the many accounts a few block don't all
+ * shrink to a point beside the one that sixty do.
+ */
+export function blocksView(view: GraphView, blocks: GraphBlocks): GraphView {
+  const degree = blocks.in.map((list) => list.length);
+  const adj = view.ids.map((_, a) => [...new Set([...blocks.out[a], ...blocks.in[a]])]);
+  adj.forEach((list) => list.sort((a, b) => degree[b] - degree[a] || a - b));
+  const most = Math.max(1, ...degree);
+  return { ...view, adj, degree, r: degree.map((d) => 2 + 5 * Math.sqrt(d / most)), links: blocks.pairs };
+}
+
+/**
+ * Blocks from each community's accounts on each community's, with how many
+ * there could be (every account of one blocking every account of the
+ * other), so communities of different sizes compare. The busiest first.
+ */
+export function blocksBetween(view: GraphView, blocks: GraphBlocks): { from: number; to: number; count: number; possible: number }[] {
+  const size = view.clusters.map(() => 0);
+  view.cluster.forEach((c) => (size[c] += 1));
+  const out = view.clusters.flatMap((_, from) =>
+    view.clusters.map((__, to) => ({ from, to, count: 0, possible: size[from] * (size[to] - (from === to ? 1 : 0)) })),
+  );
+  blocks.out.forEach((list, a) => {
+    for (const b of list) out[view.cluster[a] * view.clusters.length + view.cluster[b]].count += 1;
+  });
+  const rate = (row: (typeof out)[number]) => (row.possible ? row.count / row.possible : 0);
+  return out.filter((row) => row.possible > 0).sort((p, q) => rate(q) - rate(p) || q.count - p.count);
+}
+
+/** The month the block `from` has on `to` was made, as YYYY-MM, or '' where there is none or no date. */
+export function blockMonth(sample: GraphSample, view: GraphView, from: number, to: number): string {
+  const at = sample.blocks?.out[view.ids[from]]?.indexOf(view.ids[to]) ?? -1;
+  return at < 0 ? '' : (sample.blocks?.when?.[view.ids[from]]?.[at] ?? '');
+}
+
+/** A view's dated blocks by the year they were made, oldest first. */
+export function blockYears(sample: GraphSample, view: GraphView, blocks: GraphBlocks): { year: string; count: number }[] {
+  const counts = new Map<string, number>();
+  blocks.out.forEach((list, a) => {
+    for (const b of list) {
+      const year = blockMonth(sample, view, a, b).slice(0, 4);
+      if (year) counts.set(year, (counts.get(year) ?? 0) + 1);
+    }
+  });
+  return [...counts].map(([year, count]) => ({ year, count })).sort((p, q) => p.year.localeCompare(q.year));
+}
+
+/** A pair with a block: `from` blocks `to`, and `both` where `to` blocks back. */
+export type BlockedPair = { from: number; to: number; both: boolean; common: number; linked: boolean };
+
+/**
+ * Every pair with a block, once, with what the two have in the view's
+ * links: how many accounts both are linked to, and whether they are linked
+ * to each other. The most in common first: a block between two accounts
+ * that share most of their links is a break inside a crowd, not at its
+ * edge. `view` is the links' view, not `blocksView`'s.
+ */
+export function blockedPairs(view: GraphView, blocks: GraphBlocks): BlockedPair[] {
+  const out: BlockedPair[] = [];
+  blocks.out.forEach((list, a) => {
+    for (const b of list) {
+      const both = blocks.out[b].includes(a);
+      if (both && b < a) continue;
+      out.push({ from: a, to: b, both, common: sharedLinks(view, a, b).length, linked: areLinked(view, a, b) });
+    }
+  });
+  return out.sort((p, q) => q.common - p.common || p.from - q.from || p.to - q.to);
 }
 
 /* ------------------------------------------------------------------ */

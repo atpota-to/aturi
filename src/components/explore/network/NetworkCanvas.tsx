@@ -17,6 +17,7 @@ import { getReduceMotionSnapshot } from '@/lib/a11y';
 import {
   allLinks,
   areLinked,
+  blockWay,
   dotGrowth,
   dotScale,
   fitTransform,
@@ -26,6 +27,7 @@ import {
   nearestLinks,
   nodeAt,
   territories,
+  type GraphBlocks,
   type GraphSample,
   type GraphTransform,
   type GraphView,
@@ -59,6 +61,11 @@ const SHADES = [0.085, 0.04, 0.125, 0.06];
  * and spotlit all come in as props: this draws, and keeps only where the
  * window is and what the pointer is on.
  *
+ * With `blocks` the map is on its blocks layer: `view` is `blocksView`'s,
+ * so every line is a block, drawn in the danger colour, and the picked
+ * account's are told apart by which way they run (solid for the ones it
+ * made, dashed for the ones made on it, dotted for those through a list).
+ *
  * In the page (`plainWheel` false) a wheel scrolls the page as usual and
  * zooms only with Ctrl or ⌘, which is also what a trackpad pinch sends,
  * and one finger scrolls the page past the map. Full screen there is
@@ -81,6 +88,8 @@ const NetworkCanvas = forwardRef<
     shared: readonly number[];
     /** With a pair picked that isn't linked: the chain that joins them, ends included. */
     chain: readonly number[] | null;
+    /** The view's blocks, when they are what the map draws. */
+    blocks?: GraphBlocks | null;
     /** An account pointed at outside the map, in a list beside it. */
     preview: number;
     linksMode: LinksMode;
@@ -105,6 +114,7 @@ const NetworkCanvas = forwardRef<
     other,
     shared,
     chain,
+    blocks,
     preview,
     linksMode,
     showTerritories,
@@ -325,8 +335,8 @@ const NetworkCanvas = forwardRef<
   const around = selected < 0 && pointed >= 0 ? pointed : -1;
   const shown = useMemo(() => {
     if (lit || around < 0) return lit;
-    return new Set([around, ...view.adj[around]]);
-  }, [lit, around, view]);
+    return new Set([around, ...view.adj[around], ...(blocks ? [...blocks.listOut[around], ...blocks.listIn[around]] : [])]);
+  }, [lit, around, view, blocks]);
 
   const spokes = useMemo(() => {
     const hub = selected >= 0 ? selected : around;
@@ -337,6 +347,20 @@ const NetworkCanvas = forwardRef<
       both: linkPath(view, [...shared.map((s) => [hub, s] as const), ...shared.map((s) => [other, s] as const)]),
     };
   }, [view, selected, around, other, shared]);
+  // On the blocks layer the hub's lines are sorted by which way each block runs.
+  const blockSpokes = useMemo(() => {
+    const hub = selected >= 0 ? selected : around;
+    if (!blocks || hub < 0 || other >= 0) return null;
+    const to = (list: readonly number[]) => linkPath(view, list.map((o) => [hub, o] as const));
+    const made = new Set(blocks.out[hub]);
+    const taken = new Set(blocks.in[hub]);
+    return {
+      out: to(blocks.out[hub].filter((o) => !taken.has(o))),
+      in: to(blocks.in[hub].filter((o) => !made.has(o))),
+      both: to(blocks.out[hub].filter((o) => taken.has(o))),
+      list: to([...new Set([...blocks.listOut[hub], ...blocks.listIn[hub]])]),
+    };
+  }, [view, blocks, selected, around, other]);
 
   const dots = useMemo(() => {
     const back: React.ReactNode[] = [];
@@ -364,8 +388,11 @@ const NetworkCanvas = forwardRef<
     pos >= 0 ? (
       <circle key={kind} cx={view.x[pos]} cy={view.y[pos]} r={view.r[pos] * dot + 3.5 * px} className="fx-nx-ring" data-kind={kind} />
     ) : null;
-  const pairLinked = selected >= 0 && other >= 0 && areLinked(view, selected, other);
-  const pointedLinked = selected >= 0 && pointed >= 0 && pointed !== selected && areLinked(view, selected, pointed);
+  // A block through a list is not one of the view's links, but is still a line between a pair.
+  const joined = (a: number, b: number) => (blocks ? blockWay(blocks, a, b) !== null : areLinked(view, a, b));
+  const wayTo = (pos: number) => (blocks ? (blockWay(blocks, selected, pos) ?? undefined) : undefined);
+  const pairLinked = selected >= 0 && other >= 0 && joined(selected, other);
+  const pointedLinked = selected >= 0 && pointed >= 0 && pointed !== selected && joined(selected, pointed);
 
   const tip = hover >= 0 ? tipFor(hover) : null;
   const tipX = hover >= 0 ? view.x[hover] * t.k + t.x : 0;
@@ -377,6 +404,7 @@ const NetworkCanvas = forwardRef<
     <div
       ref={boxRef}
       className="fx-nx-canvas"
+      data-layer={blocks ? 'blocks' : undefined}
       data-wheel={plainWheel ? 'zoom' : undefined}
       data-hover={hover >= 0 || undefined}
       tabIndex={0}
@@ -396,7 +424,11 @@ const NetworkCanvas = forwardRef<
           onPointerLeave={() => setHover(-1)}
           onClick={onClick}
         >
-          <g transform={`translate(${t.x},${t.y}) scale(${t.k})`} style={{ '--nx-px': `${px}px` } as CSSProperties}>
+          <g
+            transform={`translate(${t.x},${t.y}) scale(${t.k})`}
+            // --nx-fade thins the blocks' lines where the map is drawn small: on a phone they are as many in a ninth of the room.
+            style={{ '--nx-px': `${px}px`, '--nx-fade': Math.min(1, t.k) } as CSSProperties}
+          >
             {showTerritories && (
               <g className="fx-nx-ground" aria-hidden>
                 {ground.map((d, c) => (
@@ -415,17 +447,26 @@ const NetworkCanvas = forwardRef<
               </g>
             )}
             {texture && <path d={texture} className="fx-nx-link" data-all={linksMode === 'all' || undefined} data-dim={shown ? '' : undefined} />}
-            {spokes.own && <path d={spokes.own} className="fx-nx-link-on" data-preview={selected < 0 || undefined} />}
+            {blockSpokes
+              ? (['list', 'in', 'out', 'both'] as const).map(
+                  (way) =>
+                    blockSpokes[way] && (
+                      <path key={way} d={blockSpokes[way]} className="fx-nx-link-on" data-block={way} data-preview={selected < 0 || undefined} />
+                    ),
+                )
+              : spokes.own && <path d={spokes.own} className="fx-nx-link-on" data-preview={selected < 0 || undefined} />}
             {spokes.both && <path d={spokes.both} className="fx-nx-link-on" data-shared />}
             {selected >= 0 && other >= 0 && (
               <>
                 {chain && chain.length > 2 && !pairLinked && (
                   <path d={linkPath(view, chain.slice(1).map((p, i) => [chain[i], p] as const))} className="fx-nx-link-pair" data-chain />
                 )}
-                {pairLinked && <path d={linkPath(view, [[selected, other]])} className="fx-nx-link-pair" />}
+                {pairLinked && <path d={linkPath(view, [[selected, other]])} className="fx-nx-link-pair" data-block={wayTo(other)} />}
               </>
             )}
-            {pointedLinked && pointed !== other && <path d={linkPath(view, [[selected, pointed]])} className="fx-nx-link-pair" data-pointed />}
+            {pointedLinked && pointed !== other && (
+              <path d={linkPath(view, [[selected, pointed]])} className="fx-nx-link-pair" data-pointed data-block={wayTo(pointed)} />
+            )}
             <g className="fx-nx-dots">{dots}</g>
             {ring(pointed, 'pointed')}
             {ring(other, 'other')}

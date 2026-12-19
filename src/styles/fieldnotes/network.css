@@ -134,6 +134,80 @@
   stroke-width: calc(var(--nx-px) * 1.6);
 }
 
+/* ─── The blocks layer ───
+   The same map with blocks for lines, in the danger colour, as the thread
+   explorer draws a block (graph.css). For the account picked or pointed at,
+   a line says which way its block runs: solid for one the account made,
+   dashed for one made on it, heavier where both did, dotted for a block
+   that comes through a list. The panel's lists carry the same lines
+   (.fx-nx-way). */
+
+.fx-nx-canvas[data-layer='blocks'] .fx-nx-link[data-all] {
+  stroke: var(--danger);
+  stroke-width: calc(var(--nx-px) * 0.6);
+  opacity: calc(0.28 * var(--nx-fade, 1));
+}
+
+.fx-nx-canvas[data-layer='blocks'] .fx-nx-link[data-dim] {
+  opacity: calc(0.08 * var(--nx-fade, 1));
+}
+
+.fx-nx-link-on[data-block] {
+  stroke: var(--danger);
+  stroke-width: calc(var(--nx-px) * 1.1);
+  opacity: 0.8;
+}
+
+.fx-nx-link-on[data-block][data-preview] {
+  opacity: 0.55;
+}
+
+.fx-nx-link-on[data-block='both'] {
+  stroke-width: calc(var(--nx-px) * 2.1);
+}
+
+.fx-nx-link-pair[data-block] {
+  stroke: var(--danger);
+}
+
+.fx-nx-link-on[data-block='in'],
+.fx-nx-link-pair[data-block='in'] {
+  stroke-dasharray: calc(var(--nx-px) * 5) calc(var(--nx-px) * 3.5);
+}
+
+.fx-nx-link-on[data-block='list'],
+.fx-nx-link-pair[data-block='list'] {
+  stroke-linecap: round;
+  stroke-dasharray: calc(var(--nx-px) * 0.5) calc(var(--nx-px) * 4);
+}
+
+.fx-nx-link-on[data-block='list'] {
+  opacity: 0.6;
+}
+
+.fx-nx-way {
+  flex: none;
+  vertical-align: middle;
+}
+
+.fx-nx-way line {
+  stroke: var(--danger);
+  stroke-width: 1.6;
+}
+
+.fx-nx-way[data-block='both'] line {
+  stroke-width: 2.8;
+}
+
+.fx-nx-way[data-block='in'] line {
+  stroke-dasharray: 5 3.5;
+}
+
+.fx-nx-way[data-block='list'] line {
+  stroke-linecap: round;
+  stroke-dasharray: 0.5 4;
+}
+
 .fx-nx-dots circle {
   stroke: var(--bg-primary);
   stroke-width: calc(var(--nx-px) * 0.8);
@@ -423,6 +497,11 @@
 .fx-nx-highlights .fn-stat-label {
   font-weight: 500;
   line-height: 1.4;
+}
+
+/* .fn-tool-card p sets its own margin. */
+.fn-tool-card p.fx-nx-layer-switch {
+  margin: 14px 0 0;
 }
 
 .fx-nx-notes {
@@ -720,6 +799,12 @@ button.fx-nx-row[aria-pressed='true'] .fx-nx-row-bar {
   color: var(--accent-soft-fg);
   background: var(--accent-soft);
   border-color: var(--accent-soft-border);
+}
+
+.fx-nx-verdict[data-block] {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
 }
 
 @media (max-width: 640px) {

@@ -43,11 +43,11 @@ export type SideProps = {
 };
 
 /** How many rows a list shows before "Show all". */
-const SHORT = 8;
+export const SHORT = 8;
 const LONG = 40;
 
-const pct = (n: number) => `${n.toFixed(1)}%`;
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const pct = (n: number) => `${n.toFixed(1)}%`;
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const known = new Map<string, Profile>();
 
@@ -57,7 +57,7 @@ const known = new Map<string, Profile>();
  * gathered; this is the one live read the explorer makes, and only for the
  * one or two accounts being looked at.
  */
-function useProfiles(dids: readonly string[]): Map<string, Profile> {
+export function useProfiles(dids: readonly string[]): Map<string, Profile> {
   const [, refresh] = useState(0);
   const key = dids.join(',');
   useEffect(() => {
@@ -89,7 +89,7 @@ export default function NetworkSide(props: SideProps) {
   return <Overview {...props} />;
 }
 
-function Section({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
+export function Section({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
   return (
     <section className="fx-nx-section">
       <header>
@@ -102,12 +102,13 @@ function Section({ title, meta, children }: { title: string; meta?: ReactNode; c
 }
 
 /** A counted row with a bar, which narrows the map to its accounts when it is a button. */
-function CountRow({
+export function CountRow({
   swatch,
   label,
   hint,
   count,
   of,
+  fill,
   note,
   pressed,
   onClick,
@@ -118,6 +119,8 @@ function CountRow({
   count: number;
   /** What a full bar stands for. */
   of: number;
+  /** The bar's length as a share of full, where it measures something other than `count` of `of`. */
+  fill?: number;
   note?: string;
   pressed?: boolean;
   onClick?: () => void;
@@ -133,7 +136,7 @@ function CountRow({
         <span className="fx-nx-row-n">{fmt(count)}</span>
       </span>
       <span className="fx-nx-row-bar" aria-hidden>
-        <span style={{ width: `${of ? Math.max(count ? 1.5 : 0, (100 * count) / of) : 0}%`, background: swatch }} />
+        <span style={{ width: `${of ? Math.max(count ? 1.5 : 0, 100 * (fill ?? count / of)) : 0}%`, background: swatch }} />
       </span>
       {note && <span className="fx-nx-row-note">{note}</span>}
     </>
@@ -180,14 +183,17 @@ function AccountRow({
 }
 
 /** A list of accounts, cut short until asked for, with a field to find one in it once it is long. */
-function AccountList({
+export function AccountList({
   rows,
   label,
+  first = LONG,
   onPick,
   onPreview,
 }: {
   rows: { pos: number; handle: string; sub: string }[];
   label: string;
+  /** How many rows show before "Show all". */
+  first?: number;
   onPick: (pos: number) => void;
   onPreview: (pos: number) => void;
 }) {
@@ -195,7 +201,7 @@ function AccountList({
   const [filter, setFilter] = useState('');
   const q = filter.trim().replace(/^@/, '').toLowerCase();
   const found = q ? rows.filter((r) => r.handle.toLowerCase().includes(q)) : rows;
-  const shown = all || q ? found.slice(0, 400) : found.slice(0, LONG);
+  const shown = all || q ? found.slice(0, 400) : found.slice(0, first);
   return (
     <>
       {rows.length > SHORT && (
@@ -216,7 +222,7 @@ function AccountList({
         ))}
         {!shown.length && <li className="fx-tx-pop-note">Nobody by that name.</li>}
       </ul>
-      {!all && !q && found.length > LONG && (
+      {!all && !q && found.length > first && (
         <button type="button" className="fx-nx-more" onClick={() => setAll(true)}>
           Show all {fmt(found.length)}
         </button>
@@ -357,7 +363,7 @@ function FacetSection({
   );
 }
 
-function Who({ profile, handle }: { profile?: Profile; handle: string }) {
+export function Who({ profile, handle }: { profile?: Profile; handle: string }) {
   const name = profile?.displayName?.trim() || handle;
   return (
     <div className="fx-graph-who">
@@ -370,7 +376,7 @@ function Who({ profile, handle }: { profile?: Profile; handle: string }) {
   );
 }
 
-function Fact({ k, v }: { k: string; v: ReactNode }) {
+export function Fact({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div>
       <dt>{k}</dt>

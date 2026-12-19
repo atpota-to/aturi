@@ -8,12 +8,14 @@ import NetworkExplorer from '@/components/explore/network/NetworkExplorer';
 import NetworkView, { DEFAULT_PREFS, type GraphPrefs } from '@/components/explore/network/NetworkView';
 import { closeGraph, GRAPH_QUERY_KEYS, isGraphHash, openGraph, setGraphQuery } from '@/components/explore/network/open';
 import { GRAPH_SAMPLES, useGraphSample } from '@/components/explore/network/useGraphSample';
-import { nodeNamed, viewFor, type GraphSample } from '@/lib/networkGraph';
+import { nodeNamed, viewBlocks, viewFor, type GraphSample } from '@/lib/networkGraph';
 import { ToolCard, ToolError, ToolForm, ToolSection, ToolShell, ToolSkeleton } from './ToolFrame';
 import { useToolQuery } from './useToolQuery';
 
 const SLUG = 'graph';
 const SAMPLE = GRAPH_SAMPLES[0];
+/** The section the map is in, which the blocks section's button scrolls back to. */
+const MAP_ID = 'graph-map';
 
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -24,14 +26,14 @@ const day = (iso: string) =>
  * for now it draws only the sample it ships with; the map itself takes any
  * graph file (src/lib/networkGraph.ts).
  *
- * The address holds what is being looked at (`?view=`, `?account=`,
- * `?with=`), so a link reopens it. The field in the head card finds an
+ * The address holds what is being looked at (`?view=`, `?layer=`,
+ * `?account=`, `?with=`), so a link reopens it. The field in the head card finds an
  * account and adds a history entry, as the other tools' inputs do; picking
  * on the map replaces the address instead, so Back never has to walk
  * through every dot that was clicked (network/open.ts).
  */
 export default function SocialGraph() {
-  const [{ view, account, with: other }, setQuery] = useToolQuery(GRAPH_QUERY_KEYS);
+  const [{ view, layer, account, with: other }, setQuery] = useToolQuery(GRAPH_QUERY_KEYS);
   const [attempt, setAttempt] = useState(0);
   const state = useGraphSample(SAMPLE.id, attempt);
   const sample = state.status === 'done' ? state.sample : null;
@@ -59,7 +61,14 @@ export default function SocialGraph() {
   }, [leaving]);
 
   const examples = useMemo(() => (sample ? mostLinked(sample, 3).map((value) => ({ value })) : undefined), [sample]);
-  const params = new URLSearchParams(Object.entries({ view, account, with: other }).filter(([, value]) => value));
+  // Every block in the file, whichever accounts the map is showing.
+  const blocks = useMemo(() => (sample ? viewBlocks(sample, { ids: sample.nodes.map((_, i) => i) }) : null), [sample]);
+  const onBlocks = layer === 'blocks';
+  const switchLayer = () => {
+    setQuery({ layer: onBlocks ? '' : 'blocks' }, { replace: true });
+    document.getElementById(MAP_ID)?.scrollIntoView({ block: 'nearest' });
+  };
+  const params = new URLSearchParams(Object.entries({ view, layer, account, with: other }).filter(([, value]) => value));
 
   const form = (
     <ToolForm
@@ -74,7 +83,7 @@ export default function SocialGraph() {
   );
 
   const shared = sample
-    ? { sample, viewId: viewFor(sample, view, account), account, other, prefs, onPrefs: setPrefs, onQuery: setGraphQuery }
+    ? { sample, viewId: viewFor(sample, view, account), layer, account, other, prefs, onPrefs: setPrefs, onQuery: setGraphQuery }
     : null;
   const full = shared && (open || leaving);
 
@@ -92,7 +101,7 @@ export default function SocialGraph() {
               {day(sample.gathered)}.
             </ToolError>
           )}
-          <ToolSection title={`Sample: ${sample.title}`} meta={`Read on ${day(sample.gathered)}`}>
+          <ToolSection id={MAP_ID} title={`Sample: ${sample.title}`} meta={`Read on ${day(sample.gathered)}`}>
             <ToolCard flush className="fx-nx-card">
               {/* One map at a time: while it is full screen, the card keeps its place. */}
               {full ? <p className="fx-nx-away">Open full screen.</p> : <NetworkView {...shared} full={false} onFull={openGraph} />}
@@ -113,6 +122,38 @@ export default function SocialGraph() {
               )}
             </ToolCard>
           </ToolSection>
+          {blocks && sample.blocks && (
+            <ToolSection title="Blocks in the sample" meta={`Read on ${day(sample.blocks.gathered)}`}>
+              <ToolCard>
+                <p className="fx-nx-summary-text">
+                  The same accounts, joined wherever one blocks another: a second layer over the map, chosen from its Layer menu. The lines become
+                  blocks, a dot grows with the number of accounts here that block it, and the panel lists who is blocked most, who blocks most,
+                  and which communities block which.
+                </p>
+                <div className="fn-stat-grid fx-nx-highlights">
+                  {[
+                    { value: fmt(blocks.count), label: 'blocks between its accounts' },
+                    {
+                      value: `${fmt(blocks.in.filter((list) => list.length).length)} of ${fmt(sample.nodes.length)}`,
+                      label: 'accounts are blocked by another one here',
+                    },
+                    { value: fmt(blocks.mutual), label: 'pairs block each other' },
+                    { value: fmt(blocks.listed), label: 'more blocks come through a block list' },
+                  ].map((item) => (
+                    <div key={item.label} className="fn-stat">
+                      <span className="fn-stat-value">{item.value}</span>
+                      <span className="fn-stat-label">{item.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="fx-nx-layer-switch">
+                  <button type="button" className="fn-btn" onClick={switchLayer}>
+                    {onBlocks ? `Back to ${sample.link.many} on the map` : 'Show the blocks on the map'}
+                  </button>
+                </p>
+              </ToolCard>
+            </ToolSection>
+          )}
           {sample.notes.length > 0 && (
             <ToolSection title="How it was gathered">
               <ToolCard>

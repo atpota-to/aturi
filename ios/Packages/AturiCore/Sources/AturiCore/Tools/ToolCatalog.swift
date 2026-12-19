@@ -158,7 +158,7 @@ public enum ToolCatalog {
             slug: "graph",
             title: "Social graph explorer",
             desc: "A community’s follow graph as a map to search and zoom.",
-            lead: "Experimental. For now it draws one built-in sample: the simcluster, 537 accounts and the mutual follows between them.",
+            lead: "Experimental. For now it draws one built-in sample: the simcluster, 537 accounts, the mutual follows between them and the blocks.",
             group: .accounts,
             keywords: ["social graph", "graph", "network", "map", "community", "communities", "cluster", "simcluster", "mutuals", "moots", "connections", "visualization"]
         ),

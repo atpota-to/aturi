@@ -5,8 +5,8 @@
  * map in a card, and "Full screen" gives the same map the whole window.
  *
  * It is full screen while the address ends in `#graph`, so Back closes it,
- * as it does the other two. What is being looked at (the view, the account
- * picked, the account it is compared with) is in the query string, so a
+ * as it does the other two. What is being looked at (the view, the layer,
+ * the account picked, the account it is compared with) is in the query string, so a
  * link reopens it, and a change replaces the address rather than adding an
  * entry: Back leaves the tool in one step however much was explored.
  *
@@ -20,8 +20,8 @@ const HASH = '#graph';
 let pushed = false;
 let opener: HTMLElement | null = null;
 
-export type GraphQuery = { view: string; account: string; with: string };
-export const GRAPH_QUERY_KEYS = ['view', 'account', 'with'] as const;
+export type GraphQuery = { view: string; layer: string; account: string; with: string };
+export const GRAPH_QUERY_KEYS = ['view', 'layer', 'account', 'with'] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
 

@@ -22,6 +22,10 @@ account, a distance check between any two accounts, saved snapshots, and
   `scripts/build-graph-sample.mjs` from a snapshot gathered offline. Its
   positions and communities were computed in Python; the explorer computes
   neither.
+- A blocks layer (`?layer=blocks`): the same map with the lines for who
+  blocks whom, from the file's optional `blocks` (`GraphBlockData`).
+  `scripts/gather-graph-blocks.mjs` reads it for a file: each account's
+  block records, and `getRelationships` for every pair.
 
 The map reads any file `parseGraph` accepts, so every phase below produces
 that format and leaves the map, panel, search and pair view alone.
@@ -79,6 +83,11 @@ about the members after it covers every pair once: about N(N-1)/60 requests
 reading its follow records (follows / 100 requests) is cheaper; choose per
 member from `followsCount`, as `mutualStrategy` does in
 `src/lib/tools/mutuals.ts`.
+
+`getRelationships` also reports blocks (`blocking`, `blockedBy`, and the
+same two `…ByList`), so the pass that reads the links fills the built
+graph's `blocks` for no more requests; only the month each block was made
+needs the accounts' own records.
 
 Reuse from `src/utils/atproto/graphData.ts`: `Ctx`, `getJson`, `pool`,
 `chunk`, `profilesFor`, `readFollows`, and `relationshipsWith` (private

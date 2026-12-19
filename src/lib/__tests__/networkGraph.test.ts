@@ -4,6 +4,12 @@ import { readFileSync } from 'node:fs';
 import {
   allLinks,
   areLinked,
+  blockedPairs,
+  blockMonth,
+  blocksBetween,
+  blocksView,
+  blockWay,
+  blockYears,
   buildView,
   clusterMembers,
   dotGrowth,
@@ -21,6 +27,7 @@ import {
   searchNodes,
   sharedLinks,
   territories,
+  viewBlocks,
   viewFor,
   type GraphSample,
 } from '../networkGraph';
@@ -197,6 +204,100 @@ test('the window: fit, hit-testing and labels that keep off each other', () => {
   assert.equal(labelPlan(sample, view, t.k, 1, 10, [4])[0].left, true);
 });
 
+/**
+ * The toy graph with blocks: alice and dan block each other across the two
+ * communities; bob blocks carol, though the two are linked; erin blocks
+ * frank, undated; and carol blocks erin only through a list.
+ */
+function toyBlocks(): GraphSample {
+  return {
+    ...toy(),
+    blocks: {
+      gathered: '2026-02-01',
+      out: [[3], [2], [], [0], [5], []],
+      when: [['2026-03'], ['2026-05'], [], ['2025-11'], [''], []],
+      lists: [[], [], [4], [], [], []],
+    },
+  };
+}
+
+test('parseGraph checks a file\'s blocks against its accounts', () => {
+  assert.equal(parseGraph(toyBlocks()).blocks?.out.length, 6);
+  const short = toyBlocks();
+  short.blocks!.out.pop();
+  assert.throws(() => parseGraph(short), /blocks do not match the accounts/);
+  const self = toyBlocks();
+  self.blocks!.out[2] = [2];
+  assert.throws(() => parseGraph(self), /account 2 has a block that is not on another account/);
+  const listed = toyBlocks();
+  listed.blocks!.lists![0] = [9];
+  assert.throws(() => parseGraph(listed), /account 0 has a block/);
+  const undated = toyBlocks();
+  undated.blocks!.when![0] = [];
+  assert.throws(() => parseGraph(undated), /blocks are not all dated/);
+});
+
+test('a view\'s blocks: who blocks whom inside it, each way and through lists', () => {
+  const sample = toyBlocks();
+  assert.equal(viewBlocks(toy(), buildView(toy(), 'all')), null);
+  const all = viewBlocks(sample, buildView(sample, 'all'))!;
+  assert.deepEqual([all.count, all.pairs, all.mutual, all.listed], [4, 3, 1, 1]);
+  assert.deepEqual(all.out, [[3], [2], [], [0], [5], []]);
+  assert.deepEqual(all.in, [[3], [], [1], [0], [], [4]]);
+  assert.deepEqual(all.listIn[4], [2]);
+  // The view without frank has no block on him.
+  const linked = viewBlocks(sample, buildView(sample, 'linked'))!;
+  assert.deepEqual([linked.count, linked.pairs, linked.mutual], [3, 2, 1]);
+
+  assert.equal(blockWay(all, 0, 3), 'both');
+  assert.equal(blockWay(all, 1, 2), 'out');
+  assert.equal(blockWay(all, 2, 1), 'in');
+  assert.equal(blockWay(all, 2, 4), 'list');
+  assert.equal(blockWay(all, 4, 2), 'list');
+  assert.equal(blockWay(all, 0, 1), null);
+});
+
+test('blocksView is the same map with blocks for links', () => {
+  const sample = toyBlocks();
+  const view = buildView(sample, 'all');
+  const blocks = viewBlocks(sample, view)!;
+  const drawn = blocksView(view, blocks);
+  assert.deepEqual([drawn.x, drawn.y, drawn.ids], [view.x, view.y, view.ids], 'nobody moves');
+  assert.deepEqual(drawn.degree, [1, 0, 1, 1, 0, 1], 'how many block each');
+  assert.deepEqual(drawn.adj, [[3], [2], [1], [0], [5], [4]], 'joined either way; a list block is not a line');
+  assert.equal(drawn.links, 3);
+  assert.ok(drawn.r[0] > drawn.r[1], 'wider the more it is blocked');
+  // The search then puts the blocked ahead of the merely linked.
+  assert.deepEqual(searchNodes(sample, drawn, 'example').slice(0, 4), [0, 2, 3, 5]);
+});
+
+test('what the blocks show: between communities, over the years, and inside a crowd', () => {
+  const sample = toyBlocks();
+  const view = buildView(sample, 'all');
+  const blocks = viewBlocks(sample, view)!;
+  // Three accounts a side: six ways to block inside a community, nine across.
+  assert.deepEqual(blocksBetween(view, blocks), [
+    { from: 0, to: 0, count: 1, possible: 6 },
+    { from: 1, to: 1, count: 1, possible: 6 },
+    { from: 0, to: 1, count: 1, possible: 9 },
+    { from: 1, to: 0, count: 1, possible: 9 },
+  ]);
+  assert.equal(blockMonth(sample, view, 0, 3), '2026-03');
+  assert.equal(blockMonth(sample, view, 3, 0), '2025-11');
+  assert.equal(blockMonth(sample, view, 4, 5), '', 'undated');
+  assert.equal(blockMonth(sample, view, 0, 1), '', 'no block');
+  assert.deepEqual(blockYears(sample, view, blocks), [
+    { year: '2025', count: 1 },
+    { year: '2026', count: 2 },
+  ]);
+  // Each pair once, the ones with the most links in common first: carol is linked to alice and to dan.
+  assert.deepEqual(blockedPairs(view, blocks), [
+    { from: 0, to: 3, both: true, common: 1, linked: false },
+    { from: 1, to: 2, both: false, common: 1, linked: true },
+    { from: 4, to: 5, both: false, common: 0, linked: false },
+  ]);
+});
+
 test('the built-in sample is a graph the explorer can draw', () => {
   const sample = parseGraph(JSON.parse(readFileSync(new URL('../../../public/samples/graph/simcluster.json', import.meta.url), 'utf8')));
   assert.equal(sample.nodes.length, 537);
@@ -214,4 +315,23 @@ test('the built-in sample is a graph the explorer can draw', () => {
   assert.equal(share?.toFixed(1), '31.4');
   assert.equal(sample.highlights[0].value, '31.4%');
   for (const d of territories(full)) assert.ok(d.length > 0);
+});
+
+test('the built-in sample carries its blocks', () => {
+  const sample = parseGraph(JSON.parse(readFileSync(new URL('../../../public/samples/graph/simcluster.json', import.meta.url), 'utf8')));
+  const data = sample.blocks!;
+  assert.match(data.gathered, /^\d{4}-\d{2}-\d{2}$/);
+  const full = buildView(sample, 'full');
+  const blocks = viewBlocks(sample, full)!;
+  assert.equal(blocks.count, data.out.reduce((sum, list) => sum + list.length, 0));
+  assert.equal(blocks.pairs + blocks.mutual, blocks.count);
+  assert.ok(blocks.count > 1000 && blocks.mutual > 0 && blocks.listed > 0);
+  for (const month of data.when!.flat()) assert.match(month, /^(\d{4}-\d{2})?$/);
+  // A block through a list is listed only where there is no direct one.
+  data.lists!.forEach((list, i) => assert.ok(list.every((j) => !data.out[i].includes(j))));
+  // The core view holds a part of them, and the drawing keeps its accounts.
+  const core = buildView(sample, 'core');
+  const inCore = viewBlocks(sample, core)!;
+  assert.ok(inCore.count > 0 && inCore.count < blocks.count);
+  assert.equal(blocksView(core, inCore).ids.length, 229);
 });

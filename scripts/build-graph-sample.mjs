@@ -17,9 +17,13 @@
  * ends, and the gathering scripts are left out, which takes the file from
  * 457 KB to about half that. The format is the one `parseGraph` reads
  * (src/lib/networkGraph.ts).
+ *
+ * The sample's blocks layer is not in the snapshot: gather-graph-blocks.mjs
+ * reads it from the network and writes it into the built file. Building
+ * again keeps it for as long as the accounts are the same ones.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -192,8 +196,23 @@ const sample = {
   ],
 };
 
+// Blocks index the accounts by position, so they carry over only onto the same accounts in the same order.
+let blocks = 'no blocks layer';
+if (existsSync(OUT)) {
+  const before = JSON.parse(readFileSync(OUT, 'utf8'));
+  if (before.blocks && before.nodes.length === nodes.length && before.nodes.every((n, i) => n.did === nodes[i].did)) {
+    sample.blocks = before.blocks;
+    sample.notes.push(...before.notes.filter(([term]) => term === 'Blocks'));
+    blocks = 'blocks layer kept';
+  } else if (before.blocks) {
+    blocks = 'blocks layer dropped: the accounts changed, so run scripts/gather-graph-blocks.mjs';
+  }
+}
+
 mkdirSync(dirname(OUT), { recursive: true });
 const json = JSON.stringify(sample);
 writeFileSync(OUT, `${json}\n`);
-console.log(`${OUT}\n${nodes.length} accounts, ${pairs.toLocaleString('en-US')} pairs, ${hosts.length} independent hosts, ${(json.length / 1024).toFixed(0)} KB`);
+console.log(
+  `${OUT}\n${nodes.length} accounts, ${pairs.toLocaleString('en-US')} pairs, ${hosts.length} independent hosts, ${blocks}, ${(json.length / 1024).toFixed(0)} KB`,
+);
 console.log(sample.highlights.map((h) => `${h.value} ${h.label}`).join('\n'));

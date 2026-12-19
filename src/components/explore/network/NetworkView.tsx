@@ -5,16 +5,20 @@ import { Maximize2, Minus, Plus, Scan, Search, Shapes, SlidersHorizontal, Type, 
 import PageToolbar from '@/components/PageToolbar';
 import {
   areLinked,
+  blocksView,
+  blockWay,
   buildView,
   facetCounts,
   findNode,
   pathBetween,
   searchNodes,
   sharedLinks,
+  viewBlocks,
   type GraphFacetValue,
   type GraphSample,
 } from '@/lib/networkGraph';
 import { fmt } from '../graph/shared';
+import NetworkBlocksSide from './NetworkBlocksSide';
 import NetworkCanvas, { type CanvasHandle, type LinksMode, type ZoomState } from './NetworkCanvas';
 import NetworkSide, { sameSpot, type Spot } from './NetworkSide';
 import type { GraphQuery } from './open';
@@ -51,8 +55,12 @@ const FOUND = 8;
  * inside NetworkExplorer), where it also draws the frame's header and the
  * phone's bottom toolbar.
  *
- * What is being looked at comes from the address (`viewId`, `account`,
- * `other`) and goes back to it (`onQuery`); how it is drawn is `prefs`.
+ * What is being looked at comes from the address (`viewId`, `layer`,
+ * `account`, `other`) and goes back to it (`onQuery`); how it is drawn is
+ * `prefs`. On the blocks layer (a file that has blocks, and `layer` asking
+ * for them) the same accounts sit where they were and everything that read
+ * links reads blocks: the lines, the dots' widths, the names, the search's
+ * order and the panel.
  * What is only passing (the search, what the key narrows the map to, the
  * zoom) lives here and starts again when the map moves between the page
  * and the full screen.
@@ -60,6 +68,7 @@ const FOUND = 8;
 export default function NetworkView({
   sample,
   viewId,
+  layer = '',
   account,
   other: otherName,
   prefs,
@@ -74,6 +83,8 @@ export default function NetworkView({
 }: {
   sample: GraphSample;
   viewId: string;
+  /** `blocks` for the blocks layer; anything else is the links. */
+  layer?: string;
   account: string;
   other: string;
   prefs: GraphPrefs;
@@ -89,6 +100,10 @@ export default function NetworkView({
   escapeRef?: RefObject<(() => boolean) | null>;
 }) {
   const view = useMemo(() => buildView(sample, viewId), [sample, viewId]);
+  const blocks = useMemo(() => viewBlocks(sample, view), [sample, view]);
+  const onBlocks = layer === 'blocks' && blocks ? blocks : null;
+  // What the map draws: the links' view, or the same one with blocks for links.
+  const drawn = useMemo(() => (onBlocks ? blocksView(view, onBlocks) : view), [view, onBlocks]);
   const selected = useMemo(() => findNode(sample, view, account), [sample, view, account]);
   const found = useMemo(() => (selected >= 0 ? findNode(sample, view, otherName) : -1), [sample, view, selected, otherName]);
   const other = found === selected ? -1 : found;
@@ -121,10 +136,11 @@ export default function NetworkView({
 
   const shared = useMemo(() => (selected >= 0 && other >= 0 ? sharedLinks(view, selected, other) : []), [view, selected, other]);
   const chain = useMemo(
-    () => (selected >= 0 && other >= 0 && !shared.length && !areLinked(view, selected, other) ? pathBetween(view, selected, other) : null),
-    [view, selected, other, shared],
+    () =>
+      !onBlocks && selected >= 0 && other >= 0 && !shared.length && !areLinked(view, selected, other) ? pathBetween(view, selected, other) : null,
+    [view, onBlocks, selected, other, shared],
   );
-  const matches = useMemo(() => searchNodes(sample, view, query), [sample, view, query]);
+  const matches = useMemo(() => searchNodes(sample, drawn, query), [sample, drawn, query]);
   const searching = query.trim().length > 0;
 
   const spotted = useMemo(() => {
@@ -141,10 +157,12 @@ export default function NetworkView({
   // narrowed it to, then whatever the search finds.
   const lit = useMemo(() => {
     if (selected >= 0 && other >= 0) return new Set([selected, other, ...shared, ...(chain ?? [])]);
-    if (selected >= 0) return new Set([selected, ...view.adj[selected]]);
+    if (selected >= 0) {
+      return new Set([selected, ...drawn.adj[selected], ...(onBlocks ? [...onBlocks.listOut[selected], ...onBlocks.listIn[selected]] : [])]);
+    }
     if (spotted) return spotted;
     return searching ? new Set(matches) : null;
-  }, [view, selected, other, shared, chain, spotted, searching, matches]);
+  }, [drawn, onBlocks, selected, other, shared, chain, spotted, searching, matches]);
 
   const nameAt = (pos: number) => sample.nodes[view.ids[pos]].handle || sample.nodes[view.ids[pos]].did;
   // The account last picked here. One that arrives any other way (the
@@ -169,7 +187,13 @@ export default function NetworkView({
     });
   };
   const compare = (pos: number) => onQuery({ with: pos < 0 || pos === selected ? '' : nameAt(pos) });
+  const pair = (a: number, b: number) => {
+    pickedHere.current = a;
+    onQuery({ account: nameAt(a), with: nameAt(b) });
+  };
   const { one, many } = sample.link;
+  const blockCounts = (pos: number) =>
+    onBlocks ? `Blocked by ${fmt(onBlocks.in[pos].length)} here · blocks ${fmt(onBlocks.out[pos].length)}` : '';
 
   // A click on the map: an account opens; with one open, another is
   // compared with it, and a second click on that one opens it instead.
@@ -202,12 +226,21 @@ export default function NetworkView({
 
   const tipFor = (pos: number) => {
     const node = sample.nodes[view.ids[pos]];
-    const lines = [`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} here · community ${view.clusters[view.cluster[pos]]}`];
+    const lines = onBlocks
+      ? [blockCounts(pos), `${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} · community ${view.clusters[view.cluster[pos]]}`]
+      : [`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} here · community ${view.clusters[view.cluster[pos]]}`];
     if (colorBy >= 0) lines.push(sample.facets[colorBy].values[node.f[colorBy]].label);
     if (selected >= 0 && pos !== selected) {
       const common = sharedLinks(view, selected, pos).length;
-      const linked = areLinked(view, selected, pos);
-      lines.push(`${linked ? `A ${one}` : `Not a ${one}`} of @${nameAt(selected)} · ${fmt(common)} in common`);
+      if (onBlocks) {
+        const way = blockWay(onBlocks, selected, pos);
+        const who = `@${nameAt(selected)}`;
+        const said = { out: `Blocked by ${who}`, in: `Blocks ${who}`, both: `Blocks ${who}, and is blocked back`, list: `Kept from ${who} by a block list` };
+        lines.push(`${way ? said[way] : `No block with ${who}`} · ${fmt(common)} ${many} in common`);
+      } else {
+        const linked = areLinked(view, selected, pos);
+        lines.push(`${linked ? `A ${one}` : `Not a ${one}`} of @${nameAt(selected)} · ${fmt(common)} in common`);
+      }
     }
     const hint =
       selected < 0 ? 'Click for details' : pos === selected ? undefined : pos === other ? 'Click again to open' : `Click to compare with @${nameAt(selected)}`;
@@ -289,12 +322,21 @@ export default function NetworkView({
         matches={matches}
         rowFor={(pos) => ({
           handle: nameAt(pos),
-          sub: `${fmt(view.degree[pos])} ${many} · community ${view.clusters[view.cluster[pos]]}`,
+          sub: onBlocks ? blockCounts(pos) : `${fmt(view.degree[pos])} ${many} · community ${view.clusters[view.cluster[pos]]}`,
         })}
         onChoose={choose}
         onPreview={setPreview}
       />
       <span className="fx-tx-bar-group">
+        {blocks && (
+          <label className="fx-tx-select">
+            <span className="fx-tx-visually-hidden">Layer</span>
+            <select value={onBlocks ? 'blocks' : ''} onChange={(e) => onQuery({ layer: e.target.value })}>
+              <option value="">Layer: {many}</option>
+              <option value="blocks">Layer: blocks</option>
+            </select>
+          </label>
+        )}
         {sample.views.length > 1 && (
           <label className="fx-tx-select">
             <span className="fx-tx-visually-hidden">Accounts shown</span>
@@ -318,20 +360,28 @@ export default function NetworkView({
             <option value={-1}>Colour: community</option>
           </select>
         </label>
-        <label className="fx-tx-select">
-          <span className="fx-tx-visually-hidden">Links drawn</span>
-          <select value={prefs.links} onChange={(e) => onPrefs({ ...prefs, links: e.target.value as LinksMode })}>
-            <option value="near">Closest links</option>
-            <option value="all">Every link</option>
-            <option value="none">No links</option>
-          </select>
-        </label>
+        {/* Blocks are few enough to draw every one. */}
+        {!onBlocks && (
+          <label className="fx-tx-select">
+            <span className="fx-tx-visually-hidden">Links drawn</span>
+            <select value={prefs.links} onChange={(e) => onPrefs({ ...prefs, links: e.target.value as LinksMode })}>
+              <option value="near">Closest links</option>
+              <option value="all">Every link</option>
+              <option value="none">No links</option>
+            </select>
+          </label>
+        )}
       </span>
       <span className="fx-tx-bar-group" role="group" aria-label="Show">
         <Toggle on={prefs.territories} onChange={(on) => onPrefs({ ...prefs, territories: on })} label="Communities" title="Shade the ground each community holds">
           <Shapes size={14} aria-hidden />
         </Toggle>
-        <Toggle on={prefs.names} onChange={(on) => onPrefs({ ...prefs, names: on })} label="Names" title="Name the most linked accounts; zooming in names more">
+        <Toggle
+          on={prefs.names}
+          onChange={(on) => onPrefs({ ...prefs, names: on })}
+          label="Names"
+          title={`Name the most ${onBlocks ? 'blocked' : 'linked'} accounts; zooming in names more`}
+        >
           <Type size={14} aria-hidden />
         </Toggle>
       </span>
@@ -344,22 +394,39 @@ export default function NetworkView({
         ) : (
           <>
             <span className="fx-tx-stat">{fmt(view.ids.length)} accounts</span>
-            <span className="fx-tx-stat">
-              {fmt(view.links)} pairs of {many}
-            </span>
+            <span className="fx-tx-stat">{onBlocks ? `${fmt(onBlocks.count)} blocks` : `${fmt(view.links)} pairs of ${many}`}</span>
           </>
         )}
       </div>
     </div>
   );
 
-  const label = `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, joined where two are ${many}. The lists beside it hold every account and community as buttons.`;
+  const side = {
+    sample,
+    view,
+    colorBy,
+    valueColor,
+    clusterColor: colorOfCluster,
+    selected,
+    other,
+    shared,
+    chain,
+    spot,
+    onSpot: setSpot,
+    onOpen: open,
+    onCompare: compare,
+    onPreview: setPreview,
+    onLocate: locate,
+  };
+  const label = `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, joined where ${
+    onBlocks ? 'one blocks the other' : `two are ${many}`
+  }. The lists beside it hold every account and community as buttons.`;
   const body = (
     <div className="fx-nx-body" data-picked={selected >= 0 || undefined}>
       <NetworkCanvas
         ref={canvasRef}
         sample={sample}
-        view={view}
+        view={drawn}
         colors={colors}
         clusterColors={colorBy < 0 ? view.clusters.map((_, c) => colorOfCluster(c)) : undefined}
         lit={lit}
@@ -367,8 +434,9 @@ export default function NetworkView({
         other={other}
         shared={shared}
         chain={chain}
+        blocks={onBlocks}
         preview={preview}
-        linksMode={prefs.links}
+        linksMode={onBlocks ? 'all' : prefs.links}
         showTerritories={prefs.territories}
         showNames={prefs.names}
         plainWheel={full}
@@ -379,23 +447,7 @@ export default function NetworkView({
         onZoom={setZoom}
       />
       <div className="fx-nx-side">
-        <NetworkSide
-          sample={sample}
-          view={view}
-          colorBy={colorBy}
-          valueColor={valueColor}
-          clusterColor={colorOfCluster}
-          selected={selected}
-          other={other}
-          shared={shared}
-          chain={chain}
-          spot={spot}
-          onSpot={setSpot}
-          onOpen={open}
-          onCompare={compare}
-          onPreview={setPreview}
-          onLocate={locate}
-        />
+        {onBlocks ? <NetworkBlocksSide {...side} blocks={onBlocks} onPair={pair} /> : <NetworkSide {...side} />}
       </div>
     </div>
   );
@@ -427,7 +479,7 @@ export default function NetworkView({
         <div className="fx-tx-title">
           <h2 id="fx-nx-title">Social graph</h2>
           <span className="fx-graph-status">
-            {sample.title} sample · {fmt(view.ids.length)} accounts
+            {sample.title} sample · {fmt(view.ids.length)} accounts{onBlocks ? ' · blocks' : ''}
           </span>
         </div>
         <div className="fx-tx-keys">{key}</div>
