@@ -1,7 +1,7 @@
 # Plan: the next round of changes to the Atmosphere MCP
 
-Status, 20 December 2026: a proposal. Nothing here is built. Section 7 lists
-the decisions that need the maintainer.
+Status, 20 December 2026: a proposal, with parts A and B.1 since built.
+Section 7 lists the decisions that need the maintainer.
 
 This round is limited to changes that make sense before any usage data
 exists. Tool-call logging was added in `e088da9`, and a review of the logs is
@@ -15,7 +15,7 @@ which is not alphabetical.
 | Part | What | Needs the SDK upgrade |
 | --- | --- | --- |
 | A | Refresh the documentation indexes (done) | No |
-| B | One merge and one composite | No |
+| B | One merge (done) and one composite | No |
 | C | SDK upgrade | n/a |
 | D | Usage skills | Yes |
 | E | Builder skills | Yes |
@@ -92,22 +92,24 @@ move sooner.
 
 ### Do now
 
-**1. Merge `get_follows` and `get_followers`.** They are one tool under two
-names. Both are registered by a single loop in `src/lib/mcp/tools/bsky.ts`,
-take the same input (`actor`, `limit` 1 to 100, `cursor`), call the same
-`getSocialGraph` helper, and return the same shape, which already includes a
-`direction` field. After the merge: `get_follows` with an optional
-`direction` of `follows` (the default) or `followers`.
+**1. Merge `get_follows` and `get_followers`.** Done on 20 December 2026.
+They were one tool under two names: both were registered by a single loop in
+`src/lib/mcp/tools/bsky.ts`, took the same input (`actor`, `limit` 1 to 100,
+`cursor`), called the same `getSocialGraph` helper, and returned the same
+shape, which already included a `direction` field. Now there is one
+`get_follows` with an optional `direction` of `follows` (the default) or
+`followers`.
 
 - Existing `get_follows` calls keep working unchanged. Only `get_followers`
   callers have to change.
 - `get_post_engagement` in the same file already picks its list with a `kind`
   argument (`likes`, `reposts` or `quotes`), so this matches an existing
   pattern.
-- The saving is small: one definition, about 750 bytes of the 45,572-byte
-  `tools/list` response measured in December (under 2%). The case for doing it
-  is that it removes a choice the model has to make for no reason, not the
-  bytes.
+- The saving is small. Measured through the route on 20 December,
+  `tools/list` went from 45,803 to 45,407 bytes: 396 bytes, under 1%, and
+  about half the 750 bytes estimated beforehand, because the merged tool has
+  to describe its `direction` argument. The case for the merge is that it
+  removes a choice the model had to make for no reason, not the bytes.
 
 **2. Optional extras on `describe_repo`, for an account overview.** The
 `explore_account` prompt, and the `investigate-account` skill proposed below,
@@ -283,8 +285,8 @@ has not been checked.
 ## 6. Order
 
 1. **A**, the index refresh. Done.
-2. **B**, the follow merge and the `describe_repo` option, in one commit and
-   one deploy, with the README note.
+2. **B**, the follow merge (done, with a dated README note) and the
+   `describe_repo` option.
 3. **C**, the SDK upgrade, once decided. Its own commit, gated on the full
    test suite and a build.
 4. The skills plumbing from section 6 of the skills plan.
@@ -297,9 +299,8 @@ has not been checked.
 
 1. SDK target: 2.6.0 (adds `@opentelemetry/api`) or 2.4.0. Still open from
    the skills plan. Recommended: 2.6.0.
-2. The follow merge: keep the name `get_follows` with a `direction` argument,
-   or rename both to something neutral (which breaks both).
-   Recommended: keep `get_follows`.
+2. The follow merge: decided. `get_follows` kept its name and gained a
+   `direction` argument.
 3. The account overview: an `include` option on `describe_repo`, or a new
    `get_account_overview` tool. Recommended: `include`.
 4. Usage skills: `investigate-account` and `research-a-lexicon`, with
@@ -312,8 +313,6 @@ has not been checked.
 
 ## 8. Not verified
 
-- The byte saving for the follow merge comes from the December dump of
-  `tools/list`, not a fresh measurement.
 - Whether models use a `direction` argument as reliably as two separate
   tools. There is no data either way; the usage logs will show
   `get_follows` calls but not which direction was asked for, since arguments
@@ -321,4 +320,4 @@ has not been checked.
 - Whether the PLC audit summary and Constellation counts fit inside the
   25-second budget for accounts with long histories. Measure before shipping.
 - How the `skills` CLI discovers skills in a repository.
-- Nothing here has been built or run.
+- Parts A and B.1 are built and tested; nothing else here has been built or run.
