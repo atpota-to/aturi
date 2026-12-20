@@ -14,7 +14,7 @@ which is not alphabetical.
 
 | Part | What | Needs the SDK upgrade |
 | --- | --- | --- |
-| A | Refresh the documentation indexes | No |
+| A | Refresh the documentation indexes (done) | No |
 | B | One merge and one composite | No |
 | C | SDK upgrade | n/a |
 | D | Usage skills | Yes |
@@ -44,41 +44,49 @@ repeat them.
 
 ## A. Refresh the documentation indexes
 
-`src/lib/mcp/docsManifest.ts` and `src/lib/mcp/apiManifest.ts` were last
-generated on 27 August 2026. Upstream has moved since:
+Done on 20 December 2026, in the commit after this plan. What it found and
+changed:
 
-- Seven atproto.com guides are not in the docs index: `applications`,
-  `moderating-spaces`, `private-app-tutorial`, `product-guidelines`,
-  `space-sync`, `spaces` and `spaces-data`. That includes every spaces guide
-  and the product guidelines Bluesky published on 17 December (part E depends
-  on that page).
-- 63 lexicons in `bluesky-social/atproto` are not in the API index. 39 are
-  spaces methods and records (`com.atproto.space.*` 30,
-  `com.atproto.memberspace.*` 6, `com.atproto.managedspace.*` 2,
-  `com.atproto.personalspace.*` 1), 22 are Ozone (`tools.ozone.*`), and two
-  are single additions under `com.atproto.server` and `com.atproto.label`.
+- **230 of the 544 index entries returned 404.** Every one was a lexicon: 164
+  `app.bsky`, 58 `chat.bsky`, six `site.standard`, plus
+  `com.germnetwork.declaration` and `internal.bsky.actor.getProfiles`. Bluesky
+  moved the `app.bsky` and `chat.bsky` lexicons from `bluesky-social/atproto`
+  to a new `bluesky-social/bsky` repository (the atproto repo's
+  `lexicons/README.md` says so), so `get_api_method` and the site's XRPC
+  console could not load Bluesky's own lexicons. No documentation page was
+  broken.
+- `scripts/build-docs-manifest.mjs` now takes a fifth clone (`--bsky`) and
+  links each lexicon into the repository that owns it: `com.atproto` and
+  `tools.ozone` from `atproto`, `app.bsky`, `chat.bsky` and `network.bsky`
+  from `bsky`. A test checks that mapping for every entry.
+- The eight lexicons outside those namespaces are gone from the index. They
+  were third-party or internal schemas that used to sit in the atproto repo's
+  `lexicons/` folder and now live only in its `lexicons-overrides/`, which
+  holds the SDK's local copies rather than canonical definitions.
+  `get_lexicon_schema` still reads `site.standard` and other published
+  lexicons from the network.
+- 87 lexicons were added, 402 to 481 in all. 39 are spaces
+  (`com.atproto.space.*` 30, `com.atproto.memberspace.*` 6,
+  `com.atproto.managedspace.*` 2, `com.atproto.personalspace.*` 1), 22 are
+  Ozone, eight are `network.bsky.jetstream`, and the rest are new methods in
+  existing namespaces.
+- Eight documentation pages were added, 142 to 150: six guides
+  (`moderating-spaces`, `private-app-tutorial`, `product-guidelines`,
+  `space-sync`, `spaces`, `spaces-data`), the `specs/space` specification,
+  and one bsky.network page. An earlier draft of this plan also listed
+  `guides/applications`; that folder holds only images.
+- `scripts/check-docs-manifest.mjs` now reports all 631 entries resolving.
 
-The spaces tools shipped in `860a75a`, yet `search_api_methods` cannot find
-the spaces XRPC methods and `search_atproto_docs` cannot find the spaces
-guides. The server can read a space but cannot explain one.
-
-The fix is to run `scripts/build-docs-manifest.mjs` against fresh clones of
-the four upstream repos and commit the regenerated files, then run
-`scripts/check-docs-manifest.mjs` to confirm every entry resolves. Both files
-are generated, so the diff needs reading but not writing.
-
-How the counts were made: guide folder names in a fresh clone of
-`bluesky-social/atproto-website` against `guides/*` ids in the docs index, and
-lexicon file paths in a fresh clone of `bluesky-social/atproto` against
-`nsid` values in the API index. Spec pages, blog posts, `bsky-docs` and the
-`bps` site were not compared, so the real gap may be larger.
-
-One limit of the reader, not the index: `read_atproto_doc` returns a page's
-raw MDX. The product guidelines page draws its lexicon decision tree as a
-diagram component, and the tree's text lives in that component's alt text,
-which raw MDX does not include. The paragraphs after the diagram cover the
-three outcomes, so the loss is partial. Part E's lexicon skill carries the
+One limit of the reader remains: `read_atproto_doc` returns a page's raw MDX.
+The product guidelines page draws its lexicon decision tree as a diagram
+component, and the tree's text lives in that component's alt text, which raw
+MDX does not include. The paragraphs after the diagram cover the three
+outcomes, so the loss is partial. Part E's lexicon skill carries the
 questions itself rather than depending on the diagram.
+
+Nothing checks for upstream moves between rebuilds. The 4 January review
+could run `check-docs-manifest.mjs`; a scheduled run would catch the next
+move sooner.
 
 ## B. Merges and composites
 
@@ -274,7 +282,7 @@ has not been checked.
 
 ## 6. Order
 
-1. **A**, the index refresh. No dependencies, and parts D and E rely on it.
+1. **A**, the index refresh. Done.
 2. **B**, the follow merge and the `describe_repo` option, in one commit and
    one deploy, with the README note.
 3. **C**, the SDK upgrade, once decided. Its own commit, gated on the full
@@ -306,9 +314,6 @@ has not been checked.
 
 - The byte saving for the follow merge comes from the December dump of
   `tools/list`, not a fresh measurement.
-- The index gaps were found by comparing file names, as described in part A.
-  Some missing pages may be deliberate omissions; the build script's filters
-  were not reviewed.
 - Whether models use a `direction` argument as reliably as two separate
   tools. There is no data either way; the usage logs will show
   `get_follows` calls but not which direction was asked for, since arguments

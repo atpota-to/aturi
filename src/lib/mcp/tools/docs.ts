@@ -207,9 +207,10 @@ export function registerDocsTools(server: McpServer): void {
       title: 'Find an XRPC method or record type',
       description:
         'You want the endpoint or record type for a task and do not know its NSID: "how do I follow ' +
-        'someone", "what returns a thread", "where do labels live". Searches every lexicon in the ' +
-        'atproto repo, which is the definition the SDKs are generated from, and returns matching ' +
-        'NSIDs with their parameters. get_api_method has the full schema for one.',
+        'someone", "what returns a thread", "where do labels live". Searches every lexicon Bluesky ' +
+        'maintains (com.atproto, tools.ozone, app.bsky, chat.bsky), the definitions the SDKs are ' +
+        'generated from, and returns matching NSIDs with their parameters. get_api_method has the ' +
+        'full schema for one.',
       inputSchema: z.object({
         query: z.string().min(2).max(200).describe('An NSID, a method name, or what you want to do.'),
         type: z
@@ -277,7 +278,7 @@ export function registerDocsTools(server: McpServer): void {
       if (!method) {
         throw new McpToolError(
           'not_found',
-          `No lexicon named "${nsid}" in the atproto repo`,
+          `No lexicon named "${nsid}" among Bluesky’s lexicons`,
           'search_api_methods finds one by name or purpose. Lexicons published by other apps are not in this set; get_lexicon_schema reads those from the network.',
         );
       }

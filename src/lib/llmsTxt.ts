@@ -78,7 +78,7 @@ the REST surface's resolution and catalog and go well past it: identity history,
 whole-repo browsing, network-wide backlinks, Bluesky author feeds, trends, social graph
 and post engagement, lexicon activity stats, a bounded Jetstream sample, atpota.to's
 firehose weather report and weekly dispatch, and search over the atproto.com,
-docs.bsky.app and bsky.network documentation plus every lexicon in the atproto repo,
+docs.bsky.app and bsky.network documentation plus every lexicon Bluesky maintains,
 so protocol questions get a cited answer rather than a recalled one. Only the oEmbed provider (\`/api/oembed\`) stays REST-only.
 
 It is in ${MCP_STAGE}: tool names and result shapes can still change, so do not pin to them
