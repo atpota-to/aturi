@@ -132,6 +132,18 @@ export const TOOL_GROUPS: CatalogGroup[] = [
     ],
   },
   {
+    id: 'spaces',
+    title: 'Spaces and groups',
+    blurb: 'Permissioned spaces as far as anyone may read them, and the groups built on them under the Atmosphere Groups standard.',
+    tools: [
+      { name: 'get_space', summary: 'What a space is, who hosts it, whether it is publicly readable, and who has written to it' },
+      { name: 'list_space_records', summary: 'Page through one writer’s records in a publicly readable space' },
+      { name: 'get_space_record', summary: 'One record in a space by its at:space address, with whether its MAC verified' },
+      { name: 'get_group', summary: 'Whether an account is a group, and its profile, join policy, rules, and space addresses' },
+      { name: 'list_groups', summary: 'The groups a group host lists publicly, opensocial.fyi by default' },
+    ],
+  },
+  {
     id: 'atpotato',
     title: 'Weather and dispatch',
     blurb: 'From atpota.to: a weather station counting every record on the firehose, and Poe’s weekly roundup of the Atmosphere.',
@@ -160,6 +172,7 @@ export const NUMBER_WORDS: Record<number, string> = {
   34: 'thirty-four', 35: 'thirty-five', 36: 'thirty-six', 37: 'thirty-seven',
   38: 'thirty-eight', 39: 'thirty-nine', 40: 'forty', 41: 'forty-one',
   42: 'forty-two', 43: 'forty-three', 44: 'forty-four', 45: 'forty-five',
+  46: 'forty-six', 47: 'forty-seven', 48: 'forty-eight', 49: 'forty-nine', 50: 'fifty',
 };
 
 export function numberWord(count: number): string {

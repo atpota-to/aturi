@@ -65,6 +65,13 @@ const ARGS: Record<string, Record<string, unknown>> = {
   read_atproto_doc: { id: 'specs/lexicon' },
   search_api_methods: { query: 'follow', limit: 2 },
   get_api_method: { nsid: 'app.bsky.feed.getAuthorFeed' },
+  get_space: { space: 'at:space/did:plc:abc/com.example.space/self' },
+  list_space_records: { space: 'at:space/did:plc:abc/com.example.space/self' },
+  get_space_record: {
+    uri: 'at:space/did:plc:abc/com.example.space/self/did:plc:abc/com.example.thing/3k7',
+  },
+  get_group: { identifier: 'did:plc:abc' },
+  list_groups: { host: 'pds.example.com' },
   get_atmosphere_weather: {},
   get_weather_history: {},
   read_atmosphere_dispatch: {},

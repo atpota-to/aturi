@@ -20,6 +20,19 @@ export async function readCappedJson<T>(
   res: Response,
   maxBytes: number = MAX_UPSTREAM_JSON_BYTES,
 ): Promise<T> {
+  return JSON.parse(await readCappedText(res, maxBytes)) as T;
+}
+
+/**
+ * The same bounded read, handing back the text unparsed. For callers that
+ * need the body and the response's headers together, such as a space read
+ * whose MAC is checked against both, and so cannot let a JSON parse be the
+ * thing that consumes the stream.
+ */
+export async function readCappedText(
+  res: Response,
+  maxBytes: number = MAX_UPSTREAM_JSON_BYTES,
+): Promise<string> {
   // Trust the declared length when there is one, so an oversized body is
   // refused before a single chunk is read.
   const declared = Number(res.headers.get('content-length') ?? '');
@@ -30,7 +43,7 @@ export async function readCappedJson<T>(
   if (!res.body) {
     // No readable stream in this runtime; fall back, still bounded by the
     // declared-length check above where the header was present.
-    return (await res.json()) as T;
+    return res.text();
   }
 
   const reader = res.body.getReader();
@@ -56,5 +69,5 @@ export async function readCappedJson<T>(
       // already closed
     }
   }
-  return JSON.parse(text) as T;
+  return text;
 }

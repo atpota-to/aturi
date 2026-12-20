@@ -182,11 +182,18 @@ export async function exchangeSpaceCredential(opts: {
   space: string;
   delegationToken?: string;
   key: SpaceCredentialKey;
+  /**
+   * The fetch that carries the exchange. The browser leaves this unset. A
+   * server caller passes one that bounds the wait and the body size, since the
+   * host comes from a DID document anyone can write and global fetch bounds
+   * neither.
+   */
+  fetchImpl?: typeof fetch;
 }): Promise<SpaceCredential> {
   const { spaceHost, delegationToken, space, key } = opts;
   const url = joinXrpcUrl(spaceHost, 'xrpc/com.atproto.space.authorizeSpaceSync');
 
-  const res = await fetch(url, {
+  const res = await (opts.fetchImpl ?? fetch)(url, {
     method: 'POST',
     redirect: 'error',
     headers: { accept: 'application/json', 'content-type': 'application/json' },

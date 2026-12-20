@@ -88,7 +88,7 @@ type PublishedSchema =
  * spec; the reversed-NSID handle convention catches publishers who
  * registered the handle but never added the TXT record.
  */
-async function findPublishedSchema(nsid: string): Promise<PublishedSchema> {
+export async function findPublishedSchema(nsid: string): Promise<PublishedSchema> {
   const domain = lexiconAuthorityDomain(nsid);
   let did = domain ? await resolveLexiconDid(domain) : null;
   let resolvedVia = did ? '_lexicon DNS' : null;
