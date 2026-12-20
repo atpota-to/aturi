@@ -32,3 +32,8 @@ id_rsa*
 *.jwk
 *.jwk.json
 oauth-key*.json
+
+# What scripts/graph-analysis/ gathers about a graph sample's accounts: their
+# posts, likes and follows, and model ratings of their posts. It stays on the
+# machine that gathered it; only the group-level portraits are committed.
+/.graph-cache/

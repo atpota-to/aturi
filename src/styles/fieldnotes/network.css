@@ -805,6 +805,126 @@ button.fx-nx-row[aria-pressed='true'] .fx-nx-row-bar {
   color: var(--text-tertiary);
 }
 
+/* A picked community's portrait, under its row and set in on a rule, as
+   the finer communities are: figures in a small table, the community's
+   column first and the comparison's quieter beside it. */
+.fx-nx-portrait {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 6px 8px 12px 18px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--accent-soft-border);
+}
+
+.fx-nx-portrait-wait {
+  margin: 4px 8px 8px 18px;
+}
+
+.fx-nx-figs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-nx-figs caption,
+.fx-nx-portrait-part h5 {
+  margin: 0 0 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-figs th,
+.fx-nx-figs td {
+  padding: 3px 0;
+  border-top: 1px solid var(--border-subtle);
+  vertical-align: baseline;
+}
+
+.fx-nx-figs thead th {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-figs thead td {
+  border-top: 0;
+}
+
+.fx-nx-figs tbody th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The names take all the width the figures leave them. */
+.fx-nx-figs tbody th,
+.fx-nx-figs thead td {
+  width: 100%;
+}
+
+.fx-nx-figs td,
+.fx-nx-figs thead th {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fx-nx-figs tbody td:nth-child(2) {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.fx-nx-figs tbody td:nth-child(3) {
+  color: var(--text-tertiary);
+}
+
+.fx-nx-mark {
+  margin-left: 3px;
+  font-size: 0.65rem;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-words {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.fx-nx-portrait-notes {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-portrait-notes summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-notes p {
+  margin: 6px 0 0;
+}
+
 .fx-nx-pair {
   display: flex;
   flex-direction: column;

@@ -14,7 +14,9 @@ import {
 } from '@/lib/networkGraph';
 import { profilesFor, type Profile } from '@/utils/atproto/graphData';
 import { encodeRepo } from '@/utils/atproto/urls';
+import { portraitOf } from '@/lib/networkPortraits';
 import { Avatar, fmt } from '../graph/shared';
+import { CommunityPortrait, usePortraits } from './NetworkPortrait';
 
 /**
  * What the map is narrowed to from the key or a list: one value of a facet,
@@ -274,6 +276,20 @@ function Overview({ sample, view, colorBy, valueColor, clusterColor, levels, lev
   const toggle = (next: Spot) => onSpot(sameSpot(spot, next) ? null : next);
   const handleOf = (pos: number) => sample.nodes[view.ids[pos]].handle;
   const top = useMemo(() => view.ids.map((_, i) => i).sort((a, b) => view.degree[b] - view.degree[a] || a - b).slice(0, SHORT), [view]);
+  const portraits = usePortraits(sample.id, spot?.kind === 'cluster');
+
+  // Under the picked community's row: its portrait, found by exactly the accounts it holds.
+  const portraitFor = (at: number, c: number): ReactNode => {
+    if (portraits.status === 'loading') return <p className="fx-nx-hint fx-nx-portrait-wait">Loading its portrait…</p>;
+    if (portraits.status === 'none') return null;
+    const dids = view.ids.flatMap((id, pos) => (ancestorOf(levels, level, view.cluster[pos], at) === c ? [sample.nodes[id].did] : []));
+    const portrait = portraitOf(portraits.file, view.id, dids);
+    if (portrait) return <CommunityPortrait portrait={portrait} file={portraits.file} />;
+    if (dids.length < portraits.file.min) {
+      return <p className="fx-nx-hint fx-nx-portrait-wait">Too few accounts for a portrait: it takes {portraits.file.min}.</p>;
+    }
+    return null;
+  };
 
   return (
     <aside className="fx-nx-pane" aria-label={`About ${sample.title}`}>
@@ -305,6 +321,7 @@ function Overview({ sample, view, colorBy, valueColor, clusterColor, levels, lev
             facetAt={facetAt}
             spot={spot}
             onToggle={toggle}
+            detail={portraitFor}
           />
         ) : (
           <ul className="fx-nx-list">
@@ -321,6 +338,7 @@ function Overview({ sample, view, colorBy, valueColor, clusterColor, levels, lev
                   pressed={sameSpot(spot, { kind: 'cluster', cluster: c, level: 0 })}
                   onClick={() => toggle({ kind: 'cluster', cluster: c, level: 0 })}
                 />
+                {sameSpot(spot, { kind: 'cluster', cluster: c, level: 0 }) && portraitFor(0, c)}
               </li>
             ))}
           </ul>
@@ -461,11 +479,14 @@ function CommunityTree({
   facetAt,
   spot,
   onToggle,
+  detail,
 }: Pick<SideProps, 'sample' | 'view' | 'colorBy' | 'valueColor' | 'clusterColor' | 'levels' | 'level' | 'spot'> & {
   /** Each community on the level shown, its accounts most linked first. */
   members: number[][];
   facetAt: number;
   onToggle: (spot: Spot) => void;
+  /** What opens under the picked community's row (its portrait), by level and community. */
+  detail: (level: number, cluster: number) => ReactNode;
 }) {
   const { many } = sample.link;
   const density = useMemo(() => groupDensity(view.adj, view.cluster, view.clusters.length), [view]);
@@ -504,6 +525,7 @@ function CommunityTree({
             notes={leafNotes(c)}
             onClick={() => onToggle({ kind: 'cluster', cluster: c, level })}
           />
+          {sameSpot(spot, { kind: 'cluster', cluster: c, level }) && detail(level, c)}
         </li>
       );
     }
@@ -526,6 +548,7 @@ function CommunityTree({
           notes={[`Splits into ${kids.length}${firm == null ? '' : ` · ${Math.round(100 * firm)}% firm`}`]}
           onClick={() => onToggle({ kind: 'cluster', cluster: c, level: at })}
         />
+        {sameSpot(spot, { kind: 'cluster', cluster: c, level: at }) && detail(at, c)}
         <ul className="fx-nx-list fx-nx-parts">{kids.map((k) => node(at + 1, k))}</ul>
       </li>
     );

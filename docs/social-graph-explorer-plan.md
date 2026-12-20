@@ -32,6 +32,22 @@ account, a distance check between any two accounts, saved snapshots, and
   firmness), and `communityLevels`, which splits each of a view's
   communities by its own links, once or twice, so the finer ones nest
   inside the file's. Computed in the browser; the file is unchanged.
+- Community portraits: picking a community in the panel opens a short
+  portrait under its row (`NetworkPortrait.tsx`): activity, how much of its
+  replies, reposts and likes stay inside it, topics and tone from model
+  ratings of sampled posts, the outside accounts and apps it favours, and
+  other measures where it stands apart, each against the rest of the map
+  or of its parent community. Group figures only, from a second static
+  file, `public/samples/graph/<id>-portraits.json` (format and lookup in
+  `src/lib/networkPortraits.ts`). A portrait is filed under its exact
+  members, so a change to the communities hides it rather than showing a
+  stale one; a test fails until the file is rebuilt.
+- `scripts/graph-analysis/`: the offline pipeline behind the portraits
+  (gather each account's posts, likes and follows; draw and rate posts;
+  compare; write the portraits and a long report). The data it gathers stays
+  in an ignored cache folder; its README says how to rerun it.
+- The explorer opens on the file's first view; the sample now lists "With
+  simfriends" first, and the map is coloured by community by default.
 
 The map reads any file `parseGraph` accepts, so every phase below produces
 that format and leaves the map, panel, search and pair view alone.
