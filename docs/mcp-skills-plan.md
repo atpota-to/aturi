@@ -89,6 +89,12 @@ how we would find out.
 
 ## 4. Starter skills
 
+Update, 20 December 2026: [`mcp-upgrade-plan.md`](mcp-upgrade-plan.md)
+(parts D and E) revises this list. It folds `atproto-docs-lookup` into a set
+of builder skills for people building on atproto, and adds
+`design-a-lexicon` and `atmosphere-ux`. The table below is the original
+proposal.
+
 Proposed: start with two or three, because every skill's name and description
 is loaded into every conversation on clients that support the extension.
 
@@ -214,7 +220,8 @@ The full test suite (1,154 tests as of `e088da9`) and a build are the gate.
 1. SDK target: 2.4.0 (no new dependency, a deprecated wiring call) or 2.6.0
    (current, adds `@opentelemetry/api`). Recommended: 2.6.0.
 2. Which starter skills, and how many. Recommended: `investigate-account` and
-   `research-a-lexicon` first, then `atproto-docs-lookup`.
+   `research-a-lexicon` first, then `atproto-docs-lookup`. (Revised in
+   `mcp-upgrade-plan.md`, section 7.)
 3. Bundling: tracing includes, or a generated module with a sync check.
    Recommended: the generated module.
 4. Whether to keep the two prompts once their skill versions ship.
