@@ -358,7 +358,7 @@ export function buildMcpPage(baseUrl: string): ContentPage {
               `**Codex**: \`codex mcp add atmosphere --url ${endpoint}\``,
               `**Cursor / VS Code**: add \`{"atmosphere": {"url": "${endpoint}"}}\` to the editor's MCP servers setting.`,
               `**opencode**: add \`{"atmosphere": {"type": "remote", "url": "${endpoint}"}}\` under \`mcp\` in your opencode config. Without \`type\` it is read as a local command.`,
-              `**Anything else**: any client that speaks Streamable HTTP works; the endpoint negotiates every MCP revision from 2024-10-07 through 2025-11-25. stdio-only clients can bridge with \`npx mcp-remote ${endpoint}\`.`,
+              `**Anything else**: any client that speaks Streamable HTTP works; the endpoint answers every MCP revision from 2024-10-07 through 2026-07-28. stdio-only clients can bridge with \`npx mcp-remote ${endpoint}\`.`,
             ],
           },
         ],

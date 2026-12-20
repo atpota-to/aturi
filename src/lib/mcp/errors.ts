@@ -60,7 +60,8 @@ export function toolFailure(err: unknown): ToolResult {
         : apiErrorBody('internal_error', 'Unexpected failure inside the tool');
 
   return {
-    content: [{ type: 'text', text: JSON.stringify(body, null, 2) }],
+    // Compact for the same reason as okResult in respond.ts.
+    content: [{ type: 'text', text: JSON.stringify(body) }],
     structuredContent: body,
     isError: true,
   };

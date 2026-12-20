@@ -146,11 +146,12 @@ The authorization-server half does not exist and would be new:
    login (`src/app/api/oauth/login`) with a space read scope, and on its
    callback issues an aturi access token bound to that BFF session row.
 3. Client registration. The 2026-07-28 spec deprecates Dynamic Client
-   Registration in favour of Client ID Metadata Documents, but this route
-   negotiates 2025-11-25 at newest (see the comment in
-   `src/app/api/mcp/route.ts`). Which of the two the clients people actually use (Claude,
-   ChatGPT, Cursor) send today needs checking before building; supporting only
-   CIMD may lock most of them out.
+   Registration in favour of Client ID Metadata Documents. This route serves
+   2026-07-28 as well as the initialize-era revisions back to 2024-10-07, so
+   clients on either era can arrive. Which of the two registration methods
+   the clients people actually use (Claude, ChatGPT, Cursor) send today needs
+   checking before building; supporting only CIMD may lock out the older
+   ones.
 
 Tokens: the MCP client holds an opaque aturi token. The atproto tokens stay in
 the BFF's encrypted session store, where they already live for web sign-in.

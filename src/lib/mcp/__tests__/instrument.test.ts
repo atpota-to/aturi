@@ -17,7 +17,7 @@ type Registrar = (name: string, config: unknown, handler: unknown) => unknown;
  * instrumentTools then patches on top of it, which is the same order the real
  * registry uses.
  */
-function tapped() {
+function tapped(usage = false) {
   const server = new McpServer({ name: 'test', version: '0' });
   const base = server.registerTool.bind(server) as unknown as Registrar;
 
@@ -28,7 +28,7 @@ function tapped() {
   };
   server.registerTool = tap as unknown as McpServer['registerTool'];
 
-  instrumentTools(server);
+  instrumentTools(server, usage);
   return { server, registered: () => received };
 }
 
@@ -75,5 +75,89 @@ test('a handler that throws is named in the log, and the throw still propagates'
     assert.match(String(warn.mock.calls[0].arguments[0]), /\[mcp\] explodes threw after \d+ms/);
   } finally {
     warn.mock.restore();
+  }
+});
+
+/** The usage line a call wrote, parsed, with the clock-dependent field checked and dropped. */
+function usageLine(info: ReturnType<typeof mock.method>): Record<string, unknown> {
+  assert.equal(info.mock.callCount(), 1, 'expected exactly one usage line');
+  const line = String(info.mock.calls[0].arguments[0]);
+  assert.match(line, /^\[mcp\] call \{/);
+  const fields = JSON.parse(line.slice('[mcp] call '.length)) as Record<string, unknown>;
+  assert.equal(typeof fields.ms, 'number');
+  delete fields.ms;
+  return fields;
+}
+
+test('with usage on, a call is counted by name, outcome and size', async () => {
+  const info = mock.method(console, 'info', () => {});
+  try {
+    const { server, registered } = tapped(true);
+    server.registerTool('counted', CONFIG, async () => ok);
+    await registered()!();
+    assert.deepEqual(usageLine(info), { tool: 'counted', outcome: 'ok', bytes: 2 });
+  } finally {
+    info.mock.restore();
+  }
+});
+
+test('a refusal is counted under the code it carried', async () => {
+  const info = mock.method(console, 'info', () => {});
+  try {
+    const { server, registered } = tapped(true);
+    const refusal: ToolResult = {
+      content: [{ type: 'text', text: '{}' }],
+      structuredContent: { ok: false, code: 'not_found', error: 'gone' },
+      isError: true,
+    };
+    server.registerTool('refuses', CONFIG, async () => refusal);
+    await registered()!();
+    assert.equal(usageLine(info).outcome, 'not_found');
+  } finally {
+    info.mock.restore();
+  }
+});
+
+test('the usage line never carries what the caller asked or what came back', async () => {
+  const info = mock.method(console, 'info', () => {});
+  try {
+    const { server, registered } = tapped(true);
+    const secretAnswer: ToolResult = { content: [{ type: 'text', text: 'private answer text' }] };
+    server.registerTool('private', CONFIG, async () => secretAnswer);
+    await (registered() as unknown as (...a: unknown[]) => Promise<ToolResult>)(
+      { query: 'something personal' },
+      {},
+    );
+    const line = String(info.mock.calls[0].arguments[0]);
+    assert.doesNotMatch(line, /something personal/);
+    assert.doesNotMatch(line, /private answer text/);
+  } finally {
+    info.mock.restore();
+  }
+});
+
+test('a result the counter cannot read still reaches the caller', async () => {
+  // A throw inside the wrapper's finally would replace the tool's answer, so
+  // the counter has to fail quietly.
+  const info = mock.method(console, 'info', () => {});
+  try {
+    const { server, registered } = tapped(true);
+    const odd = { content: null } as unknown as ToolResult;
+    server.registerTool('odd', CONFIG, async () => odd);
+    assert.equal(await registered()!(), odd);
+  } finally {
+    info.mock.restore();
+  }
+});
+
+test('usage lines are off unless asked for, so tests and local runs stay quiet', async () => {
+  const info = mock.method(console, 'info', () => {});
+  try {
+    const { server, registered } = tapped();
+    server.registerTool('silent', CONFIG, async () => ok);
+    await registered()!();
+    assert.equal(info.mock.callCount(), 0);
+  } finally {
+    info.mock.restore();
   }
 });
