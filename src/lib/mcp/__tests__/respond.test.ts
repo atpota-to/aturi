@@ -10,6 +10,14 @@ test('an ordinary result passes through as text plus structured content', () => 
   assert.deepEqual(resultBody(result), { ok: true, hello: 'world' });
 });
 
+test('the text a model reads is compact JSON, identical to the structured copy', () => {
+  // Indentation is paid for by the caller on every result and read by no one.
+  const result = okResult({ nested: { list: [1, 2], name: 'x' } });
+  const text = (result.content[0] as { text: string }).text;
+  assert.equal(text, JSON.stringify(result.structuredContent));
+  assert.doesNotMatch(text, /\n/);
+});
+
 test('an oversized result is refused rather than flooding the caller', () => {
   // Stands in for a repo on a hostile PDS answering a legal list_records call
   // with megabytes: the tool code is correct, the upstream is the problem.

@@ -12,7 +12,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { POST } from '@/app/api/mcp/route';
+import { OPTIONS, POST } from '@/app/api/mcp/route';
+import { MCP_INSTRUCTIONS } from '@/lib/mcp/about';
 
 /**
  * Fail rather than hang: a regression here is a body that never closes.
@@ -157,4 +158,92 @@ test('CORS headers survive whatever the transport returns', async () => {
   const response = await POST(jsonRpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }));
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), '*');
   await bodyWithin(response, 10_000);
+});
+
+/** The `_meta` and headers a 2026-07-28 request needs to reach the modern path. */
+const MODERN_META = {
+  'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+  'io.modelcontextprotocol/clientInfo': { name: 'test', version: '0' },
+  'io.modelcontextprotocol/clientCapabilities': {},
+};
+
+function modernHeaders(method: string): Record<string, string> {
+  return { 'mcp-protocol-version': '2026-07-28', 'mcp-method': method };
+}
+
+/** A body that may come back as plain JSON or as one SSE frame. */
+function parsed(body: string): Record<string, unknown> {
+  return body.includes('data: ') ? firstEvent(body) : JSON.parse(body);
+}
+
+test('a 2026-07-28 client is answered on that revision, not downgraded', async () => {
+  // A comment here once said the SDK could not serve this revision, from a
+  // reading of SUPPORTED_PROTOCOL_VERSIONS, which lists only the
+  // initialize-era versions. This is the check that claim never had.
+  const response = await POST(
+    jsonRpc(
+      { jsonrpc: '2.0', id: 4, method: 'server/discover', params: { _meta: MODERN_META } },
+      modernHeaders('server/discover'),
+    ),
+  );
+  const result = parsed(await bodyWithin(response, 10_000)).result as {
+    supportedVersions: string[];
+    instructions?: string;
+    ttlMs: number;
+    cacheScope: string;
+  };
+  assert.ok(result.supportedVersions.includes('2026-07-28'));
+  assert.equal(result.instructions, MCP_INSTRUCTIONS);
+  assert.equal(result.cacheScope, 'public');
+  assert.ok(result.ttlMs > 0, 'a fixed catalog should not be marked stale on arrival');
+});
+
+test('the 2026-07-28 tool list says it may be cached and shared', async () => {
+  const response = await POST(
+    jsonRpc(
+      { jsonrpc: '2.0', id: 5, method: 'tools/list', params: { _meta: MODERN_META } },
+      modernHeaders('tools/list'),
+    ),
+  );
+  const result = parsed(await bodyWithin(response, 10_000)).result as {
+    tools: unknown[];
+    ttlMs: number;
+    cacheScope: string;
+  };
+  assert.ok(result.tools.length > 20);
+  assert.equal(result.cacheScope, 'public');
+  assert.ok(result.ttlMs > 0);
+});
+
+test('an initialize-era client still gets 2025-11-25 and the instructions', async () => {
+  const response = await POST(
+    jsonRpc({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '0' },
+      },
+    }),
+  );
+  const result = parsed(await bodyWithin(response, 10_000)).result as {
+    protocolVersion: string;
+    instructions?: string;
+  };
+  assert.equal(result.protocolVersion, '2025-11-25');
+  assert.equal(result.instructions, MCP_INSTRUCTIONS);
+});
+
+test('a browser preflight allows the headers a 2026-07-28 request must send', () => {
+  // The SDK answers 400 to a modern POST without Mcp-Method, or without
+  // Mcp-Name on tools/call, so a preflight that omits either blocks every
+  // browser client on that revision before the request is sent.
+  const allowed = (OPTIONS().headers.get('Access-Control-Allow-Headers') ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase());
+  for (const header of ['mcp-method', 'mcp-name', 'mcp-protocol-version', 'content-type']) {
+    assert.ok(allowed.includes(header), `preflight does not allow ${header}`);
+  }
 });

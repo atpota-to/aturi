@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildLlmsTxt } from '@/lib/llmsTxt';
 import { buildMcpPage, renderContentPageMarkdown } from '@/lib/siteContent';
-import { MCP_LIMITS, MCP_NAME, MCP_STAGE } from '@/lib/mcp/about';
+import { MCP_INSTRUCTIONS, MCP_LIMITS, MCP_NAME, MCP_STAGE } from '@/lib/mcp/about';
 
 const { tools, prompts } = captureRegistrations(registerAtmosphereServer);
 
@@ -126,4 +126,18 @@ test('the product name and stage are used, not retyped, across the surfaces', ()
     assert.ok(limit.length > 40, `a limit is too terse to be useful: "${limit}"`);
     assert.ok(!limit.includes('—'), 'limits copy should avoid em dashes');
   }
+});
+
+test('the server instructions name only tools that exist', () => {
+  // Clients load these into every conversation before the model has seen a
+  // tool. A name here that the catalog has dropped or renamed sends the model
+  // at a tool that answers "not found" on its first call.
+  const named = MCP_INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+  assert.ok(named.length >= 5, `expected the instructions to name tools, found ${named.length}`);
+  for (const name of named) {
+    assert.ok(CATALOG_TOOL_NAMES.includes(name), `the instructions name ${name}, which is not a tool`);
+  }
+  assert.ok(!MCP_INSTRUCTIONS.includes('—'), 'instructions copy should avoid em dashes');
+  // Paid for on every turn by every client that loads it.
+  assert.ok(MCP_INSTRUCTIONS.length < 1500, `the instructions grew to ${MCP_INSTRUCTIONS.length} characters`);
 });

@@ -17,6 +17,14 @@ established that this server negotiates MCP 2025-11-25 down to 2024-10-07,
 not the 2026-07-28 revision the early copy claimed; `mcp-handler`'s README
 advertises that revision but the installed SDK does not implement it.
 
+Correction, 2026-12-20: that last finding is wrong for the SDK in the
+lockfile now (`@modelcontextprotocol/server` 2.0.0). It serves 2026-07-28 on a
+separate path (`server/discover`, the revision in each request's `_meta`, the
+required `Mcp-Method`/`Mcp-Name` headers) next to the `initialize` handshake
+for 2025-11-25 and earlier. SUPPORTED_PROTOCOL_VERSIONS lists only the
+initialize-era versions, which is how it read as unsupported.
+`src/lib/mcp/__tests__/route.test.ts` now drives both eras through the route.
+
 Decisions taken 2026-08-23:
 
 - **D1 (endpoint):** the protocol endpoint is `/api/mcp`; `/mcp` is the
@@ -36,7 +44,10 @@ Decisions taken 2026-08-23:
 - **D6 (firehose):** deferred, as proposed; `sample_recent_records` covers
   the need over UFOs.
 - **D7 (rate limits):** still open — a Vercel WAF rule on `/api/mcp` is a
-  dashboard step at deploy time; in-code fan-out caps shipped.
+  dashboard step at deploy time; in-code fan-out caps shipped. Update
+  2026-12-20: the maintainer reports rate limiting is now configured on the
+  Vercel side. It lives in the dashboard rather than this repo, so its rules
+  cannot be read or tested from here.
 - **D8 (naming):** serverInfo name `aturi`, flat unprefixed tool names.
   Registry namespace (`to.aturi/mcp`) still to be claimed at M2.
 
@@ -69,7 +80,8 @@ The result ceiling in `respond.ts` went 512KB → 1MB at the same time. It is
 there to stop a payload nobody could have wanted, not to size the caller's
 context — callers do that with `limit` — and at 512KB it refused honest
 requests like one page of long-form records. D7 is unaffected and still open:
-there is still no rate limiting of any kind on `/api/mcp`.
+there is still no rate limiting of any kind on `/api/mcp`. (Since changed;
+see D7 above.)
 
 The pitch in one line: `https://aturi.to/mcp`, a hosted Model Context Protocol
 server that any AI agent can add by URL, with no key and no account, exposing
