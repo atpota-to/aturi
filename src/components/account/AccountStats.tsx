@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Database,
   Download,
-  Gauge,
   HardDrive,
   History,
   Link as LinkIcon,
@@ -19,27 +18,31 @@ import {
   getRepoUrl,
 } from '@/utils/atproto/pdsClient';
 import { tidToDate, formatTidRelative } from '@/utils/atproto/tid';
-import { getPlcAuditLog, type PlcAuditEntry } from '@/utils/atproto/plc';
+import { getPlcAuditLog, relativeAge, type PlcAuditEntry } from '@/utils/atproto/plc';
 import { getInactiveRepoRev, resolveIdentifier } from '@/utils/atproto/identity';
 import {
   flattenSources,
   getBacklinkSources,
 } from '@/utils/atproto/constellation';
-import { fetchCachedCredBlueScore, type CredBlueScore } from '@/utils/credBlueScore';
-import { CRED_BLUE_BASE } from '@/utils/atproto/config';
+import { Skeleton } from '@/components/SkeletonLoader';
+import Odometer from '@/components/Odometer';
 
 type Props = {
   did: string;
-  /** Optional handle — when present, drives the cred.blue tile fetch + link. */
-  handle?: string | null;
   /**
-   * When false (the marketing/demo callers on the homepage strip),
-   * the cred.blue tile is rendered as a non-clickable preview and
-   * the per-tile `title` tooltips are suppressed. The real account
-   * and explorer pages leave this at its default `true` so visitors
-   * can still navigate to cred.blue and read the hint hover text.
+   * When false (the marketing/demo callers on the homepage strip), the
+   * per-tile `title` tooltips are suppressed and the repo-size button is an
+   * inert preview. The real account and explorer pages leave this at its
+   * default `true` so visitors can read the hint hover text.
    */
   interactive?: boolean;
+  /**
+   * The repo's size, measured by the page around the tiles. The explorer's
+   * Stats tab downloads the whole export by itself to chart it, so the tile
+   * shows that download as it runs instead of offering a second one. Left
+   * out, the tile measures on its own button press.
+   */
+  size?: RepoSizeState;
 };
 
 type Stats = {
@@ -73,26 +76,19 @@ type Stats = {
  *
  * Each fetch is independent; one failure doesn't block the others. The repo
  * size tile is the exception — it downloads the full repo CAR and so is only
- * measured on an explicit button press, never on load (see `RepoSizeTile`).
+ * measured on an explicit button press, never on load (see `RepoSizeTile`),
+ * unless the page passes in a download of its own (`size`).
  */
-export default function AccountStats({ did, handle, interactive = true }: Props) {
-  // Both stats and the cred.blue score are keyed by their inputs, so when
-  // the account changes the derived values below reset on their own — no
-  // synchronous reset-setState inside the effects.
+export default function AccountStats({ did, interactive = true, size }: Props) {
+  // The stats are keyed by the DID they were fetched for, so when the account
+  // changes the derived values below reset on their own — no synchronous
+  // reset-setState inside the effect.
   const [statsEntry, setStatsEntry] = useState<
     { did: string; stats: Stats | null; error: string | null } | null
-  >(null);
-  const [credBlueEntry, setCredBlueEntry] = useState<
-    { id: string; score: CredBlueScore | null } | null
   >(null);
 
   const stats = statsEntry && statsEntry.did === did ? statsEntry.stats : null;
   const error = statsEntry && statsEntry.did === did ? statsEntry.error : null;
-  const credBlueId = handle || did;
-  const credBlue: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null } =
-    credBlueEntry && credBlueEntry.id === credBlueId
-      ? { status: 'ready', score: credBlueEntry.score }
-      : { status: 'loading' };
 
   useEffect(() => {
     let cancelled = false;
@@ -183,17 +179,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
     };
   }, [did]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const identifier = handle || did;
-    fetchCachedCredBlueScore(identifier).then((score) => {
-      if (!cancelled) setCredBlueEntry({ id: identifier, score });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [handle, did]);
-
   // Plain computation — the React Compiler memoizes these itself, and the
   // manual useMemo wrappers made it bail ("could not preserve existing
   // manual memoization") once `stats` became a derived value.
@@ -273,8 +258,8 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
       />
       <StatTile
         icon={<History size={16} />}
-        label="Audit changes"
-        hint="PLC operations recorded against this DID"
+        label="Log entries"
+        hint="PLC operations recorded against this DID: the entries in the Identity tab's Log"
         value={stats?.auditOps ?? undefined}
         unavailable={stats !== null && stats.auditOps === null}
         interactive={interactive}
@@ -295,14 +280,6 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
         sublabel={createdRelative || undefined}
         interactive={interactive}
       />
-      {/* Score sits directly after Created so the two pair up on the same row
-          in the 2-column mobile grid; Last active + Repo size then pair up on
-          the final row. */}
-      <CredBlueTile
-        state={credBlue}
-        handle={handle || did}
-        interactive={interactive}
-      />
       <StatTile
         icon={<Activity size={16} />}
         label="Last active"
@@ -313,85 +290,18 @@ export default function AccountStats({ did, handle, interactive = true }: Props)
         interactive={interactive}
       />
       {/* The one stat that isn't fetched on load — measuring it downloads the
-          full repo CAR, so it stays behind an explicit button. Keyed on `did`
-          so switching repos resets it to idle (and unmounts the old fetch). */}
+          full repo CAR, so it stays behind an explicit button unless the page
+          is downloading it anyway. Keyed on `did` so switching repos resets it
+          to idle (and unmounts the old fetch). */}
       <RepoSizeTile
         key={did}
         did={did}
         interactive={interactive}
         inactive={stats?.inactive ?? null}
+        reading={size}
       />
     </section>
   );
-}
-
-function CredBlueTile({
-  state,
-  handle,
-  interactive,
-}: {
-  state: { status: 'loading' } | { status: 'ready'; score: CredBlueScore | null };
-  handle: string;
-  interactive: boolean;
-}) {
-  // Only emit an href when the tile is actually meant to be clickable
-  // — non-interactive demos drop it so StatTile renders a plain div.
-  const href = interactive
-    ? `${CRED_BLUE_BASE}/${encodeURIComponent(handle.replace(/^@/, ''))}`
-    : undefined;
-  const icon = <Gauge size={16} />;
-  const label = 'Score';
-
-  if (state.status === 'loading') {
-    return <StatTile icon={icon} label={label} href={href} interactive={interactive} />;
-  }
-  if (!state.score) {
-    return (
-      <StatTile
-        icon={icon}
-        label={label}
-        hint="This account hasn't been scored yet on cred.blue. Click to generate one."
-        href={href}
-        valueLabel="—"
-        sublabel="not scored yet"
-        interactive={interactive}
-      />
-    );
-  }
-  const { combined, bluesky, atproto } = state.score.scores;
-  return (
-    <StatTile
-      icon={icon}
-      label={label}
-      hint={`Bluesky ${bluesky.toLocaleString()} · ATProto ${atproto.toLocaleString()}`}
-      href={href}
-      value={combined}
-      sublabel={`bsky ${bluesky.toLocaleString()} · atp ${atproto.toLocaleString()}`}
-      interactive={interactive}
-    />
-  );
-}
-
-/**
- * Convert a Date in the past into a single coarse phrase ("3 years old",
- * "2 months old", "12 days old"). Returns the largest unit that fits;
- * keeps it terse so it can sit beneath the absolute date inside a tile.
- */
-function relativeAge(then: Date): string {
-  const ms = Date.now() - then.getTime();
-  if (ms < 0) return 'in the future';
-  const days = Math.floor(ms / 86_400_000);
-  if (days < 1) return 'today';
-  if (days === 1) return '1 day old';
-  if (days < 30) return `${days} days old`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months} month${months === 1 ? '' : 's'} old`;
-  const years = Math.floor(days / 365);
-  const remMonths = Math.floor((days - years * 365) / 30);
-  if (remMonths > 0) {
-    return `${years} yr ${remMonths} mo old`;
-  }
-  return `${years} year${years === 1 ? '' : 's'} old`;
 }
 
 function StatTile({
@@ -402,7 +312,6 @@ function StatTile({
   valueLabel,
   sublabel,
   unavailable,
-  href,
   interactive = true,
 }: {
   icon: React.ReactNode;
@@ -416,13 +325,9 @@ function StatTile({
   sublabel?: string;
   /** When true, render an em-dash to show the source isn't applicable. */
   unavailable?: boolean;
-  /** When set, wraps the whole tile in an external link with hover affordance. */
-  href?: string;
   /**
-   * When false, the tile drops its native `title` tooltip so demo
-   * surfaces don't surface "click to generate one" hover popups for
-   * tiles the visitor can't actually click. Has no effect on the
-   * href path because callers strip href separately for those tiles.
+   * When false, the tile drops its native `title` tooltip, so demo surfaces
+   * don't pop hover hints for tiles the visitor isn't really looking at.
    */
   interactive?: boolean;
 }) {
@@ -436,20 +341,19 @@ function StatTile({
   } else if (valueLabel != null) {
     display = valueLabel;
   } else if (value == null) {
+    // Inline-block, so the value's line box (and the tile) keeps the
+    // height the number will need when it lands.
     display = (
-      <span
-        style={{
-          display: 'inline-block',
-          width: '3rem',
-          height: '0.875rem',
-          background: 'var(--bg-tertiary)',
-          opacity: 0.6,
-        }}
-        aria-hidden
+      <Skeleton
+        width="3rem"
+        height="0.875rem"
+        style={{ display: 'inline-block', verticalAlign: 'middle' }}
       />
     );
   } else {
-    display = value.toLocaleString();
+    // Each figure replaces its own placeholder as its fetch lands, its
+    // digits rolling up from 0.
+    display = <Odometer value={value} format={(n) => n.toLocaleString()} rollIn />;
   }
   const body = (
     <>
@@ -460,31 +364,6 @@ function StatTile({
   );
 
   const titleAttr = interactive ? hint : undefined;
-
-  if (href) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        title={titleAttr}
-        style={{
-          ...TILE_BASE_STYLE,
-          color: 'inherit',
-          textDecoration: 'none',
-          transition: 'border-color 0.2s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.borderColor = 'var(--text-accent)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-medium)';
-        }}
-      >
-        {body}
-      </a>
-    );
-  }
 
   return (
     <div title={titleAttr} style={TILE_BASE_STYLE}>
@@ -503,14 +382,15 @@ const TILE_BASE_STYLE: React.CSSProperties = {
   gap: '0.4rem',
 };
 
-/** The big serif value line (numbers, dates, sizes). */
+/** The value line (numbers, dates, sizes). */
 const TILE_VALUE_STYLE: React.CSSProperties = {
-  fontFamily: 'var(--font-serif)',
+  fontFamily: 'var(--font-sans)',
   fontSize: '1.25rem',
-  fontWeight: 400,
+  fontWeight: 700,
+  letterSpacing: '-0.02em',
   color: 'var(--text-primary)',
   fontVariantNumeric: 'tabular-nums',
-  lineHeight: 1.1,
+  lineHeight: 1.15,
   // Keep short values (esp. the "Aug 2023" date) on one line instead of
   // breaking at the space in the narrow mobile tiles.
   whiteSpace: 'nowrap',
@@ -524,16 +404,18 @@ const TILE_SUBLABEL_STYLE: React.CSSProperties = {
   marginTop: '-0.15rem',
 };
 
-/** The icon + small-caps label row shared by every tile. */
+/** The icon + sentence-case label row shared by every tile. */
 function TileLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
     <div
-      className="explore-small-caps"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         gap: '0.4rem',
-        color: 'var(--text-tertiary)',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '0.75rem',
+        fontWeight: 600,
+        color: 'var(--text-secondary)',
       }}
     >
       {/* inline-flex so the wrapper hugs the 16px glyph instead of inheriting
@@ -548,13 +430,15 @@ function TileLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
-type RepoSizeState =
+export type RepoSizeState =
   | { status: 'idle' }
   | { status: 'loading'; bytes: number }
   // `href` is the PDS getRepo URL we just streamed. Kept on the state so the
   // ready tile can offer the CAR as a download without re-resolving identity.
   | { status: 'ready'; bytes: number; href: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** A download the visitor stopped, `bytes` in. Only a page's own download stops. */
+  | { status: 'stopped'; bytes: number };
 
 /**
  * Repo-size tile — the one stat that isn't fetched on page load. Measuring it
@@ -567,18 +451,24 @@ type RepoSizeState =
  * unmounting) cancels it instead of leaking the fetch and updating dead state.
  * Non-interactive demo surfaces (the homepage strip) render the button as an
  * inert preview so a marketing card never kicks off a multi-MB download.
+ *
+ * Given a `reading`, the tile only reports it: the page is downloading the
+ * export already, and owns starting, stopping and retrying it.
  */
 function RepoSizeTile({
   did,
   interactive,
   inactive,
+  reading,
 }: {
   did: string;
   interactive: boolean;
   /** Hosting status when the repo won't serve reads; null while readable. */
   inactive: string | null;
+  reading?: RepoSizeState;
 }) {
-  const [state, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const [ownState, setState] = useState<RepoSizeState>({ status: 'idle' });
+  const state = reading ?? ownState;
   const abortRef = useRef<AbortController | null>(null);
   // Throttle the live counter to ~one paint per 256 KB downloaded — a large
   // CAR streams in thousands of small chunks and a setState per chunk would
@@ -650,13 +540,35 @@ function RepoSizeTile({
       </>
     );
   } else if (state.status === 'error') {
-    content = (
+    content = reading ? (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t download</div>
+      </>
+    ) : (
       <>
         <MeasureButton interactive={interactive} onClick={measure} label="Retry" />
         <div style={TILE_SUBLABEL_STYLE}>couldn&rsquo;t measure</div>
       </>
     );
     titleAttr = interactive ? `Couldn't measure repo: ${state.message}` : undefined;
+  } else if (state.status === 'stopped') {
+    // A part-way count is not the size, so it is said as where the download
+    // stopped rather than shown as the value.
+    content = (
+      <>
+        <div style={TILE_VALUE_STYLE}>
+          <span className="explore-muted" style={{ fontStyle: 'normal' }}>
+            &mdash;
+          </span>
+        </div>
+        <div style={TILE_SUBLABEL_STYLE}>stopped at {formatBytes(state.bytes)}</div>
+      </>
+    );
   } else if (inactive) {
     // getRepo is refused for an inactive repo, so the button would only ever
     // buy the visitor a 400. Show the same "—" the other unreadable tiles do.
@@ -668,6 +580,13 @@ function RepoSizeTile({
       </div>
     );
     titleAttr = interactive ? `No CAR export: this repo is ${inactive}` : undefined;
+  } else if (reading) {
+    // The page has yet to start its download.
+    content = (
+      <div style={TILE_VALUE_STYLE}>
+        <Skeleton width="3rem" height="0.875rem" style={{ display: 'inline-block', verticalAlign: 'middle' }} />
+      </div>
+    );
   } else {
     content = <MeasureButton interactive={interactive} onClick={measure} />;
     titleAttr = interactive
@@ -742,44 +661,22 @@ function MeasureButton({
       {label}
     </>
   );
+  // The explorer's shared small button (.fx-btn.fx-btn-sm).
   const style: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
     alignSelf: 'flex-start',
-    padding: '0.3rem 0.55rem',
-    background: 'transparent',
-    border: '1px solid var(--border-medium)',
-    color: 'var(--text-secondary)',
-    fontFamily: 'var(--font-serif)',
-    fontSize: '0.8rem',
-    lineHeight: 1.1,
     cursor: interactive ? 'pointer' : 'default',
-    transition: 'border-color 0.2s ease, color 0.2s ease',
   };
 
   if (!interactive) {
     return (
-      <span style={style} aria-hidden>
+      <span className="fx-btn fx-btn-sm" style={style} aria-hidden>
         {inner}
       </span>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={style}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = 'var(--text-accent)';
-        e.currentTarget.style.color = 'var(--text-primary)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.borderColor = 'var(--border-medium)';
-        e.currentTarget.style.color = 'var(--text-secondary)';
-      }}
-    >
+    <button type="button" className="fx-btn fx-btn-sm" onClick={onClick} style={style}>
       {inner}
     </button>
   );

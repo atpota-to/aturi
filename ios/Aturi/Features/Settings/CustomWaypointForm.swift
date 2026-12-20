@@ -111,7 +111,7 @@ struct CustomWaypointForm: View {
                     }
                 }
 
-                SettingsSection("Handles", footer: "Which kinds of links this waypoint understands.") {
+                SettingsSection("Handles", footer: "Kinds of link it can open.") {
                     SettingsWrapLayout(spacing: 8) {
                         ForEach(Self.typeOptions, id: \.type) { option in
                             SettingsChipToggle(option.label, isOn: types.contains(option.type)) {
@@ -129,7 +129,7 @@ struct CustomWaypointForm: View {
 
                 SettingsSection(
                     "Auto-redirect families",
-                    footer: "Optional, and empty is the usual choice for a personal bookmark. Ticking a family lets this waypoint be picked as a redirect destination under Redirects."
+                    footer: "Optional. Lets it be a redirect destination."
                 ) {
                     SettingsWrapLayout(spacing: 8) {
                         ForEach(WaypointCatalog.compatFamilyOrder, id: \.self) { family in
@@ -145,7 +145,7 @@ struct CustomWaypointForm: View {
                 if let errorMessage {
                     SettingsSection {
                         Text(errorMessage)
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .foregroundStyle(theme.danger)
                     }
                 }
@@ -280,6 +280,8 @@ struct CustomWaypointForm: View {
         let trimmedDescription = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
         let familyList = WaypointCatalog.compatFamilyOrder.filter { families.contains($0) }
 
+        /* An edited waypoint keeps what this app cannot show: types, template
+           keys, families and fields a newer client wrote. */
         let waypoint = CustomWaypoint(
             id: initial?.id ?? CustomWaypoint.newId(),
             name: trimmedName,
@@ -287,7 +289,8 @@ struct CustomWaypointForm: View {
             description: trimmedDescription.isEmpty ? nil : trimmedDescription,
             supportedTypes: enabledTypes,
             templates: filled,
-            redirectCompat: familyList.isEmpty ? nil : familyList
+            redirectCompat: familyList.isEmpty ? nil : familyList,
+            passthrough: initial?.passthrough ?? CustomWaypointPassthrough()
         )
         onSave(waypoint)
         dismiss()
@@ -316,7 +319,7 @@ private struct FormField<Content: View>: View {
             content
             if let hint, !hint.isEmpty {
                 Text(hint)
-                    .font(.caption)
+                    .font(AturiFont.caption)
                     .foregroundStyle(theme.textTertiary)
             }
         }

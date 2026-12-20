@@ -6,6 +6,7 @@ import AutoRedirect from '@/components/AutoRedirect';
 import AutoRedirectGate from '@/components/AutoRedirectGate';
 import PostPreview from '@/components/PostPreview';
 import PostPreviewSkeleton from '@/components/PostPreviewSkeleton';
+import WaypointPickerSkeleton from '@/components/WaypointPickerSkeleton';
 import RecordPreview from '@/components/RecordPreview';
 import ScrollIndicator from '@/components/ScrollIndicator';
 import Header from '@/components/Header';
@@ -17,6 +18,7 @@ import { serializeJsonLd } from '@/utils/sanitize';
 import { buildAtTagsMetadata } from '@/utils/atproto/atTags';
 import { buildRecordCanonical } from '@/utils/canonicalUrl';
 import { getSiteUrl } from '@/lib/config';
+import { hasRecordShareFields, readRecordShareFields } from '@/utils/recordShareFields';
 import { getMarginLexiconType, getMarginLexiconDisplayName, getMarginLexiconDescription } from '@/utils/marginLexicons';
 import {
   MarginAnnotationPreview,
@@ -63,6 +65,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       let title = '';
       let description = '';
       let ogImageUrl = '';
+      // Set when a record in an unknown collection follows the share
+      // convention; asks the explore card to draw the record's own fields.
+      let shareCardVersion = '';
 
       if (recordData.type === 'post' && recordData.data.thread[0]?.value.post) {
         const post = recordData.data.thread[0].value.post;
@@ -137,10 +142,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
               description = lexiconDescription;
           }
         } else {
-          // Generic record type
+          // Generic record type. An app can name and picture its own records
+          // with a top-level title, description and thumbnail (see
+          // utils/recordShareFields); the rest get the generic text and card.
           const collectionName = collection.split('.').pop() || collection;
-          title = `${collection} record by ${displayHandle} (@${displayHandle}): View on Aturi`;
-          description = `View this ${collectionName} record in your preferred Atmosphere client`;
+          const share = readRecordShareFields(record.value);
+          title = share.title
+            ? `${share.title.length > 100 ? `${share.title.slice(0, 99).trimEnd()}…` : share.title} by @${displayHandle}`
+            : `${collection} record by ${displayHandle} (@${displayHandle}): View on Aturi`;
+          description = share.description
+            ? share.description.slice(0, 160)
+            : `View this ${collectionName} record in your preferred Atmosphere client`;
+          if (hasRecordShareFields(share)) shareCardVersion = record.cid || '1';
         }
 
         // Everything that isn't a post or a list — margin annotations, lexicon
@@ -153,6 +166,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           ogUrl.searchParams.set('collection', collection);
           ogUrl.searchParams.set('rkey', rkey);
           ogUrl.searchParams.set('context', 'link');
+          if (shareCardVersion) ogUrl.searchParams.set('cid', shareCardVersion);
           ogImageUrl = ogUrl.toString();
         }
       }
@@ -240,11 +254,11 @@ async function RecordContent({
       return (
         <>
           <Header compact />
-          <div className="container-narrow waypoint-page" style={{ padding: '0 2rem 4rem' }}>
+          <div className="container-narrow waypoint-page">
             <NotFoundPanel
-              eyebrow="Couldn't resolve"
-              headline="That handle didn't resolve."
-              body={`We tried to resolve "${handle}" as an Atmosphere handle and didn't find anything. Try a different handle, DID, or AT URI below.`}
+              eyebrow="Couldn’t resolve"
+              headline="That handle didn’t resolve."
+              body={`No account found for “${handle}”. Check the spelling, or try a DID or an at:// URI below.`}
               initialQuery={handle}
             />
           </div>
@@ -286,7 +300,7 @@ async function RecordContent({
     return (
       <>
         <Header compact />
-        <div className="container-narrow waypoint-page" style={{ padding: '0 2rem 4rem' }}>
+        <div className="container-narrow waypoint-page">
         {/* `handle` rather than `resolvedHandle`, so the gate resolves exactly
             the URL the pre-paint script did — the two halves must never send
             the same visitor to two different spellings of the same page. */}
@@ -400,6 +414,7 @@ async function RecordContent({
             className="content-fade-in"
             style={{
               border: '1px solid var(--border-medium)',
+              borderRadius: 'var(--radius-card)',
               background: 'var(--bg-secondary)',
               padding: '1rem 1.25rem',
               marginBottom: '1.5rem',
@@ -409,10 +424,10 @@ async function RecordContent({
             }}
           >
             <strong style={{ color: 'var(--text-primary)' }}>
-              We couldn&rsquo;t load a preview for this record.
+              Couldn&rsquo;t load a preview.
             </strong>{' '}
-            It may have been deleted, or the account&rsquo;s host server may be
-            temporarily unavailable. You can still try opening it in a client below.
+            The record may be deleted, or its server may be down. You can still
+            open it below.
           </div>
         )}
 
@@ -422,7 +437,7 @@ async function RecordContent({
           collection={collection}
           rkey={rkey}
           did={resolvedDid}
-          displayName={getDisplayName(resolvedHandle, resolvedDid)}
+          displayName={post?.author.displayName?.trim() || getDisplayName(resolvedHandle, resolvedDid)}
         />
 
         {/* Floating scroll indicator overlay */}
@@ -498,8 +513,11 @@ export default async function RecordPage({ params }: Props) {
         fallback={
           <>
             <Header compact />
-            <div className="container-narrow waypoint-page" style={{ padding: '0 2rem 4rem' }}>
-              <PostPreviewSkeleton />
+            <div className="container-narrow waypoint-page">
+              <div className="skeleton-container">
+                <PostPreviewSkeleton />
+              </div>
+              <WaypointPickerSkeleton />
             </div>
           </>
         }

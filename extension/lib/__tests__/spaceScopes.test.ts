@@ -95,13 +95,17 @@ describe('METADATA_SCOPE', () => {
     expect(METADATA_SCOPE).not.toContain('%3a');
   });
 
-  it('never names a concrete space type', () => {
-    // A concrete NSID triggers a lexicon resolution that fails the consent
-    // screen, the code exchange, and — uncaught — every later refresh.
+  it('names a concrete space type only alongside a collection', () => {
+    // With no collection, the provider expands the scope from the space
+    // type's lexicon, and a type with no published lexicon fails the consent
+    // screen, the code exchange, and every later refresh. A token that names
+    // its collection skips that lookup, which is what lets the settings
+    // scope name its own type.
     for (const token of METADATA_SCOPE.split(' ')) {
       if (!token.startsWith('space:')) continue;
-      const positional = token.slice('space:'.length).split('?')[0];
-      expect(positional).toBe('*');
+      const [positional, query = ''] = token.slice('space:'.length).split('?');
+      if (positional === '*') continue;
+      expect(new URLSearchParams(query).getAll('collection').length).toBeGreaterThan(0);
     }
   });
 

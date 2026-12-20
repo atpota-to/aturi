@@ -17,6 +17,7 @@ import { registerFeedTools } from '@/lib/mcp/tools/feeds';
 import { registerJetstreamTools } from '@/lib/mcp/tools/jetstream';
 import { registerDocsTools } from '@/lib/mcp/tools/docs';
 import { registerAtpotatoTools } from '@/lib/mcp/tools/atpotato';
+import { registerSpaceTools } from '@/lib/mcp/tools/spaces';
 import { registerPrompts } from '@/lib/mcp/prompts';
 import { instrumentTools } from '@/lib/mcp/instrument';
 
@@ -115,6 +116,7 @@ function recordCatalog(): Registration[] {
   registerFeedTools(recorder);
   registerJetstreamTools(recorder);
   registerDocsTools(recorder);
+  registerSpaceTools(recorder);
   registerAtpotatoTools(recorder);
   registerPrompts(recorder);
 

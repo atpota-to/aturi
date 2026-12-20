@@ -1,13 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { buildRules } from '../rules';
+import {
+  COMPAT_FAMILIES,
+  WAYPOINT_DESTINATIONS_DATA,
+  type RedirectCompatFamily,
+  type WaypointType,
+} from '@aturi/waypoints.data';
+import { buildRules, type RedirectRule } from '../rules';
 import {
   DEFAULT_PREFS,
   REDIRECT_OFF,
   areRedirectCompatible,
   getRedirectCompatFor,
   resolveRedirectFor,
+  type CustomWaypoint,
   type Prefs,
 } from '../prefs';
+import { safariRegexStatus } from '../safariRegex';
 
 function prefs(partial: Partial<Prefs>): Prefs {
   return { ...DEFAULT_PREFS, ...partial };
@@ -223,6 +231,107 @@ describe('buildRules', () => {
   });
 });
 
+describe('parfait redirects', () => {
+  /** The rule a URL would trip, and where it would land: DNR's behavior, in JS. */
+  function redirect(rules: ReturnType<typeof buildRules>, url: string): string | null {
+    for (const rule of rules) {
+      const filter = new RegExp(rule.condition.regexFilter!);
+      if (!filter.test(url)) continue;
+      const substitution = rule.action.redirect!.regexSubstitution!;
+      return url.replace(filter, substitution.replace(/\\(\d)/g, '$$$1'));
+    }
+    return null;
+  }
+
+  it('sends bsky.app links to parfait without the /profile/ prefix', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    }));
+    expect(redirect(rules, 'https://bsky.app/profile/alice.bsky.social/post/abc')).toBe(
+      'https://parfait.social/alice.bsky.social/post/abc'
+    );
+    expect(redirect(rules, 'https://bsky.app/profile/alice.bsky.social/lists/abc')).toBe(
+      'https://parfait.social/alice.bsky.social/lists/abc'
+    );
+    expect(redirect(rules, 'https://bsky.app/profile/did:plc:xyz')).toBe(
+      'https://parfait.social/did:plc:xyz'
+    );
+  });
+
+  it('sends parfait links to the favorite client', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(rules, 'https://parfait.social/alice.bsky.social/post/abc/read')).toBe(
+      'https://bsky.app/profile/alice.bsky.social/post/abc'
+    );
+    expect(redirect(rules, 'https://parfait.social/did:plc:xyz/lists/abc')).toBe(
+      'https://bsky.app/profile/did:plc:xyz/lists/abc'
+    );
+    expect(redirect(rules, 'https://parfait.social/alice.bsky.social')).toBe(
+      'https://bsky.app/profile/alice.bsky.social'
+    );
+  });
+
+  it('leaves parfait\'s own pages alone', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    for (const path of ['', 'settings', 'notifications', 'search?q=hi', 'saved', 'chat/abc', 'settings/moderation']) {
+      expect(redirect(rules, `https://parfait.social/${path}`)).toBeNull();
+    }
+  });
+
+  it('sends a did:web account, dots and all, through one rule', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const url = 'https://parfait.social/did:web:alice.example.com/post/abc';
+    const matching = rules.filter(r => new RegExp(r.condition.regexFilter!).test(url));
+    expect(matching.length).toBe(1);
+    expect(redirect(rules, url)).toBe('https://bsky.app/profile/did:web:alice.example.com/post/abc');
+  });
+
+  it('keeps alternation out of its filters, which Safari cannot compile', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    const parfait = rules.filter(r => r.condition.regexFilter!.includes('parfait'));
+    expect(parfait.length).toBe(6);
+    for (const rule of parfait) expect(rule.condition.regexFilter).not.toContain('|');
+  });
+
+  // Only posts, lists and profiles have redirect recipes. A feed or a starter
+  // pack stays where it was opened rather than landing on its creator.
+  it('leaves feed and starter-pack pages where they are', () => {
+    const toParfait = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    }));
+    expect(redirect(toParfait, 'https://bsky.app/profile/alice.bsky.social/feed/abc')).toBeNull();
+    expect(redirect(toParfait, 'https://bsky.app/starter-pack/alice.bsky.social/abc')).toBeNull();
+    const fromParfait = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(fromParfait, 'https://parfait.social/alice.bsky.social/feed/abc')).toBeNull();
+    expect(redirect(fromParfait, 'https://parfait.social/starter-pack/alice.bsky.social/abc')).toBeNull();
+  });
+
+  it('leaves the spelled-out DID form alone rather than passing it on encoded', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'bluesky' },
+    }));
+    expect(redirect(rules, 'https://parfait.social/did%3Aplc%3Axyz/post/abc')).toBeNull();
+  });
+});
+
 describe('explorer redirects (pdsls / atp.tools -> Aturi Explore)', () => {
   it('rewrites a pdsls record and profile to the aturi explorer', () => {
     const rules = buildRules(prefs({
@@ -327,5 +436,104 @@ describe('compat helpers', () => {
     expect(resolveRedirectFor(p, 'bluesky', 'post')).toBe('anisota');
     expect(resolveRedirectFor(p, 'leaflet', 'profile')).toBe('offprint');
     expect(resolveRedirectFor(p, 'semble', 'profile')).toBe(null);
+  });
+});
+
+describe('Safari regex subset', () => {
+  // Safari rejects a whole `updateDynamicRules` call if any one rule's
+  // `regexFilter` falls outside WebKit's content-blocker dialect, so every
+  // filter the builder can emit has to fit it. Walk every family favorite and
+  // every per-source default for every waypoint, plus custom destinations.
+  const waypointIds = Object.keys(WAYPOINT_DESTINATIONS_DATA);
+  const families = Object.keys(COMPAT_FAMILIES) as RedirectCompatFamily[];
+  const types: WaypointType[] = ['post', 'profile', 'list', 'record'];
+
+  const custom: CustomWaypoint[] = [
+    {
+      id: 'custom:social',
+      name: 'Social',
+      domain: 'social.example',
+      category: 'custom',
+      supportedTypes: ['post', 'profile', 'list'],
+      templates: {
+        post: '/u/{handle}/p/{rkey}?via=aturi',
+        profile: '/u/{handle}',
+        list: '/u/{handle}/lists/{rkey}#top',
+      },
+      redirectCompat: ['bluesky-social'],
+    },
+    {
+      id: 'custom:reader',
+      name: 'Reader',
+      domain: 'reader.example:8443',
+      category: 'custom',
+      supportedTypes: ['profile'],
+      templates: { profile: '/@{handle}/$feed (all)' },
+      redirectCompat: ['standard-site'],
+    },
+    {
+      id: 'custom:explorer',
+      name: 'Explorer',
+      domain: 'explorer.example',
+      category: 'custom',
+      supportedTypes: ['record', 'profile'],
+      templates: { record: '/r/{handle}/{collection}/{rkey}', profile: '/r/{handle}' },
+      redirectCompat: ['atproto-explorer'],
+    },
+  ];
+
+  // Everything visible, so hidden-by-default waypoints are walked too.
+  const destinations = [...waypointIds, ...custom.map(c => c.id)];
+  const base: Partial<Prefs> = {
+    autoRedirect: true,
+    customWaypoints: custom,
+    waypointGroups: [{ ...DEFAULT_PREFS.waypointGroups[0], waypointIds: destinations }],
+  };
+
+  function allRules(): RedirectRule[] {
+    const rules: RedirectRule[] = [];
+    for (const family of families) {
+      for (const destination of destinations) {
+        rules.push(...buildRules(prefs({ ...base, favoriteByFamily: { [family]: destination } })));
+      }
+    }
+    for (const source of waypointIds) {
+      for (const type of types) {
+        for (const destination of destinations) {
+          rules.push(...buildRules(prefs({
+            ...base,
+            defaults: { [source]: { [type]: destination } },
+          })));
+        }
+      }
+    }
+    return rules;
+  }
+
+  const rules = allRules();
+  const filters = [...new Set(rules.map(r => r.condition.regexFilter!))];
+
+  it('covers a real set of rules', () => {
+    // Guards against the walk silently producing nothing. There are 38
+    // distinct source patterns at the time of writing.
+    expect(filters.length).toBeGreaterThanOrEqual(30);
+    expect(rules.some(r => r.action.redirect?.regexSubstitution?.includes('social.example'))).toBe(true);
+    expect(rules.some(r => r.action.redirect?.regexSubstitution?.includes('explorer.example'))).toBe(true);
+  });
+
+  it('emits only filters WebKit accepts', () => {
+    const rejected = filters
+      .map(filter => ({ filter, status: safariRegexStatus(filter) }))
+      .filter(r => r.status !== 'Ok');
+    expect(rejected).toEqual([]);
+  });
+
+  it('uses at most nine capture groups, the most a substitution can name', () => {
+    // WebKit fills `\0`..`\9` in `regexSubstitution`; a group past that
+    // couldn't be referenced. Count unescaped `(` that don't start `(?`.
+    for (const filter of filters) {
+      const groups = filter.match(/(?<!\\)\((?!\?)/g) ?? [];
+      expect(groups.length).toBeLessThanOrEqual(9);
+    }
   });
 });

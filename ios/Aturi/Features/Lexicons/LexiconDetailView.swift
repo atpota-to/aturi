@@ -10,8 +10,10 @@ import AturiCore
 /// rather than an error.
 struct LexiconDetailView: View {
     @State private var model: LexiconDetailModel
+    @FocusState private var searchFocused: Bool
 
     @Environment(AppRouter.self) private var router
+    @Environment(PreferencesStore.self) private var preferences
     @Environment(\.openURL) private var openURL
     @Environment(\.aturiTheme) private var theme
 
@@ -23,6 +25,16 @@ struct LexiconDetailView: View {
         Route(explorePath: model.schemaPath)
     }
 
+    /// The site the namespace's app most likely lives at, guessed from the
+    /// NSID as the web's `AppSiteLink` does.
+    private var appDomain: String? {
+        NSID.appDomainFor(NSID.groupPrefix(model.nsid))
+    }
+
+    private var isPinned: Bool {
+        preferences.prefs.lexiconExplorerPins.contains(model.nsid)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -30,24 +42,33 @@ struct LexiconDetailView: View {
                 windowPicker
                 statTiles
                 chartCard
-                if let notice = model.noActivityMessage {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(theme.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 siblingsCard
                 samplesCard
                 searchCard
                 MicrocosmCredit()
             }
             .padding(16)
+            /* On the page rather than each card, so the cards below one
+               that grows move with it. A window change keeps the activity
+               `.loaded` (the old figures stay up), so it does not fade. */
+            .loadingTransition([model.activity.phase, model.siblings.phase, model.samples.phase])
         }
         .scrollDismissesKeyboard(.interactively)
         .background(theme.bgPrimary)
         .navigationTitle(model.nsid)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            /* Pin, as the web's lexicon pane has it: kept at the top of the
+               lexicon browser, synced with the rest of the preferences, and
+               apart from the account explorer's pinned collections. */
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    preferences.update { $0.toggleLexiconExplorerPin(model.nsid) }
+                } label: {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                }
+                .accessibilityLabel(isPinned ? "Unpin this lexicon" : "Pin this lexicon")
+            }
             if let url = Route.lexicon(nsid: model.nsid).webURL {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: url) {
@@ -104,11 +125,10 @@ struct LexiconDetailView: View {
                         .truncationMode(.middle)
                 }
             }
-            if let schemaRoute {
-                NavigationLink(value: schemaRoute) {
-                    Label("View schema record", systemImage: "doc.text")
-                }
-                .buttonStyle(.aturiSecondary)
+            /* Side by side where they fit, stacked where they don't. */
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { headerActions }
+                VStack(alignment: .leading, spacing: 8) { headerActions }
             }
             CopyRow(label: "NSID", value: model.nsid)
         }
@@ -116,22 +136,79 @@ struct LexiconDetailView: View {
         .cardBackground()
     }
 
-    private var windowPicker: some View {
-        @Bindable var model = model
-        return HStack(spacing: 8) {
-            Spacer(minLength: 0)
-            if model.isActivityRefreshing {
-                ProgressView()
-                    .controlSize(.small)
+    /// The schema record, the app's site, and Watch: the web's "View
+    /// schema record" and `AppSiteLink`, plus the lexicon pane's Watch,
+    /// which opens the live feed narrowed to this lexicon.
+    @ViewBuilder
+    private var headerActions: some View {
+        if let schemaRoute {
+            NavigationLink(value: schemaRoute) {
+                Label("View schema record", systemImage: "doc.text")
             }
-            Picker("Time window", selection: $model.window) {
-                ForEach(UFOsWindow.allCases, id: \.self) { window in
-                    Text(window.label).tag(window)
+            .buttonStyle(.aturiSecondary)
+        }
+        if let appDomain, let url = URL(string: "https://\(appDomain)") {
+            Button {
+                openURL(url)
+            } label: {
+                Label("Visit \(appDomain)", systemImage: "arrow.up.right.square")
+                    .lineLimit(1)
+            }
+            .buttonStyle(.aturiSecondary)
+            .accessibilityHint("\(appDomain), inferred from the NSID. Opens outside the app")
+        }
+        NavigationLink {
+            LexiconLiveView(nsid: model.nsid)
+        } label: {
+            Label("Watch", systemImage: "dot.radiowaves.left.and.right")
+        }
+        .buttonStyle(.aturiSecondary)
+        .accessibilityHint("New records of this lexicon as they arrive")
+    }
+
+    private var windowPicker: some View {
+        /* The note gives way to the switch beside it, down to a narrow
+           column; when the switch outgrows the row at large Dynamic Type,
+           the note goes above it instead. */
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                windowNote
+                    .frame(minWidth: 120, idealWidth: 120, alignment: .leading)
+                Spacer(minLength: 0)
+                windowProgress
+                windowControl
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                windowNote
+                HStack(spacing: 8) {
+                    windowControl
+                    windowProgress
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
         }
+    }
+
+    /// Labelled, as the web's is: it governs the tiles and chart.
+    private var windowNote: some View {
+        Text("Last \(model.window.label) \u{00B7} change vs the \(model.window.label) before")
+            .font(AturiFont.footnote)
+            .foregroundStyle(theme.textTertiary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var windowProgress: some View {
+        if model.isActivityRefreshing {
+            ProgressView()
+                .controlSize(.small)
+        }
+    }
+
+    private var windowControl: some View {
+        @Bindable var model = model
+        return AturiSegmented("Time window", selection: $model.window) { $0.label }
+            .fixedSize()
     }
 
     // MARK: Stat tiles
@@ -164,6 +241,7 @@ struct LexiconDetailView: View {
                 .foregroundStyle(theme.textTertiary)
             Text(tile.valueLabel)
                 .font(AturiFont.title)
+                .tracking(AturiFont.titleTracking)
                 .monospacedDigit()
                 .foregroundStyle(theme.textPrimary)
             DeltaText(pct: tile.deltaPct, showsNew: false)
@@ -178,14 +256,18 @@ struct LexiconDetailView: View {
         )
     }
 
+    /// The tile's own label, which is known before the figures are, over
+    /// the figure and its delta line.
     private func skeletonTile(_ metric: Metric) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(metric.label)
                 .aturiLabel()
                 .foregroundStyle(theme.textTertiary)
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(theme.bgTertiary)
-                .frame(width: 56, height: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                SkeletonLine(AturiFont.title, width: 64)
+                SkeletonLine(.caption2.weight(.medium), width: 44)
+            }
+            .skeletonPulse()
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,12 +285,12 @@ struct LexiconDetailView: View {
                 .aturiLabel()
                 .foregroundStyle(theme.textTertiary)
                 .accessibilityAddTraits(.isHeader)
-            Picker("Metric", selection: $model.metric) {
-                ForEach(LexiconDetailModel.metricOrder, id: \.self) { metric in
-                    Text(metric.label).tag(metric)
-                }
-            }
-            .pickerStyle(.segmented)
+            AturiSegmented(
+                "Metric",
+                selection: $model.metric,
+                options: LexiconDetailModel.metricOrder.map { SegmentedOption(value: $0, label: $0.label) },
+                fills: true
+            )
             chart
         }
         .padding(14)
@@ -219,11 +301,10 @@ struct LexiconDetailView: View {
     private var chart: some View {
         switch model.activity {
         case .idle, .loading:
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(theme.bgTertiary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
-                .accessibilityLabel("Loading")
+            /* `ActivityBars`' box. No made-up bars in it: they would read
+               as a shape the data does not have. */
+            SkeletonBar(height: 120, cornerRadius: 6)
+                .skeletonPulse()
         case .failed(let message):
             ErrorPanel(message: model.activityErrorMessage ?? message) {
                 model.reloadActivity()
@@ -233,7 +314,7 @@ struct LexiconDetailView: View {
                 ActivityBars(data: model.series, label: model.chartTitle)
             } else {
                 Text(LexiconDetailModel.chartEmptyMessage)
-                    .font(.footnote)
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.textTertiary)
                     .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
             }
@@ -244,10 +325,14 @@ struct LexiconDetailView: View {
 
     private var siblingsCard: some View {
         LexiconSectionCard("Collections in this group", systemImage: "arrow.triangle.branch") {
-            LexiconCardBody(state: model.siblings, skeletonRows: 4, retry: { model.reloadSections() }) { siblings in
+            LexiconCardBody(state: model.siblings, retry: { model.reloadSections() }) {
+                LexiconSkeletonRows(count: 4) { index in
+                    LexiconCountRowSkeleton(index)
+                }
+            } content: { siblings in
                 if siblings.isEmpty {
                     Text(model.siblingsEmptyMessage)
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(14)
@@ -263,7 +348,7 @@ struct LexiconDetailView: View {
                             Divider()
                             NavigationLink(value: Route.lexiconGroup(prefix: model.groupPrefix)) {
                                 Text(label)
-                                    .font(.footnote)
+                                    .font(AturiFont.footnote)
                                     .foregroundStyle(theme.textAccent)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 14)
@@ -300,7 +385,11 @@ struct LexiconDetailView: View {
 
     private var samplesCard: some View {
         LexiconSectionCard("Recent records", systemImage: "doc.text") {
-            LexiconCardBody(state: model.samples, skeletonRows: 5, retry: { model.reloadSections() }) { _ in
+            LexiconCardBody(state: model.samples, retry: { model.reloadSections() }) {
+                LexiconSkeletonRows(count: 5) { index in
+                    SampleRowSkeleton(index: index)
+                }
+            } content: { _ in
                 if let rows = model.visibleSamples, !rows.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -312,7 +401,7 @@ struct LexiconDetailView: View {
                     }
                 } else {
                     Text(LexiconDetailModel.samplesEmptyMessage)
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(14)
@@ -336,7 +425,7 @@ struct LexiconDetailView: View {
                 .truncationMode(.middle)
                 if !row.preview.isEmpty {
                     Text(row.preview)
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(2)
                 }
@@ -378,17 +467,67 @@ struct LexiconDetailView: View {
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                     .submitLabel(.search)
+                    .focused($searchFocused)
                     .onSubmit(submitSearch)
                     .accessibilityLabel("Search lexicons")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .cardBackground(cornerRadius: 10)
+            .cardBackground(cornerRadius: AturiTheme.controlRadius)
         }
     }
 
     private func submitSearch() {
         guard let destination = model.submitSearch() else { return }
+        /* This page stays on the stack under the one the search opens, so
+           Back would land on the old query still typed in the field. The
+           search has done its job once it navigates; clear it here and
+           leave the model's submit free of view state. */
+        model.search = ""
+        searchFocused = false
         ExploreNavigator.open(destination, router: router, openURL: openURL)
+    }
+}
+
+/// `sampleRow` before its record arrives: the DID and rkey line over a
+/// line or two of preview, and the age.
+private struct SampleRowSkeleton: View {
+    let index: Int
+
+    private static let keyWidths: [CGFloat] = [210, 180, 230, 190, 200]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                SkeletonLine(AturiFont.monoSmall, width: Self.keyWidths[index % Self.keyWidths.count])
+                SkeletonLine(AturiFont.footnote)
+                if index % 2 == 0 {
+                    SkeletonLine(AturiFont.footnote, width: 140)
+                }
+            }
+            Spacer(minLength: 8)
+            SkeletonLine(AturiFont.monoSmall, width: 24)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+}
+
+/// A lexicon's Watch: the live Jetstream feed narrowed to its records, the
+/// phone's stand-in for the web's stream monitor opened with
+/// `?collection=`.
+private struct LexiconLiveView: View {
+    let nsid: String
+
+    @Environment(\.aturiTheme) private var theme
+
+    var body: some View {
+        ScrollView {
+            JetstreamView(compact: false, collections: [nsid], startsLive: true)
+                .padding(16)
+        }
+        .background(theme.bgPrimary)
+        .navigationTitle("Live")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

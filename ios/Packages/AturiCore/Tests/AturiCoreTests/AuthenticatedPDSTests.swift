@@ -352,6 +352,133 @@ final class AuthenticatedPDSTests: XCTestCase {
         XCTAssertEqual(requestBody(transport.requests[0])?["record"], ["$type": "to.aturi.actor.preferences", "colorScheme": "moss"])
     }
 
+    // MARK: Preferences space
+
+    private static let spaceRef = "at:space/did:plc:test123/to.aturi.preferences/self"
+
+    private func xrpcError(_ name: String, status: Int = 400) -> PDSFakeTransport.Answer {
+        (status, #"{"error":"\#(name)","message":"\#(name)"}"#, [:])
+    }
+
+    func testPreferencesSpaceRefIsComputedFromTheDID() {
+        XCTAssertEqual(AuthenticatedPDS.preferencesSpaceRef(did: "did:plc:test123"), Self.spaceRef)
+    }
+
+    func testReadPreferencesFromSpaceSendsTheOwnSessionWithNoSpaceCredential() async throws {
+        let transport = PDSFakeTransport([
+            (200, #"{"uri":"x","cid":"bafy","value":{"$type":"to.aturi.actor.preferences","colorScheme":"dusk"}}"#, [:]),
+        ])
+        let value = try await pds(transport).readPreferencesFromSpace()
+        XCTAssertEqual(value?["colorScheme"]?.stringValue, "dusk")
+        let request = transport.requests[0]
+        let components = try XCTUnwrap(URLComponents(url: request.url!, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.path, "/xrpc/com.atproto.space.getRecord")
+        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(query, [
+            "space": Self.spaceRef,
+            "repo": "did:plc:test123",
+            "collection": "to.aturi.actor.preferences",
+            "rkey": "self",
+        ])
+        // The account is the space's authority: the normal OAuth token and
+        // DPoP proof, nothing asking for a signed response.
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "DPoP access-token-1")
+        XCTAssertNotNil(request.value(forHTTPHeaderField: "DPoP"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "Accept-Signature"))
+    }
+
+    func testReadPreferencesFromSpaceIsNilOnlyForTheThreeMissingCodes() async throws {
+        for name in ["SpaceNotFound", "RecordNotFound", "RepoNotFound"] {
+            let value = try await pds(PDSFakeTransport([xrpcError(name)])).readPreferencesFromSpace()
+            XCTAssertNil(value, name)
+        }
+        let failures: [PDSFakeTransport.Answer] = [
+            xrpcError("InvalidRequest"), xrpcError("ScopeMissingError", status: 403), (502, "bad gateway", [:]),
+        ]
+        for answer in failures {
+            do {
+                _ = try await pds(PDSFakeTransport([answer])).readPreferencesFromSpace()
+                XCTFail("expected an error for \(answer.body)")
+            } catch let error as HTTPError {
+                XCTAssertEqual(error.status, answer.status)
+            }
+        }
+    }
+
+    func testWritePreferencesToSpacePutsIntoTheSpace() async throws {
+        let transport = PDSFakeTransport([(200, #"{"uri":"u","cid":"c"}"#, [:])])
+        try await pds(transport).writePreferencesToSpace(["colorScheme": "sol"])
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(transport.requests[0].url?.absoluteString, "https://pds.test/xrpc/com.atproto.space.putRecord")
+        let body = try XCTUnwrap(requestBody(transport.requests[0]))
+        XCTAssertEqual(body["space"]?.stringValue, Self.spaceRef)
+        XCTAssertEqual(body["repo"]?.stringValue, "did:plc:test123")
+        XCTAssertEqual(body["collection"]?.stringValue, "to.aturi.actor.preferences")
+        XCTAssertEqual(body["rkey"]?.stringValue, "self")
+        XCTAssertEqual(body["record"]?["$type"]?.stringValue, "to.aturi.actor.preferences")
+        XCTAssertEqual(body["record"]?["colorScheme"]?.stringValue, "sol")
+    }
+
+    func testWritePreferencesToSpaceCreatesAMissingSpaceThenRetriesThePut() async throws {
+        let transport = PDSFakeTransport([
+            xrpcError("SpaceNotFound"),
+            (200, #"{"space":"at:space/did:plc:test123/to.aturi.preferences/self"}"#, [:]),
+            (200, #"{"uri":"u","cid":"c"}"#, [:]),
+        ])
+        try await pds(transport).writePreferencesToSpace(["colorScheme": "sol"])
+        XCTAssertEqual(transport.requests.map { $0.url!.path }, [
+            "/xrpc/com.atproto.space.putRecord",
+            "/xrpc/com.atproto.space.createSpace",
+            "/xrpc/com.atproto.space.putRecord",
+        ])
+        XCTAssertEqual(requestBody(transport.requests[1]), [
+            "spaceType": "to.aturi.preferences",
+            "skey": "self",
+            "policy": ["$type": "com.atproto.personalspace.policy"],
+        ])
+        XCTAssertEqual(requestBody(transport.requests[2]), requestBody(transport.requests[0]))
+    }
+
+    func testSpaceAlreadyExistsCountsAsCreated() async throws {
+        let transport = PDSFakeTransport([
+            xrpcError("SpaceNotFound"),
+            xrpcError("SpaceAlreadyExists"),
+            (200, #"{"uri":"u","cid":"c"}"#, [:]),
+        ])
+        try await pds(transport).writePreferencesToSpace(["colorScheme": "sol"])
+        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(transport.requests[2].url?.path, "/xrpc/com.atproto.space.putRecord")
+    }
+
+    func testAFailedCreateIsNotRetriedAndOtherPutErrorsDoNotCreate() async throws {
+        let refused = PDSFakeTransport([xrpcError("SpaceNotFound"), xrpcError("ScopeMissingError", status: 403)])
+        do {
+            try await pds(refused).writePreferencesToSpace(["colorScheme": "sol"])
+            XCTFail("expected an error")
+        } catch let error as HTTPError {
+            XCTAssertEqual(AuthenticatedPDS.xrpcErrorName(error), "ScopeMissingError")
+        }
+        XCTAssertEqual(refused.requests.count, 2)
+
+        let invalid = PDSFakeTransport([xrpcError("InvalidRequest")])
+        do {
+            try await pds(invalid).writePreferencesToSpace(["colorScheme": "sol"])
+            XCTFail("expected an error")
+        } catch is HTTPError {}
+        XCTAssertEqual(invalid.requests.count, 1)
+    }
+
+    func testDeletePublicPreferencesDeletesTheSelfRecord() async throws {
+        let transport = PDSFakeTransport([(200, "{}", [:])])
+        try await pds(transport).deletePublicPreferencesRecord()
+        XCTAssertEqual(transport.requests[0].url?.absoluteString, "https://pds.test/xrpc/com.atproto.repo.deleteRecord")
+        XCTAssertEqual(requestBody(transport.requests[0]), [
+            "repo": "did:plc:test123",
+            "collection": "to.aturi.actor.preferences",
+            "rkey": "self",
+        ])
+    }
+
     // MARK: applyWrites
 
     func testApplyWritesSendsOneDeletePerRkeyInOneCommit() async throws {
@@ -376,6 +503,33 @@ final class AuthenticatedPDSTests: XCTestCase {
     func testApplyWritesWithNothingToDeleteSendsNothing() async throws {
         let transport = PDSFakeTransport([])
         try await pds(transport).applyWrites(deletes: [], collection: "app.bsky.feed.post")
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testApplyWritesSendsOneCreatePerRecordWithoutRkeys() async throws {
+        let transport = PDSFakeTransport([(200, #"{"commit":{"cid":"bafyc","rev":"3k"},"results":[]}"#, [:])])
+        let records: [JSONValue] = [
+            ["$type": "app.bsky.graph.listitem", "subject": "did:plc:a", "list": "at://did:plc:test123/app.bsky.graph.list/3l"],
+            ["$type": "app.bsky.graph.listitem", "subject": "did:plc:b", "list": "at://did:plc:test123/app.bsky.graph.list/3l"],
+        ]
+        try await pds(transport).applyWrites(creates: records, collection: "app.bsky.graph.listitem")
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(request.url?.absoluteString, "https://pds.test/xrpc/com.atproto.repo.applyWrites")
+        let body = try XCTUnwrap(requestBody(request))
+        XCTAssertEqual(body["repo"]?.stringValue, "did:plc:test123")
+        let writes = try XCTUnwrap(body["writes"]?.arrayValue)
+        XCTAssertEqual(writes.count, 2)
+        XCTAssertEqual(writes[0]["$type"]?.stringValue, "com.atproto.repo.applyWrites#create")
+        XCTAssertEqual(writes[0]["collection"]?.stringValue, "app.bsky.graph.listitem")
+        XCTAssertNil(writes[0]["rkey"])
+        XCTAssertEqual(writes[0]["value"], records[0])
+        XCTAssertEqual(writes[1]["value"], records[1])
+    }
+
+    func testApplyWritesWithNothingToCreateSendsNothing() async throws {
+        let transport = PDSFakeTransport([])
+        try await pds(transport).applyWrites(creates: [], collection: "app.bsky.graph.listitem")
         XCTAssertTrue(transport.requests.isEmpty)
     }
 

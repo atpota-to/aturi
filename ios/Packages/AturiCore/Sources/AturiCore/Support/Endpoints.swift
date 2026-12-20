@@ -19,7 +19,6 @@ public enum Endpoints {
     public static let relay = URL(string: "https://relay1.us-east.bsky.network")!
 
     public static let ufos = URL(string: "https://ufos-api.microcosm.blue")!
-    public static let credBlueAPI = URL(string: "https://api.cred.blue")!
     public static let aturiBase = URL(string: "https://aturi.to")!
     public static let aturiHost = "aturi.to"
 }

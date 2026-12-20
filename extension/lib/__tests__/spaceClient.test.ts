@@ -10,28 +10,30 @@
  * are tested from here even though the extension never imports them at runtime.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { DidDocument } from '@aturi/didResolver';
-import { extractSpaceHost, extractSpaceKey } from '@aturi/atproto/spaceIdentity';
+import { extractKemKey } from '@aturi/atproto/spaceIdentity';
 import {
   lexiconAuthorityDomain,
   parseSpaceTypeDeclaration,
 } from '@aturi/atproto/spaceLexicon';
 import { joinXrpcUrl } from '@aturi/atproto/spaceCredential';
 import {
-  addSimpleSpaceMember,
   classifySpaceError,
   collectSpacePages,
-  createSimpleSpace,
+  createSpace,
   createSpaceRecord,
-  deleteSimpleSpace,
+  deleteSpace,
   deleteSpaceRecord,
   isCredentialStaleError,
   isScopeMissingError,
+  putSpaceMembers,
   putSpaceRecord,
-  removeSimpleSpaceMember,
+  removeSpaceMembers,
+  removeSpaceWriter,
   spaceErrorCode,
-  updateSimpleSpace,
+  SPACE_POLICY,
+  updateSpace,
   type SpaceTransport,
 } from '@aturi/atproto/spaceClient';
 
@@ -48,98 +50,37 @@ function xrpcError(code: string, status = 400): Error {
   return err;
 }
 
-describe('extractSpaceHost', () => {
-  it('falls back to the PDS when no dedicated space host is published', () => {
-    const result = extractSpaceHost(
-      didDoc({
-        service: [
-          {
-            id: '#atproto_pds',
-            type: 'AtprotoPersonalDataServer',
-            serviceEndpoint: 'https://pds.example',
-          },
-        ],
-      }),
-    );
-    expect(result).toEqual({ endpoint: 'https://pds.example', dedicated: false });
-  });
-
-  it('prefers a dedicated #atproto_space_host entry', () => {
-    const result = extractSpaceHost(
-      didDoc({
-        service: [
-          {
-            id: '#atproto_pds',
-            type: 'AtprotoPersonalDataServer',
-            serviceEndpoint: 'https://pds.example',
-          },
-          {
-            id: '#atproto_space_host',
-            type: 'AtprotoSpaceHost',
-            serviceEndpoint: 'https://spaces.example/',
-          },
-        ],
-      }),
-    );
-    expect(result).toEqual({ endpoint: 'https://spaces.example', dedicated: true });
-  });
-
-  it('matches fully qualified entry ids as well as bare fragments', () => {
-    const result = extractSpaceHost(
-      didDoc({
-        service: [
-          {
-            id: `${AUTHORITY}#atproto_space_host`,
-            type: 'AtprotoSpaceHost',
-            serviceEndpoint: 'https://spaces.example',
-          },
-        ],
-      }),
-    );
-    expect(result).toEqual({ endpoint: 'https://spaces.example', dedicated: true });
-  });
-
-  it('returns null when the document publishes neither', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(extractSpaceHost(didDoc({ service: [] }))).toEqual({
-      endpoint: null,
-      dedicated: false,
-    });
-    warn.mockRestore();
-  });
-});
-
-describe('extractSpaceKey', () => {
+describe('extractKemKey', () => {
+  // The beta's only per-account space entry: the P-256 key a reader asks the
+  // author's PDS to MAC its answers with.
   const atprotoKey = {
     id: '#atproto',
     type: 'Multikey',
     controller: AUTHORITY,
     publicKeyMultibase: 'zAtproto',
   };
-  const spaceKey = {
-    id: '#atproto_space',
+  const kemKey = {
+    id: '#atproto_kem',
     type: 'Multikey',
     controller: AUTHORITY,
-    publicKeyMultibase: 'zSpace',
+    publicKeyMultibase: 'zKem',
   };
 
-  it('falls back to the #atproto signing key', () => {
-    expect(extractSpaceKey(didDoc({ verificationMethod: [atprotoKey] }))).toEqual({
-      id: '#atproto',
-      multibase: 'zAtproto',
-    });
+  it('finds the #atproto_kem key', () => {
+    expect(extractKemKey(didDoc({ verificationMethod: [atprotoKey, kemKey] }))).toBe('zKem');
   });
 
-  it('prefers a dedicated #atproto_space key when both are published', () => {
+  it('matches a fully qualified entry id as well as a bare fragment', () => {
     expect(
-      extractSpaceKey(didDoc({ verificationMethod: [atprotoKey, spaceKey] })),
-    ).toEqual({ id: '#atproto_space', multibase: 'zSpace' });
+      extractKemKey(
+        didDoc({ verificationMethod: [{ ...kemKey, id: `${AUTHORITY}#atproto_kem` }] }),
+      ),
+    ).toBe('zKem');
   });
 
-  it('returns null when the document publishes no signing key', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(extractSpaceKey(didDoc({ verificationMethod: [] }))).toBeNull();
-    warn.mockRestore();
+  it('returns null when the document has none yet, which is normal', () => {
+    expect(extractKemKey(didDoc({ verificationMethod: [atprotoKey] }))).toBeNull();
+    expect(extractKemKey(didDoc({}))).toBeNull();
   });
 });
 
@@ -164,8 +105,8 @@ describe('parseSpaceTypeDeclaration', () => {
         type: 'space',
         description: 'A discussion forum',
         key: 'any',
-        name: 'AtmoBoards Forum',
-        'name:lang': { es: 'Foro AtmoBoards' },
+        title: 'AtmoBoards Forum',
+        'title:lang': { es: 'Foro AtmoBoards' },
         collections: ['com.atmoboards.thread', 'com.atmoboards.reply'],
       },
     },
@@ -187,15 +128,27 @@ describe('parseSpaceTypeDeclaration', () => {
     expect(parseSpaceTypeDeclaration('com.atmoboards.forum', record)).toBeNull();
   });
 
-  it('requires both name and key', () => {
-    const noName = { defs: { main: { type: 'space', key: 'any' } } };
-    const noKey = { defs: { main: { type: 'space', name: 'Forum' } } };
-    expect(parseSpaceTypeDeclaration('com.atmoboards.forum', noName)).toBeNull();
+  it('requires a key, and falls back to the NSID for a missing title', () => {
+    const noTitle = { defs: { main: { type: 'space', key: 'any' } } };
+    const noKey = { defs: { main: { type: 'space', title: 'Forum' } } };
+    expect(parseSpaceTypeDeclaration('com.atmoboards.forum', noTitle)?.name).toBe(
+      'com.atmoboards.forum',
+    );
     expect(parseSpaceTypeDeclaration('com.atmoboards.forum', noKey)).toBeNull();
   });
 
+  it('still reads the alpha spelling, name and name:lang', () => {
+    const alpha = {
+      defs: { main: { type: 'space', key: 'any', name: 'Forum', 'name:lang': { es: 'Foro' } } },
+    };
+    expect(parseSpaceTypeDeclaration('com.atmoboards.forum', alpha)).toMatchObject({
+      name: 'Forum',
+      nameByLang: { es: 'Foro' },
+    });
+  });
+
   it('tolerates a missing collections list', () => {
-    const minimal = { defs: { main: { type: 'space', name: 'Forum', key: 'any' } } };
+    const minimal = { defs: { main: { type: 'space', title: 'Forum', key: 'any' } } };
     expect(parseSpaceTypeDeclaration('com.atmoboards.forum', minimal)).toEqual({
       nsid: 'com.atmoboards.forum',
       name: 'Forum',
@@ -213,14 +166,14 @@ describe('parseSpaceTypeDeclaration', () => {
 
 describe('joinXrpcUrl', () => {
   it('preserves a path prefix on the host', () => {
-    expect(joinXrpcUrl('https://host.example/pds', 'xrpc/com.atproto.space.listRepos')).toBe(
-      'https://host.example/pds/xrpc/com.atproto.space.listRepos',
+    expect(joinXrpcUrl('https://host.example/pds', 'xrpc/com.atproto.space.listWriters')).toBe(
+      'https://host.example/pds/xrpc/com.atproto.space.listWriters',
     );
   });
 
   it('accepts a leading slash on the path and a trailing slash on the host', () => {
-    expect(joinXrpcUrl('https://host.example/', '/xrpc/com.atproto.space.listRepos')).toBe(
-      'https://host.example/xrpc/com.atproto.space.listRepos',
+    expect(joinXrpcUrl('https://host.example/', '/xrpc/com.atproto.space.listWriters')).toBe(
+      'https://host.example/xrpc/com.atproto.space.listWriters',
     );
   });
 });
@@ -292,7 +245,7 @@ describe('classifySpaceError', () => {
 
   it('separates a stale credential from a policy verdict', () => {
     expect(isCredentialStaleError(xrpcError('JwtExpired', 401))).toBe(true);
-    expect(isCredentialStaleError(xrpcError('DpopKeyMismatch', 401))).toBe(true);
+    expect(isCredentialStaleError(xrpcError('InvalidSignature', 401))).toBe(true);
     expect(isCredentialStaleError(xrpcError('NotAuthorized'))).toBe(false);
     expect(classifySpaceError(xrpcError('JwtExpired', 401))).toEqual({
       kind: 'credential-stale',
@@ -368,10 +321,10 @@ describe('space writes', () => {
     const sent: { host: string; path: string; init?: RequestInit }[] = [];
     const transport: SpaceTransport = {
       kind,
-      call: async (host, path, init) => {
+      call: async (host, path, _audience, init) => {
         sent.push({ host, path, init });
         return new Response(
-          JSON.stringify({ uri: 'at://did:plc:me/c/r', cid: 'bafy' }),
+          JSON.stringify({ uri: 'at:space/did:plc:me/my.type/self/did:plc:me/c/r', cid: 'bafy' }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
@@ -379,7 +332,7 @@ describe('space writes', () => {
     return { transport, sent };
   }
 
-  const RECORD = { space: 'at://did:plc:auth/space/my.type/self', repo: 'did:plc:me' };
+  const RECORD = { space: 'at:space/did:plc:auth/my.type/self', repo: 'did:plc:me' };
 
   it('posts putRecord as JSON with every required field', () => {
     const { transport, sent } = stubTransport();
@@ -473,12 +426,11 @@ describe('space writes', () => {
 });
 
 describe('space administration', () => {
-  const SPACE = 'at://did:plc:auth/space/my.type/self';
-  const MEMBER_LIST = { $type: 'com.atproto.simplespace.defs#memberListPolicy' } as const;
-  const OPEN = { $type: 'com.atproto.simplespace.defs#open' } as const;
+  const SPACE = 'at:space/did:plc:auth/my.type/self';
+  const MEMBER = { $type: SPACE_POLICY.member } as const;
 
   /**
-   * Four of the five methods declare no output, and a PDS answers those with a
+   * Most of these methods declare no output, and a PDS answers those with a
    * bare 200 — no body and no content type. That is not a detail: reading it as
    * JSON throws on the *success* path, so the stub reproduces it exactly rather
    * than returning an empty object the way the record writes do.
@@ -490,7 +442,7 @@ describe('space administration', () => {
     const sent: { host: string; path: string; init?: RequestInit }[] = [];
     const transport: SpaceTransport = {
       kind,
-      call: async (host, path, init) => {
+      call: async (host, path, _audience, init) => {
         sent.push({ host, path, init });
         return new Response(body, {
           status: 200,
@@ -501,43 +453,40 @@ describe('space administration', () => {
     return { transport, sent };
   }
 
-  it('creates a space with the key the caller chose', async () => {
-    const { transport, sent } = stubTransport('oauth', JSON.stringify({ uri: SPACE }));
-    const result = await createSimpleSpace(transport, {
-      type: 'my.type',
+  it('creates a space with the type, key and policy the caller chose', async () => {
+    const { transport, sent } = stubTransport('oauth', JSON.stringify({ space: SPACE }));
+    const result = await createSpace(transport, {
+      spaceType: 'my.type',
       skey: 'self',
-      policy: MEMBER_LIST,
-      appAccess: OPEN,
+      policy: MEMBER,
     });
-    expect(result).toEqual({ uri: SPACE });
+    expect(result).toEqual({ space: SPACE });
     expect(sent[0].host).toBe('');
-    expect(sent[0].path).toBe('/xrpc/com.atproto.simplespace.createSpace');
+    expect(sent[0].path).toBe('/xrpc/com.atproto.space.createSpace');
     expect(sent[0].init?.method).toBe('POST');
     expect(JSON.parse(String(sent[0].init?.body))).toEqual({
-      type: 'my.type',
+      spaceType: 'my.type',
       skey: 'self',
-      policy: MEMBER_LIST,
-      appAccess: OPEN,
+      policy: MEMBER,
     });
   });
 
   it('omits skey so the host generates a TID', async () => {
-    // Sending `skey: undefined` would serialize to no key either, but sending
-    // an empty string would ask for a space literally keyed "".
-    const { transport, sent } = stubTransport('oauth', JSON.stringify({ uri: SPACE }));
-    await createSimpleSpace(transport, { type: 'my.type', policy: MEMBER_LIST, appAccess: OPEN });
+    // Sending an empty string would ask for a space literally keyed "".
+    const { transport, sent } = stubTransport('oauth', JSON.stringify({ space: SPACE }));
+    await createSpace(transport, { spaceType: 'my.type', policy: MEMBER });
     expect('skey' in JSON.parse(String(sent[0].init?.body))).toBe(false);
   });
 
-  it('sends only the rules updateSpace was given', async () => {
-    // An omitted rule is left alone and a supplied one is replaced wholesale,
-    // so sending a rule the caller didn't touch would rewrite it.
-    const { transport, sent } = stubTransport();
-    await updateSimpleSpace(transport, { space: SPACE, appAccess: OPEN });
-    expect(sent[0].path).toBe('/xrpc/com.atproto.simplespace.updateSpace');
-    expect(JSON.parse(String(sent[0].init?.body))).toEqual({
-      space: SPACE,
-      appAccess: OPEN,
+  it('sends a personal policy with nothing but its type', async () => {
+    const { transport, sent } = stubTransport('oauth', JSON.stringify({ space: SPACE }));
+    await createSpace(transport, {
+      spaceType: 'my.type',
+      skey: 'self',
+      policy: { $type: SPACE_POLICY.personal },
+    });
+    expect(JSON.parse(String(sent[0].init?.body)).policy).toEqual({
+      $type: 'com.atproto.personalspace.policy',
     });
   });
 
@@ -545,38 +494,43 @@ describe('space administration', () => {
     // The regression this exists for: parsing the empty body as JSON rejects a
     // call that in fact succeeded.
     const { transport } = stubTransport();
-    await expect(updateSimpleSpace(transport, { space: SPACE, policy: MEMBER_LIST })).resolves
-      .toBeUndefined();
-    await expect(deleteSimpleSpace(transport, { space: SPACE })).resolves.toBeUndefined();
+    await expect(updateSpace(transport, { space: SPACE, policy: MEMBER })).resolves.toBeUndefined();
+    await expect(deleteSpace(transport, { space: SPACE })).resolves.toBeUndefined();
     await expect(
-      addSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' }),
-    ).resolves.toBeUndefined();
-    await expect(
-      removeSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' }),
-    ).resolves.toBeUndefined();
-  });
-
-  it('sends deleteSpace with the space and nothing else', async () => {
-    const { transport, sent } = stubTransport();
-    await deleteSimpleSpace(transport, { space: SPACE });
-    expect(sent[0].path).toBe('/xrpc/com.atproto.simplespace.deleteSpace');
-    expect(JSON.parse(String(sent[0].init?.body))).toEqual({ space: SPACE });
-  });
-
-  it('sends the member methods with the space and the DID', async () => {
-    const { transport, sent } = stubTransport();
-    await addSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' });
-    await removeSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' });
-    expect(sent.map((s) => s.path)).toEqual([
-      '/xrpc/com.atproto.simplespace.addMember',
-      '/xrpc/com.atproto.simplespace.removeMember',
-    ]);
-    for (const call of sent) {
-      expect(JSON.parse(String(call.init?.body))).toEqual({
+      putSpaceMembers(transport, {
         space: SPACE,
-        did: 'did:plc:bob',
-      });
-    }
+        members: [{ did: 'did:plc:bob', read: true, write: false }],
+      }),
+    ).resolves.toBeUndefined();
+    await expect(
+      removeSpaceMembers(transport, { space: SPACE, dids: ['did:plc:bob'] }),
+    ).resolves.toBeUndefined();
+    await expect(
+      removeSpaceWriter(transport, { space: SPACE, repo: 'did:plc:bob' }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('names each method and sends exactly its fields', async () => {
+    const { transport, sent } = stubTransport();
+    await updateSpace(transport, { space: SPACE, policy: MEMBER });
+    await deleteSpace(transport, { space: SPACE });
+    await putSpaceMembers(transport, {
+      space: SPACE,
+      members: [{ did: 'did:plc:bob', read: true, write: true }],
+    });
+    await removeSpaceMembers(transport, { space: SPACE, dids: ['did:plc:bob'] });
+    expect(sent.map((c) => c.path)).toEqual([
+      '/xrpc/com.atproto.space.updateSpace',
+      '/xrpc/com.atproto.space.deleteSpace',
+      '/xrpc/com.atproto.memberspace.putMembers',
+      '/xrpc/com.atproto.memberspace.removeMembers',
+    ]);
+    expect(sent.map((c) => JSON.parse(String(c.init?.body)))).toEqual([
+      { space: SPACE, policy: MEMBER },
+      { space: SPACE },
+      { space: SPACE, members: [{ did: 'did:plc:bob', read: true, write: true }] },
+      { space: SPACE, dids: ['did:plc:bob'] },
+    ]);
   });
 
   it('refuses a credential transport for every administrative method', () => {
@@ -584,19 +538,17 @@ describe('space administration', () => {
     // authority these methods reconfigure. Presenting it here would offer an
     // authority-signed token to a host that will refuse it anyway.
     const { transport, sent } = stubTransport('credential');
+    expect(() => createSpace(transport, { spaceType: 'my.type', policy: MEMBER })).toThrow(
+      /requires a oauth transport/,
+    );
+    expect(() => updateSpace(transport, { space: SPACE, policy: MEMBER })).toThrow(
+      /requires a oauth transport/,
+    );
+    expect(() => deleteSpace(transport, { space: SPACE })).toThrow(/requires a oauth transport/);
     expect(() =>
-      createSimpleSpace(transport, { type: 'my.type', policy: MEMBER_LIST, appAccess: OPEN }),
+      putSpaceMembers(transport, { space: SPACE, members: [] }),
     ).toThrow(/requires a oauth transport/);
-    expect(() => updateSimpleSpace(transport, { space: SPACE, policy: MEMBER_LIST })).toThrow(
-      /requires a oauth transport/,
-    );
-    expect(() => deleteSimpleSpace(transport, { space: SPACE })).toThrow(
-      /requires a oauth transport/,
-    );
-    expect(() => addSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' })).toThrow(
-      /requires a oauth transport/,
-    );
-    expect(() => removeSimpleSpaceMember(transport, { space: SPACE, did: 'did:plc:bob' })).toThrow(
+    expect(() => removeSpaceMembers(transport, { space: SPACE, dids: [] })).toThrow(
       /requires a oauth transport/,
     );
     expect(sent).toHaveLength(0);
@@ -612,7 +564,7 @@ describe('space administration', () => {
         }),
     };
     await expect(
-      createSimpleSpace(transport, { type: 'my.type', skey: 'self', policy: MEMBER_LIST, appAccess: OPEN }),
+      createSpace(transport, { spaceType: 'my.type', skey: 'self', policy: MEMBER }),
     ).rejects.toMatchObject({ xrpcError: 'SpaceAlreadyExists' });
   });
 });

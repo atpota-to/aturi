@@ -19,12 +19,14 @@ import {
   type OwnPdsFetch,
   type SpaceCredential,
 } from '@/utils/atproto/spaceCredential';
+import { recordSpaceConsent } from '@/lib/oauth/bffSession';
 import {
   classifySpaceError,
   collectSpacePages,
   credentialTransport,
-  listSpaceRepos,
+  listSpaceWriters,
   listSpaces,
+  SPACE_REPO_WRITE,
   oauthTransport,
   spaceErrorCode,
   type SpaceTransport,
@@ -35,12 +37,16 @@ import {
  * read, in one value.
  *
  *   resolving  — the session (or its granted scope) hasn't settled yet
- *   anonymous  — signed out; only Tier 0 (public declaration) can render
+ *   anonymous  — signed out, and the space isn't publicly readable (or that
+ *                couldn't be confirmed); only the public declaration renders
  *   no-grant   — signed in, but no `space:` scope survived authorization
  *   self-only  — `read_self`: own permissioned repo, over OAuth, nothing else
  *   locked     — `read`, but this authority hasn't been consented to yet
  *   acquiring  — `read`: minting a space credential
- *   ready      — credential in hand; any member's repo in this space is readable
+ *   ready      — credential in hand; any member's repo in this space is readable.
+ *                `anonymous` when it was issued without a delegation token,
+ *                which a host does only for a space whose policy is public
+ *                read; `did` is then null, since nobody is signed in to it.
  *   denied     — the authority refused. A verdict, never retried.
  *   missing    — the space host has never heard of this address
  *   gone       — the space was deleted by its authority
@@ -58,7 +64,8 @@ export type SpaceAccessState =
       transport: SpaceTransport;
       credential: SpaceCredential;
       authority: SpaceAuthority;
-      did: string;
+      did: string | null;
+      anonymous: boolean;
     }
   | { status: 'denied'; reason: 'user' | 'app' | 'unknown'; message: string }
   | { status: 'missing' }
@@ -250,7 +257,7 @@ export function useResolvedIdentity(input: string): {
 /**
  * Whether the visitor already holds a repo in some space under this authority.
  *
- * Reads only the visitor's own PDS — `listSpaces` takes an authority filter and
+ * Reads only the visitor's own PDS — `listSpaces` takes a `spaceDid` filter and
  * answers from what that PDS recorded about its own account — so the check
  * itself discloses nothing to the authority. One matching space is enough, so
  * it asks for one.
@@ -264,13 +271,30 @@ async function holdsRepoUnderAuthority(
 ): Promise<boolean> {
   try {
     const page = await listSpaces(oauthTransport({ fetchHandler: ownPdsFetch }), {
-      did: authorityDid,
+      spaceDid: authorityDid,
       limit: 1,
     });
     return page.spaces.length > 0;
   } catch {
     return false;
   }
+}
+
+/**
+ * Unlock an authority in both places it now has to be recorded.
+ *
+ * The in-memory set drives this hook and the UI; the server-side record is
+ * what actually gates minting, because the mint is an endpoint that anything
+ * holding a session token can call. The second call is a no-op on a
+ * browser-only deployment.
+ */
+function grantAuthorityConsent(did: string): void {
+  // Order matters. The in-memory unlock is what re-runs the effect that mints
+  // the credential, and the mint is refused unless the server has already
+  // recorded the consent — so record first, unlock second. `finally` rather
+  // than `then`: a deployment with no backend answers 404 here, and the
+  // browser-only flow must still unlock.
+  void recordSpaceConsent(did).finally(() => unlockSpaceAuthority(did));
 }
 
 /**
@@ -282,6 +306,7 @@ export function useSpaceAccess(space: string | null): SpaceAccessState {
   const { session } = useAtprotoSession();
   const grant = useSpaceGrant();
   const [credentialState, setCredentialState] = useState<SpaceAccessState | null>(null);
+  const [anonymousState, setAnonymousState] = useState<SpaceAccessState | null>(null);
   // Which authorities the visitor has agreed to hand a delegation token to,
   // mirrored out of the credential module so unlocking one re-runs the effect
   // below instead of needing a reload.
@@ -300,6 +325,46 @@ export function useSpaceAccess(space: string | null): SpaceAccessState {
     () => (session ? (path, init) => session.fetchHandler(path, init) : null),
     [session],
   );
+
+  // Signed out, or signed in without a space grant: the space may still be
+  // publicly readable. A host issues a credential with no delegation token
+  // for a space whose policy says `publicRead`, and refuses one otherwise, so
+  // asking is how to find out. Nothing about the visitor is sent: there is no
+  // token to send. The request does reach whichever host the address names,
+  // which is no more than opening any explorer link to a public repo does.
+  //
+  // Only a success is kept. A refusal leaves the state null, so the visitor
+  // sees the same sign-in (or re-authorize) prompt they would have before.
+  useEffect(() => {
+    let cancelled = false;
+    setAnonymousState(null);
+    if (!space || (grant !== 'anonymous' && grant !== 'none')) return undefined;
+    const parts = parseSpaceAtUri(space);
+    if (!parts) return undefined;
+    (async () => {
+      const authority = await resolveSpaceAuthority(parts.authority);
+      if (cancelled || !authority) return;
+      const renew = () => acquireSpaceCredential(null, space, authority, { forceRefresh: true });
+      try {
+        const credential = await acquireSpaceCredential(null, space, authority);
+        if (cancelled) return;
+        setAnonymousState({
+          status: 'ready',
+          transport: credentialTransport(credential, renew),
+          credential,
+          authority,
+          did: null,
+          anonymous: true,
+        });
+      } catch {
+        // Not public, not a space, or the host is unreachable. All three get
+        // the prompt the visitor would have seen anyway.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [space, grant]);
 
   useEffect(() => {
     let cancelled = false;
@@ -361,13 +426,13 @@ export function useSpaceAccess(space: string | null): SpaceAccessState {
             status: 'locked',
             authority,
             did: signedInDid,
-            unlock: () => unlockSpaceAuthority(authority.did),
+            unlock: () => grantAuthorityConsent(authority.did),
           });
           return;
         }
         // Recorded so the rest of the session skips the check, and so the
         // effect re-runs once and falls through to the mint below.
-        unlockSpaceAuthority(authority.did);
+        grantAuthorityConsent(authority.did);
         return;
       }
       // Handed to the transport so one stale-credential response mid-page
@@ -383,6 +448,7 @@ export function useSpaceAccess(space: string | null): SpaceAccessState {
           credential,
           authority,
           did: signedInDid,
+          anonymous: false,
         });
       } catch (err) {
         if (cancelled) return;
@@ -396,16 +462,16 @@ export function useSpaceAccess(space: string | null): SpaceAccessState {
   }, [space, session, ownPdsFetch, grant, unlockedAuthorities]);
 
   return useMemo<SpaceAccessState>(() => {
-    if (grant === 'anonymous') return ANONYMOUS;
+    if (grant === 'anonymous') return anonymousState ?? ANONYMOUS;
     // `!session` is unreachable once the grant has settled to anything else,
     // but it is what narrows the type for the two branches below.
     if (grant === 'unknown' || !session) return RESOLVING;
-    if (grant === 'none') return NO_GRANT;
+    if (grant === 'none') return anonymousState ?? NO_GRANT;
     if (grant === 'read_self') {
       return { status: 'self-only', transport: oauthTransport(session), did: session.sub };
     }
     return credentialState ?? { status: 'acquiring', did: session.sub };
-  }, [grant, session, credentialState]);
+  }, [grant, session, credentialState, anonymousState]);
 }
 
 /**
@@ -465,11 +531,11 @@ export type SpaceRepoAccess =
  * A member DID in a space URL is attacker-supplied like every other segment,
  * and the repo host it resolves to comes from *that DID's* document. Aiming a
  * credential transport at it on sight would present an authority-signed
- * whole-space capability, plus a live DPoP proof naming that host, to a server
- * the authority never vouched for — an exfiltration that needs no click beyond
+ * whole-space capability, plus a request signature over it, to a server the
+ * authority never vouched for — an exfiltration that needs no click beyond
  * opening the link.
  *
- * So the space is asked first. `listSpaceRepos` is the space host's own writer
+ * So the space is asked first. `listWriters` is the space host's own writer
  * set, is already credential-gated, and answers exactly the right question: is
  * this DID one the space itself knows about? A DID that isn't in it has nothing
  * readable anyway — a member who has never written has no commit and no
@@ -487,22 +553,30 @@ export function useSpaceRepoAccess(
   const direct = directTransportForRepo(access, repoDid);
   const credential = access.status === 'ready' ? access.transport : null;
   const spaceHost = access.status === 'ready' ? access.authority.spaceHost : null;
+  const authorityDid = access.status === 'ready' ? access.authority.did : null;
 
   const [vouched, setVouched] = useState<SpaceRepoAccess>({ status: 'checking', transport: null });
 
   useEffect(() => {
     let cancelled = false;
     setVouched({ status: 'checking', transport: null });
-    if (!credential || !spaceHost) return undefined;
+    if (!credential || !spaceHost || !authorityDid) return undefined;
 
     collectSpacePages<string>(
       async (cursor) => {
-        const page = await listSpaceRepos(credential, spaceHost, {
+        const page = await listSpaceWriters(credential, spaceHost, {
           space,
+          authority: authorityDid,
           limit: REPOS_PER_PAGE,
           cursor,
         });
-        return { cursor: page.cursor, items: page.repos.map((entry) => entry.did) };
+        // A removed writer stays listed for a while so syncers can drop
+        // their copy. It is no longer part of the space, so it vouches for
+        // nothing.
+        return {
+          cursor: page.cursor,
+          items: page.repos.filter((entry) => entry.$type === SPACE_REPO_WRITE).map((entry) => entry.repo),
+        };
       },
       { limit: REPOS_PER_PAGE, max: MAX_VOUCHED_REPOS },
     )
@@ -521,7 +595,7 @@ export function useSpaceRepoAccess(
     return () => {
       cancelled = true;
     };
-  }, [credential, spaceHost, space, repoDid]);
+  }, [credential, spaceHost, authorityDid, space, repoDid]);
 
   if (direct) return { status: 'ready', transport: direct };
   if (!credential) return { status: 'none', transport: null };

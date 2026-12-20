@@ -33,33 +33,51 @@ export const IOS_CLIENT_METADATA_PATH = '/oauth-client-metadata-ios.json';
 export const IOS_OAUTH_REDIRECT_URI = 'to.aturi:/oauth/callback';
 
 /**
- * The one `space:` token the iOS app asks for: its own settings space
- * (`to.aturi.preferences`), the settings collection in it, and permission to
- * create that space. The app syncs settings through this personal space, and
- * PAR rejects a requested token the metadata does not declare, so the
- * metadata has to carry it before a build that requests it can sign in.
- * Must match `Scopes.preferencesSpaceScope` in the iOS package.
+ * The redirect for a native client whose metadata is served from `origin`.
+ * The scheme has to be that origin's whole host reversed, so a testing
+ * deployment (`testing.aturi.to`) gets `to.aturi.testing:` rather than
+ * borrowing production's `to.aturi:`, which its authorization server rejects.
  */
-export const IOS_PREFERENCES_SPACE_SCOPE =
-  'space:to.aturi.preferences?collection=to.aturi.actor.preferences&manage=create';
+export function iosRedirectUriFor(origin: string): string {
+  const host = new URL(origin).hostname;
+  return `${host.split('.').reverse().join('.')}:/oauth/callback`;
+}
 
 /**
  * The web client advertises the permissioned-data (`space:`) scopes so its
- * picker can offer them; the iOS app has no explorer UI for spaces, so its
- * metadata leaves those out and declares only the private-settings token.
+ * picker can offer them. The iOS app has no explorer UI for spaces, so its
+ * metadata leaves the generic ones out and the runtime request can never
+ * include one. It keeps the private-settings token (`preferences`): the app
+ * syncs its settings through the same personal space the web does, and PAR
+ * rejects a requested token the metadata does not declare.
  */
 export const IOS_METADATA_SCOPE = [
   BASE_SCOPE,
-  ...GRANULAR_SCOPES.filter((s) => !SPACE_SCOPE_IDS.has(s.id)).map((s) => s.scope),
-  IOS_PREFERENCES_SPACE_SCOPE,
+  ...GRANULAR_SCOPES.filter((s) => !SPACE_SCOPE_IDS.has(s.id) || s.id === 'preferences').map(
+    (s) => s.scope,
+  ),
 ].join(' ');
 
 /**
  * Universal-link path patterns the app claims, in AASA `components` syntax.
  * Bare `aturi.to/{handle}` links are deliberately left to Safari: claiming
- * `/*` would swallow every marketing and docs page too.
+ * `/*` would swallow every marketing and docs page too. `/links` and
+ * `/account` are claimed exactly, with no wildcard: they are the app's Links
+ * tab and its settings (`/account#redirects` opens the Redirects screen, as
+ * the remember bar on a link page does), and nothing lives beneath either.
+ * `/tools` and `/tools/*` are the app's Tools tab and each tool, which read
+ * the same query the web tools keep their input in.
  */
-export const IOS_UNIVERSAL_LINK_PATHS = ['/profile/*', '/explore/*', '/at/*', '/at:*'] as const;
+export const IOS_UNIVERSAL_LINK_PATHS = [
+  '/profile/*',
+  '/explore/*',
+  '/at/*',
+  '/at:*',
+  '/links',
+  '/account',
+  '/tools',
+  '/tools/*',
+] as const;
 
 export function buildIosClientMetadata(origin: string): Record<string, unknown> {
   return {
@@ -69,7 +87,7 @@ export function buildIosClientMetadata(origin: string): Record<string, unknown> 
     logo_uri: `${origin}/icon.svg`,
     tos_uri: `${origin}/terms`,
     policy_uri: `${origin}/terms`,
-    redirect_uris: [IOS_OAUTH_REDIRECT_URI],
+    redirect_uris: [iosRedirectUriFor(origin)],
     scope: IOS_METADATA_SCOPE,
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],

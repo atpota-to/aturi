@@ -12,7 +12,7 @@ aturi.to: universal links, an Atmosphere Explorer, a browser extension and an iO
 | `extension/` | WXT, Preact-aliased React 19, Vitest | `cd extension && npm run compile && npm test` |
 | `packages/waypoints` | tsup, zero runtime deps, MIT | `cd packages && npm run sync:check && npm test && npm run build` |
 | `packages/waypoints-react` | tsup, React peer dep, MIT | `cd packages && npm run typecheck && npm run build` |
-| `ios/` | SwiftUI app + `AturiCore` Swift package (Foundation only) | `cd ios/Packages/AturiCore && swift test` (Linux or macOS); `xcodebuild -project ios/Aturi.xcodeproj -scheme Aturi build` (macOS) |
+| `ios/` | SwiftUI iOS app, a small Mac app, the Safari extension targets for both + `AturiCore` Swift package (Foundation only) | `cd ios/Packages/AturiCore && swift test` (Linux or macOS); `xcodebuild -project ios/Aturi.xcodeproj -scheme Aturi build` and `-scheme AturiMac` (macOS; both build the Safari extension with WXT, so run `npm ci` at the root and in `extension/` first) |
 
 Node 22+ (`.nvmrc` pins the exact version). Root install is `npm install`; `extension/` and `packages/` have their own lockfiles and need separate installs.
 
@@ -27,6 +27,7 @@ These files are derived from `src/` by `packages/waypoints/scripts/sync.mjs`:
 | `src/utils/waypoints.data.ts` | `packages/waypoints/src/waypoints.data.ts` |
 | `src/utils/uriParser.ts` | `packages/waypoints/src/uriParser.ts` |
 | `src/utils/reverseParsers.ts` | `packages/waypoints/src/reverseParsers.ts` |
+| `src/utils/preferredClients.ts` | `packages/waypoints/src/preferredClients.ts` |
 | `src/utils/upstreamFetch.ts` | `packages/waypoints/src/upstreamFetch.ts` |
 | `src/utils/waypointIcons.tsx` | `packages/waypoints-react/src/waypointIcons.tsx` |
 | `src/utils/waypointIcons.tsx` | `packages/waypoints/src/waypointIcons.data.ts` (generated, not copied) |
@@ -48,7 +49,7 @@ Two constraints on new icons follow from that second consumer: give any `var(--c
 
 The same workflow's `github-packages` job then mirrors both builds to GitHub Packages under `@atpota-to`, rewriting only the `name` field at publish time. GitHub rejects the real scope on two counts: it must match the repository owner, and it cannot contain the dot in `aturi.to`. Do not rewrite `@aturi.to/waypoints-react`'s dependency on `@aturi.to/waypoints` to the mirrored scope. The built bundle re-exports the `@aturi.to/waypoints` specifier verbatim, so a rewritten dependency would resolve to a package the bundle never imports.
 
-**6. `ios/` is a port, not a consumer.** The Swift package re-implements `waypoints.data.ts`, `uriParser.ts`, `reverseParsers.ts`, `linkGenerator.ts`, `preferences.ts` and the atproto clients by hand; nothing syncs it. A change to any of those files needs the matching change in `ios/Packages/AturiCore/Sources/AturiCore/` and its tests, or the app and the site disagree. Two more things there are generated: `ios/Aturi.xcodeproj` comes from `ios/project.yml` (`cd ios && xcodegen generate`; edit the yml, not the project), and the waypoint marks under `ios/Aturi/Resources/Assets.xcassets/Waypoints/` come from `node --experimental-strip-types ios/scripts/export-waypoint-icons.mjs`, which reads the synced SVG catalog. Nothing in `ios/` compiles on Linux except the package, so SwiftUI changes need Xcode (or the `ios` CI job) to be verified.
+**6. `ios/` is a port, not a consumer.** The Swift package re-implements `waypoints.data.ts`, `uriParser.ts`, `reverseParsers.ts`, `linkGenerator.ts`, `preferences.ts`, `preferredClients.ts` and the atproto clients by hand; nothing syncs it. A change to any of those files needs the matching change in `ios/Packages/AturiCore/Sources/AturiCore/` and its tests, or the app and the site disagree. Two more things there are generated: `ios/Aturi.xcodeproj` comes from `ios/project.yml` (`cd ios && xcodegen generate`; edit the yml, not the project), and the waypoint marks under `ios/Aturi/Resources/Assets.xcassets/Waypoints/` come from `node --experimental-strip-types ios/scripts/export-waypoint-icons.mjs`, which reads the synced SVG catalog. Nothing in `ios/` compiles on Linux except the package, so SwiftUI changes need Xcode (or the `ios` CI job) to be verified.
 
 **7. A `<Link>` to a dynamic route sets `prefetch={false}`.** Next prefetches every link that scrolls into view, a prefetch of a dynamic route (`ƒ` in `next build` output) is a function invocation, and crawlers that run JavaScript trigger them without ever clicking. One scrolled view of `/explore/lexicons` once cost 150 of them. `Header.tsx` has the full reasoning. Links to static pages (`○`) can keep prefetching, since those are served from the CDN.
 

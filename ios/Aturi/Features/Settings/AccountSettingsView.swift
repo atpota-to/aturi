@@ -78,10 +78,7 @@ private struct AccountSignedInView: View {
 
     var body: some View {
         List {
-            SettingsSection(
-                "Signed in",
-                footer: "Your account identity. Sign out clears the session from this device."
-            ) {
+            SettingsSection("Signed in") {
                 HStack(alignment: .center, spacing: 12) {
                     AvatarView(url: loadedProfile?.avatar, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
@@ -98,7 +95,7 @@ private struct AccountSignedInView: View {
                         }
                         if profile.isLoading || profile.isIdle {
                             Text("Loading profile")
-                                .font(.caption)
+                                .font(AturiFont.caption)
                                 .foregroundStyle(theme.textTertiary)
                         }
                     }
@@ -111,18 +108,18 @@ private struct AccountSignedInView: View {
                 CopyRow(label: "PDS", value: account.pds.host(percentEncoded: false) ?? account.pds.absoluteString)
 
                 Button {
-                    router.open(.repo(account.did), in: .explore)
+                    router.show(.profile)
                 } label: {
-                    Label("My repo", systemImage: "binoculars")
+                    Label("Open Profile", systemImage: "person.crop.circle")
                 }
-                .accessibilityHint("Opens your repository in the explorer")
+                .accessibilityHint("Opens your repository on the Profile tab")
             }
 
             SettingsSection(
                 "Permissions",
                 footer: grantedScopes.isEmpty
-                    ? "This sign-in can read your repo but not change it. Sign out and back in to grant write actions."
-                    : "What your PDS granted, read off the token rather than what was asked for. Reading records is always allowed: your repo is public."
+                    ? "Sign out and back in to grant write access."
+                    : "What your PDS granted. Reading records is always allowed: your repo is public."
             ) {
                 if grantedScopes.isEmpty {
                     Chip("Read only", systemImage: "eye")
@@ -137,7 +134,7 @@ private struct AccountSignedInView: View {
                 }
             }
 
-            SettingsSection("Sync") {
+            SettingsSection("Sync", footer: syncFooter) {
                 syncStatus
             }
 
@@ -174,6 +171,25 @@ private struct AccountSignedInView: View {
         }
     }
 
+    /// Where sync goes, for the status copy. Mirrors `SyncStatus` in
+    /// `AccountTab.tsx`: a personal space is private to the account, and the
+    /// public record is readable by anyone, which people should be told.
+    private var storage: PreferencesStorage? {
+        (sessionStore as? SessionStore)?.preferencesStorage
+    }
+
+    private var syncFooter: String? {
+        guard syncsToPDS, let store = sessionStore as? SessionStore else { return nil }
+        switch store.preferencesStorage {
+        case .publicRecord:
+            return "These settings are stored as a public record, so anyone can read them. If your server supports spaces, sign in again with \u{201C}Sync settings privately\u{201D} on to move them into a private space."
+        case .space where store.publicPreferencesRemain:
+            return "An older public copy of your settings couldn\u{2019}t be removed, most likely because this session can\u{2019}t delete records. Sign in again with \u{201C}Delete\u{201D} on to remove it."
+        default:
+            return nil
+        }
+    }
+
     @ViewBuilder
     private var syncStatus: some View {
         if !syncsToPDS {
@@ -186,8 +202,8 @@ private struct AccountSignedInView: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Syncing preferences to your PDS")
-                    .font(.footnote)
+                Text(storage == .space ? "Syncing preferences to a private space on your PDS" : "Syncing preferences to your PDS")
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.textSecondary)
             }
             .padding(.vertical, 2)
@@ -203,7 +219,7 @@ private struct AccountSignedInView: View {
     private func statusRow(systemImage: String, text: String, color: Color) -> some View {
         Label {
             Text(text)
-                .font(.footnote)
+                .font(AturiFont.footnote)
                 .foregroundStyle(theme.textSecondary)
         } icon: {
             Image(systemName: systemImage)
@@ -235,9 +251,10 @@ private struct AccountSignInView: View {
 
     @State private var handle = ""
     @State private var selected: Set<ScopeId> = Scopes.defaultScopeIds
+    /// Whether the typed account's PDS serves spaces; nil while unknown.
+    @State private var spacesServer: Bool?
     @State private var busy = false
     @State private var errorMessage: String?
-    @FocusState private var handleFocused: Bool
 
     private var trimmedHandle: String {
         handle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -247,82 +264,118 @@ private struct AccountSignInView: View {
         !trimmedHandle.isEmpty && !busy
     }
 
+    /// Finer progress copy when the store reports it, as in the sheet.
+    private var progressLabel: String {
+        (sessionStore as? SessionStore)?.phase.label ?? "Signing in"
+    }
+
     var body: some View {
         List {
+            /* A list row like the permissions below it: the row is the
+               field's surface, so it takes the section's corners. A field
+               drawing its own rounded box here was clipped by them. */
             SettingsSection(
                 "Sign in to sync",
-                footer: "You can use Aturi without signing in: preferences stay on this device. Sign in and they sync to your PDS, so the same setup follows you across devices."
+                footer: "Optional. Without it, settings stay on this device."
             ) {
-                TextField("handle.bsky.social or did:plc:...", text: $handle)
-                    .font(AturiFont.mono)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .textContentType(.username)
-                    .submitLabel(.go)
-                    .focused($handleFocused)
-                    .onSubmit(submit)
-                    .disabled(busy)
-                    .accessibilityLabel("Handle or DID")
+                HandleTypeaheadField(text: $handle, disabled: busy, chrome: .listRow, onSubmit: submit)
             }
 
             SettingsSection(
                 "Permissions",
-                footer: "Reading records is always allowed: your repo is public. Untick an action to grant a narrower scope; your PDS only asks about what you request here."
+                footer: "Reading records is always allowed: your repo is public."
             ) {
                 ForEach(Scopes.granular) { scope in
-                    Toggle(isOn: scopeBinding(scope.id)) {
+                    let available = scope.isAvailable(spacesServer: spacesServer)
+                    Toggle(isOn: scopeBinding(scope.id, available: available)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(scope.label)
-                                .foregroundStyle(theme.textPrimary)
-                            Text(scope.hint)
-                                .font(.footnote)
+                                .foregroundStyle(available ? theme.textPrimary : theme.textTertiary)
+                            Text(scope.pickerHint(spacesServer: spacesServer, checking: spacesServer == nil && !trimmedHandle.isEmpty))
+                                .font(AturiFont.footnote)
                                 .foregroundStyle(theme.textSecondary)
                         }
                     }
-                    .disabled(busy)
+                    .disabled(busy || !available)
                 }
             }
 
+            /* The button lives in a footer, not a row: inset grouped rows clip
+               their content to the section's rounded corners, which are far
+               larger than the button's, and cut its corners off. */
             Section {
-                Button(action: submit) {
-                    HStack(spacing: 8) {
-                        if busy {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(theme.textOnAccent)
-                        }
-                        Text(busy ? "Waiting for your PDS" : "Sign in")
-                    }
-                }
-                .buttonStyle(.aturiPrimary)
-                .disabled(!canSubmit)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(theme.danger)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                }
             } footer: {
-                Text("You will be sent to your PDS to authorize Aturi and brought back here. Reads always work because your repo is public.")
-                    .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    Button(action: submit) {
+                        HStack(spacing: 8) {
+                            if busy {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(theme.textOnAccent)
+                            }
+                            Text(busy ? progressLabel : "Sign in")
+                        }
+                    }
+                    .buttonStyle(.aturiPrimary)
+                    .disabled(!canSubmit)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(AturiFont.footnote)
+                            .foregroundStyle(theme.danger)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel("Error: \(errorMessage)")
+                    }
+
+                    Text("You\u{2019}ll be sent to your PDS to authorize Aturi.")
+                        .font(AturiFont.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .textCase(nil)
             }
         }
         .settingsList()
         .navigationTitle("Account")
+        .onChange(of: handle) { _, _ in
+            /* An error names the handle that failed; once the field says
+               something else it no longer describes anything on screen. */
+            errorMessage = nil
+        }
+        .task(id: trimmedHandle) {
+            await checkSpaces(for: trimmedHandle)
+        }
     }
 
-    private func scopeBinding(_ id: ScopeId) -> Binding<Bool> {
+    /// The sheet's spaces check, once typing pauses: the private-settings
+    /// row becomes switchable, and ticked, only for an account whose PDS
+    /// serves spaces.
+    private func checkSpaces(for account: String) async {
+        guard !account.isEmpty else {
+            spacesServer = nil
+            return
+        }
+        /* The last answer stands while typing; clearing it on every
+           keystroke flipped the private-settings switch off and on. */
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        spacesServer = nil
+        let supported = await PDSServer().supportsSpaces(account: account)
+        guard !Task.isCancelled else { return }
+        spacesServer = supported
+        if supported {
+            selected.formUnion(Scopes.defaultScopeIds(spacesServer: true))
+        }
+    }
+
+    private func scopeBinding(_ id: ScopeId, available: Bool) -> Binding<Bool> {
         Binding(
-            get: { selected.contains(id) },
+            get: { available && selected.contains(id) },
             set: { on in
+                /* The keyboard would otherwise stay up over the rest of the
+                   form; the field's focus is its own, so it is dropped
+                   through the responder chain. */
+                dismissKeyboard()
                 if on {
                     selected.insert(id)
                 } else {
@@ -332,33 +385,28 @@ private struct AccountSignInView: View {
         )
     }
 
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// A dismissed browser is the person changing their mind, so it clears
+    /// the busy state without an error, as the sheet does.
     private func submit() {
         guard canSubmit else { return }
         let account = trimmedHandle
         let scope = selected
-        handleFocused = false
+        dismissKeyboard()
         busy = true
         errorMessage = nil
         Task { @MainActor in
             do {
                 try await sessionStore.signIn(handle: account, scope: scope)
             } catch {
-                errorMessage = Self.describe(error)
+                if !SignInErrorText.isCancellation(error) {
+                    errorMessage = SignInErrorText.describe(error)
+                }
             }
             busy = false
         }
-    }
-
-    /// The store's own wording when it has some; the bare case name of an
-    /// enum error otherwise, which is still more useful than the generic
-    /// "operation could not be completed".
-    private static func describe(_ error: Error) -> String {
-        if let localized = error as? LocalizedError, let description = localized.errorDescription, !description.isEmpty {
-            return description
-        }
-        if error is CancellationError {
-            return "Sign-in was cancelled."
-        }
-        return String(describing: error)
     }
 }
