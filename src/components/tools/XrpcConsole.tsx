@@ -63,7 +63,7 @@ const EXAMPLES: ToolExample[] = [
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 /**
- * The method index: every lexicon in bluesky-social/atproto, as the MCP
+ * The method index: every lexicon Bluesky maintains, as the MCP
  * server's documentation tools already hold it. It is 200KB of source, so it
  * is imported on demand and becomes a chunk only this page loads.
  */
@@ -78,7 +78,7 @@ type MethodLexicon = {
   description: string;
   /**
    * Where the parameters were read from: the lexicon record its authority
-   * published, the copy in the atproto repository, or nowhere, in which case
+   * published, the copy in Bluesky's GitHub repositories, or nowhere, in which case
    * only the index's parameter names are known.
    */
   source: 'published' | 'repository' | 'names';
@@ -91,7 +91,7 @@ type MethodLexicon = {
  * (`_lexicon` DNS record, then `com.atproto.lexicon.schema` in the
  * authority's repository), it covers any NSID rather than only the ones in
  * the index, and it is what the lexicons explorer shows. The index's link to
- * the JSON in the atproto repository is the fallback for a namespace that
+ * the JSON in Bluesky's GitHub repositories is the fallback for a namespace that
  * publishes nothing.
  */
 async function loadLexicon(nsid: string, signal: AbortSignal): Promise<MethodLexicon> {
@@ -241,7 +241,7 @@ const draftOf = (request: ConsoleRequest): Draft => ({
 
 const SOURCE_NOTE: Record<MethodLexicon['source'], string> = {
   published: 'Parameters from the lexicon this method’s authority published.',
-  repository: 'Parameters from the lexicon in the atproto repository.',
+  repository: 'Parameters from the lexicon in Bluesky’s GitHub repositories.',
   names: 'Lexicon not found, so parameters are plain text fields.',
 };
 

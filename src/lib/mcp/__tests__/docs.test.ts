@@ -55,6 +55,28 @@ test('the manifests are populated and internally consistent', () => {
   }
 });
 
+test('each lexicon links into the repo that owns its namespace', () => {
+  // app.bsky and chat.bsky moved from bluesky-social/atproto to bluesky-social/bsky
+  // in December 2026, which left every link to them 404ing until the index was
+  // rebuilt. This cannot see a future move, but it keeps the mapping explicit.
+  const owner = (nsid: string) =>
+    /^(com\.atproto|tools\.ozone)\./.test(nsid) ? 'atproto' : /^(app|chat|network)\.bsky\./.test(nsid) ? 'bsky' : null;
+  for (const method of API_METHODS) {
+    const repo = owner(method.nsid);
+    assert.ok(repo, `${method.nsid} is outside the namespaces Bluesky maintains`);
+    assert.ok(
+      method.raw.startsWith(`https://raw.githubusercontent.com/bluesky-social/${repo}/main/lexicons/`),
+      `${method.nsid} links to ${method.raw}`,
+    );
+  }
+  for (const nsid of ['app.bsky.feed.post', 'chat.bsky.convo.getMessages', 'com.atproto.repo.getRecord', 'com.atproto.space.getRecord']) {
+    assert.ok(API_METHODS.some((m) => m.nsid === nsid), `${nsid} missing from the index`);
+  }
+  for (const id of ['guides/product-guidelines', 'guides/spaces', 'specs/space']) {
+    assert.ok(DOC_PAGES.some((p) => p.id === id), `${id} missing from the index`);
+  }
+});
+
 test('all four source sets are represented, including bsky.network', () => {
   assert.ok(DOC_PAGES.some((p) => p.source === 'atproto'), 'no atproto.com pages');
   assert.ok(DOC_PAGES.some((p) => p.source === 'bsky'), 'no docs.bsky.app pages');

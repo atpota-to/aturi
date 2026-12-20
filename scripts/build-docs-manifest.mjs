@@ -8,13 +8,20 @@
  * lexicon. Those change when upstream adds or renames a page, which is rare
  * and worth a deliberate commit rather than a live crawl.
  *
- * Usage, with the four upstream repos cloned somewhere:
+ * Usage, with the five upstream repos cloned somewhere:
  *
  *   node scripts/build-docs-manifest.mjs \
  *     --website  /path/to/atproto-website \
  *     --bskydocs /path/to/bsky-docs \
  *     --bps      /path/to/bps-website \
- *     --atproto  /path/to/atproto
+ *     --atproto  /path/to/atproto \
+ *     --bsky     /path/to/bsky
+ *
+ * Bluesky's lexicons live in two repos. bluesky-social/atproto holds the
+ * canonical com.atproto and tools.ozone lexicons; the app.bsky, chat.bsky and
+ * network.bsky ones moved to bluesky-social/bsky in December 2026 (see
+ * lexicons/README.md in the atproto repo). Each entry's raw URL points at the
+ * repo that owns it, since a URL into the wrong one 404s.
  *
  * Writes src/lib/mcp/docsManifest.ts and src/lib/mcp/apiManifest.ts.
  */
@@ -27,7 +34,7 @@ const args = Object.fromEntries(
     return acc;
   }, []),
 );
-for (const key of ['website', 'bskydocs', 'bps', 'atproto']) {
+for (const key of ['website', 'bskydocs', 'bps', 'atproto', 'bsky']) {
   if (!args[key]) {
     console.error(`Missing --${key}. See the usage comment at the top of this file.`);
     process.exit(1);
@@ -170,34 +177,45 @@ for (const file of walk(bpsRoot).filter((f) => ['.md', '.mdx'].includes(extname(
 }
 docs.sort((a, b) => a.id.localeCompare(b.id));
 
-// --- Lexicons: the API definition itself.
+// --- Lexicons: the API definition itself, from both repos that hold
+// --- Bluesky's canonical lexicons. Neither repo's lexicons/ folder holds
+// --- anyone else's: third-party schemas the SDK builds against sit in
+// --- atproto's lexicons-overrides/, which is deliberately not read here.
 const api = [];
-const lexRoot = join(args.atproto, 'lexicons');
-for (const file of walk(lexRoot).filter((f) => f.endsWith('.json'))) {
-  let doc;
-  try {
-    doc = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    continue;
+function indexLexicons(repo, root) {
+  const lexRoot = join(root, 'lexicons');
+  for (const file of walk(lexRoot).filter((f) => f.endsWith('.json'))) {
+    let doc;
+    try {
+      doc = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!doc.id) continue;
+    if (api.some((m) => m.nsid === doc.id)) {
+      console.error(`Skipping ${doc.id} from ${repo}: already indexed from the other repo.`);
+      continue;
+    }
+    const main = doc.defs?.main;
+    // A lexicon without a `main` def is a shared type file (app.bsky.actor.defs
+    // and friends). Those are looked up constantly, so index them too, with
+    // their def names standing in for the fields a method would have.
+    const defNames = Object.keys(doc.defs ?? {}).filter((k) => k !== 'main');
+    api.push({
+      nsid: doc.id,
+      type: main?.type ?? 'defs',
+      description: clean(main?.description ?? doc.description ?? '', 300),
+      params: Object.keys(main?.parameters?.properties ?? {}),
+      inputProps: Object.keys(main?.input?.schema?.properties ?? {}),
+      recordProps: Object.keys(main?.record?.properties ?? {}),
+      defs: defNames,
+      errors: (main?.errors ?? []).map((e) => e.name),
+      raw: `${RAW}/bluesky-social/${repo}/main/lexicons/${relative(lexRoot, file)}`,
+    });
   }
-  if (!doc.id) continue;
-  const main = doc.defs?.main;
-  // A lexicon without a `main` def is a shared type file (app.bsky.actor.defs
-  // and friends). Those are looked up constantly, so index them too, with
-  // their def names standing in for the fields a method would have.
-  const defNames = Object.keys(doc.defs ?? {}).filter((k) => k !== 'main');
-  api.push({
-    nsid: doc.id,
-    type: main?.type ?? 'defs',
-    description: clean(main?.description ?? doc.description ?? '', 300),
-    params: Object.keys(main?.parameters?.properties ?? {}),
-    inputProps: Object.keys(main?.input?.schema?.properties ?? {}),
-    recordProps: Object.keys(main?.record?.properties ?? {}),
-    defs: defNames,
-    errors: (main?.errors ?? []).map((e) => e.name),
-    raw: `${RAW}/bluesky-social/atproto/main/lexicons/${relative(lexRoot, file)}`,
-  });
 }
+indexLexicons('atproto', args.atproto);
+indexLexicons('bsky', args.bsky);
 api.sort((a, b) => a.nsid.localeCompare(b.nsid));
 
 const stamp = new Date().toISOString().slice(0, 10);
@@ -236,7 +254,7 @@ export const DOC_PAGES: DocPage[] = ${JSON.stringify(docs, null, 2)};
 
 writeFileSync(
   'src/lib/mcp/apiManifest.ts',
-  `${banner('Every lexicon in bluesky-social/atproto: the XRPC and record definitions.', api.length)}
+  `${banner('Bluesky’s canonical lexicons, from bluesky-social/atproto (com.atproto, tools.ozone)\n * and bluesky-social/bsky (app.bsky, chat.bsky, network.bsky): the XRPC and record\n * definitions.', api.length)}
 export type ApiMethod = {
   nsid: string;
   /** query, procedure, record, subscription, or an object-only lexicon. */
