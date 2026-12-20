@@ -64,12 +64,13 @@ test('the new feed and graph tools bound their inputs', () => {
   assert.equal(trends.safeParse({ limit: 26 }).success, false);
   assert.equal(trends.safeParse({}).success, true);
 
-  for (const name of ['get_follows', 'get_followers']) {
-    const schema = tools.get(name)!.config.inputSchema!;
-    assert.equal(schema.safeParse({}).success, false, name);
-    assert.equal(schema.safeParse({ actor: 'dame.is', limit: 101 }).success, false, name);
-    assert.equal(schema.safeParse({ actor: 'dame.is' }).success, true, name);
-  }
+  const follows = tools.get('get_follows')!.config.inputSchema!;
+  assert.equal(follows.safeParse({}).success, false);
+  assert.equal(follows.safeParse({ actor: 'dame.is', limit: 101 }).success, false);
+  assert.equal(follows.safeParse({ actor: 'dame.is', direction: 'mutuals' }).success, false);
+  assert.equal(follows.safeParse({ actor: 'dame.is' }).success, true, 'direction is optional');
+  assert.equal(follows.safeParse({ actor: 'dame.is', direction: 'followers' }).success, true);
+  assert.equal(tools.has('get_followers'), false, 'merged into get_follows');
 
   const eng = tools.get('get_post_engagement')!.config.inputSchema!;
   assert.equal(eng.safeParse({ uri: 'at://x/y/z' }).success, false, 'kind required');
@@ -85,6 +86,35 @@ test('get_profile diverts malformed identifiers to notFound without failing the 
   const body = resultBody(result);
   assert.deepEqual(body.profiles, []);
   assert.deepEqual((body.notFound as string[]).sort(), ['John Doe', 'alice'].sort());
+});
+
+test('get_follows reads follows by default and followers when asked', async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input);
+    urls.push(url);
+    const card = { did: 'did:plc:other', handle: 'other.example' };
+    const body = url.includes('getFollowers') ? { followers: [card], cursor: 'next' } : { follows: [card] };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const handler = tools.get('get_follows')!.handler;
+
+    const follows = resultBody(await handler({ actor: '@alice.example' }));
+    assert.equal(follows.direction, 'follows');
+    assert.equal(follows.count, 1);
+    assert.equal(follows.cursor, null);
+    assert.match(urls[0], /app\.bsky\.graph\.getFollows\?actor=alice\.example/);
+
+    const followers = resultBody(await handler({ actor: 'alice.example', direction: 'followers', limit: 10 }));
+    assert.equal(followers.direction, 'followers');
+    assert.equal(followers.count, 1);
+    assert.equal(followers.cursor, 'next');
+    assert.match(urls[1], /app\.bsky\.graph\.getFollowers\?actor=alice\.example&limit=10/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('get_post_engagement rejects a non-at:// uri offline', async () => {

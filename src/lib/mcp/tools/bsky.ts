@@ -426,46 +426,48 @@ export function registerBskyTools(server: McpServer): void {
     }),
   );
 
-  for (const direction of ['follows', 'followers'] as const) {
-    server.registerTool(
-      direction === 'follows' ? 'get_follows' : 'get_followers',
-      {
-        title: direction === 'follows' ? 'Who an account follows' : "An account's followers",
-        description:
-          direction === 'follows'
-            ? 'You want the accounts an actor follows: one page of profile cards, with a cursor for ' +
-              'more. The keyless outbound half of the Bluesky social graph. For who follows them, use ' +
-              'get_followers; for network-wide references of any kind, use get_backlinks.'
-            : 'You want the accounts that follow an actor: one page of profile cards, with a cursor for ' +
-              'more. The keyless inbound half of the Bluesky social graph. For who they follow, use ' +
-              'get_follows.',
-        inputSchema: z.object({
-          actor: z.string().min(1).max(253).describe('Handle or DID of the account.'),
-          limit: z.number().int().min(1).max(100).optional().describe('Default 50.'),
-          cursor: z.string().min(1).max(1024).optional(),
-        }),
-        annotations: READ_ONLY,
-      },
-      toolHandler(async ({ actor, limit, cursor }) => {
-        const page = await getSocialGraph({ actor: actor.trim().replace(/^@/, ''), direction, limit: limit ?? 50, cursor });
-        if (!page) {
-          throw new McpToolError(
-            'upstream_error',
-            `Could not load ${direction} for "${actor}"`,
-            'Check the handle/DID; the account may also have this list hidden.',
-          );
-        }
-        const list = (direction === 'follows' ? page.follows : page.followers) ?? [];
-        return {
-          actor,
-          direction,
-          count: list.length,
-          cursor: page.cursor ?? null,
-          accounts: list.map(profileCard),
-        };
+  // One tool for both halves of the follow graph. They were get_follows and
+  // get_followers until December 2026, with identical inputs and results; the
+  // direction argument keeps every call either one accepted.
+  server.registerTool(
+    'get_follows',
+    {
+      title: 'Who an account follows, or who follows it',
+      description:
+        'You want one half of an actor\'s Bluesky social graph: the accounts it follows (direction ' +
+        '"follows", the default) or the accounts that follow it (direction "followers"). Returns one ' +
+        'page of profile cards, with a cursor for more. Keyless. For network-wide references of any ' +
+        'kind, use get_backlinks.',
+      inputSchema: z.object({
+        actor: z.string().min(1).max(253).describe('Handle or DID of the account.'),
+        direction: z
+          .enum(['follows', 'followers'])
+          .optional()
+          .describe('"follows" (default): accounts this actor follows. "followers": accounts that follow this actor.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Default 50.'),
+        cursor: z.string().min(1).max(1024).optional().describe('From a previous page in the same direction.'),
       }),
-    );
-  }
+      annotations: READ_ONLY,
+    },
+    toolHandler(async ({ actor, direction = 'follows', limit, cursor }) => {
+      const page = await getSocialGraph({ actor: actor.trim().replace(/^@/, ''), direction, limit: limit ?? 50, cursor });
+      if (!page) {
+        throw new McpToolError(
+          'upstream_error',
+          `Could not load ${direction} for "${actor}"`,
+          'Check the handle/DID; the account may also have this list hidden.',
+        );
+      }
+      const list = (direction === 'follows' ? page.follows : page.followers) ?? [];
+      return {
+        actor,
+        direction,
+        count: list.length,
+        cursor: page.cursor ?? null,
+        accounts: list.map(profileCard),
+      };
+    }),
+  );
 
   server.registerTool(
     'get_post_engagement',
