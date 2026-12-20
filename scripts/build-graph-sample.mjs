@@ -176,9 +176,10 @@ const sample = {
     },
   ],
   nodes,
+  // The first view is the one the explorer opens on.
   views: [
-    view('core', 'Simcluster only', 'core', 'The accounts labelled simcluster.'),
     view('full', 'With simfriends', 'full', 'Simcluster and simcluster-friends together.'),
+    view('core', 'Simcluster only', 'core', 'The accounts labelled simcluster.'),
   ],
   links,
   notes: [

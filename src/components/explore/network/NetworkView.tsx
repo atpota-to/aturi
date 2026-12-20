@@ -33,7 +33,7 @@ export type GraphPrefs = {
   names: boolean;
 };
 
-export const DEFAULT_PREFS: GraphPrefs = { colorBy: 0, links: 'near', territories: true, names: true };
+export const DEFAULT_PREFS: GraphPrefs = { colorBy: -1, links: 'near', territories: true, names: true };
 
 /**
  * The colours of a facet's values, from the graph drawings' own palette
