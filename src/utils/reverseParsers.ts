@@ -12,6 +12,7 @@ export type SourceApp =
   | 'witchsky'
   | 'deer'
   | 'northsky'
+  | 'twinkl'
   | 'mu'
   | 'anisota'
   | 'pinksky'
@@ -161,6 +162,56 @@ function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null 
       handle,
       did,
     },
+  };
+}
+
+/**
+ * Twinkl uses the Bluesky layout without the `/profile` segment:
+ * `/@:handle[/(post|lists)/:rkey]`. Its router only accepts an actor segment
+ * that starts with `@` or `did:`, so `/did:plc:…` is a profile too (Twinkl's
+ * own "My Page" links take that form) and any other first segment is an app
+ * route such as `/explore`, not an account.
+ */
+function matchTwinkl(host: string, parts: string[]): ReverseMatch | null {
+  if (host !== 'twinkl.social') return null;
+
+  const actor = parts[0];
+  if (!actor || !(actor.startsWith('@') || actor.startsWith('did:'))) return null;
+  const handle = actor.startsWith('@') ? actor.slice(1) : actor;
+  if (!handle) return null;
+  const did = handle.startsWith('did:') ? handle : undefined;
+
+  if (parts[1] === 'post' && parts[2]) {
+    return {
+      source: 'twinkl',
+      parsed: {
+        type: 'post',
+        uri: `at://${handle}/app.bsky.feed.post/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.post',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  if (parts[1] === 'lists' && parts[2]) {
+    return {
+      source: 'twinkl',
+      parsed: {
+        type: 'list',
+        uri: `at://${handle}/app.bsky.graph.list/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.graph.list',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  return {
+    source: 'twinkl',
+    parsed: { type: 'profile', uri: `at://${handle}`, handle, did },
   };
 }
 
@@ -703,6 +754,7 @@ export function matchSupportedUrl(url: URL): ReverseMatch | null {
   return (
     matchAturi(host, parts) ||
     matchBlueskyFamily(host, parts) ||
+    matchTwinkl(host, parts) ||
     matchPinksky(host, parts, search) ||
     matchLeaflet(host, parts) ||
     matchTangled(host, parts) ||
@@ -770,6 +822,7 @@ export function parseAtUri(uri: string): ReverseMatch | null {
 export const SUPPORTED_HOSTS: string[] = [
   'aturi.to',
   ...BLUESKY_FAMILY.flatMap(e => e.hosts),
+  'twinkl.social',
   'pinkleap.app',
   'leaflet.pub',
   'tangled.org',

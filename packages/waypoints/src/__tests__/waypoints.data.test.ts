@@ -63,6 +63,25 @@ describe('getUrl', () => {
     expect(url).toBe('https://lea.ac/profile/alice.bsky.social/post/abc');
   });
 
+  // Twinkl writes the actor as `@<handle>` with no `/profile` segment, so it
+  // cannot share the table above.
+  it.each([
+    [undefined, undefined, 'https://twinkl.social/@alice.bsky.social'],
+    ['app.bsky.feed.post', 'abc', 'https://twinkl.social/@alice.bsky.social/post/abc'],
+    ['app.bsky.graph.list', 'abc', 'https://twinkl.social/@alice.bsky.social/lists/abc'],
+    ['com.example.thing', 'abc', 'https://twinkl.social/@alice.bsky.social'],
+  ])('builds a twinkl url for %s', (collection, rkey, expected) => {
+    expect(
+      WAYPOINT_DESTINATIONS_DATA.twinkl.getUrl('alice.bsky.social', collection, rkey),
+    ).toBe(expected);
+  });
+
+  it('prefixes a DID with @ on twinkl, which resolves it like a handle', () => {
+    expect(
+      WAYPOINT_DESTINATIONS_DATA.twinkl.getUrl('did:plc:xyz', 'app.bsky.feed.post', 'abc'),
+    ).toBe('https://twinkl.social/@did:plc:xyz/post/abc');
+  });
+
   it.each([['reddwarf'], ['lea']])(
     'does not advertise list support for %s, which has no list route',
     id => {
@@ -136,7 +155,7 @@ describe('compose intents', () => {
   });
 
   it('returns null for clients with no confirmed intent route', () => {
-    for (const id of ['bluepy', 'reddwarf', 'pinksky', 'pdsls', 'leaflet']) {
+    for (const id of ['bluepy', 'reddwarf', 'twinkl', 'pinksky', 'pdsls', 'leaflet']) {
       const waypoint = WAYPOINT_DESTINATIONS_DATA[id];
       expect(supportsComposeIntent(waypoint)).toBe(false);
       expect(getComposeIntentUrl(waypoint, 'hi')).toBeNull();

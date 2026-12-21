@@ -403,6 +403,7 @@ public enum WaypointCatalog {
         "deer",
         "lea",
         "northsky",
+        "twinkl",
     ]
 
     /// `getWaypointCountData`.
@@ -909,6 +910,36 @@ public enum WaypointCatalog {
             // No `list`: `/lists/:rkey` 404s on lea.ac.
             supportedTypes: [.post, .profile, .record],
             category: "blueskyClients",
+            redirectCompat: [.blueskySocial],
+            expectedCollections: ["app.bsky."]
+        ),
+
+        Waypoint(
+            id: "twinkl",
+            name: "Twinkl",
+            describe: { collection in
+                if collection == "app.bsky.feed.post" { return "View post on twinkl.social" }
+                if collection == "app.bsky.graph.list" { return "View list on twinkl.social" }
+                return "View profile on twinkl.social"
+            },
+            // Twinkl drops `/profile` and writes the actor as `@<handle>`; its
+            // router takes `@did:plc:…` as readily as a handle, so the `@`
+            // always goes on.
+            url: { handle, collection, rkey, _ in
+                if let collection, let rkey {
+                    if collection == "app.bsky.feed.post" {
+                        return "https://twinkl.social/@\(handle)/post/\(rkey)"
+                    }
+                    if collection == "app.bsky.graph.list" {
+                        return "https://twinkl.social/@\(handle)/lists/\(rkey)"
+                    }
+                    return "https://twinkl.social/@\(handle)"
+                }
+                return "https://twinkl.social/@\(handle)"
+            },
+            supportedTypes: [.post, .profile, .list, .record],
+            category: "blueskyClients",
+            // No compose intent: `/intent/compose` 404s on twinkl.social.
             redirectCompat: [.blueskySocial],
             expectedCollections: ["app.bsky."]
         ),

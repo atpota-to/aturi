@@ -98,6 +98,38 @@ function sourceRecipes(sourceId: SourceApp | string): SourceRecipe[] {
       ];
     }
 
+    case 'twinkl': {
+      // Twinkl's actor segment is `@<handle>` or a bare DID (`/did:plc:…`,
+      // the form its "My Page" links take), and nothing else. RE2 has no
+      // lookahead to fold both into one capture without also catching app
+      // routes like `/explore`, so each form gets its own set of recipes.
+      // `@did:plc:…` falls under the `@` form and captures the bare DID.
+      const host = escapeHost(HOST_BY_SOURCE.twinkl);
+      return [
+        { base: `^https://${host}/@([^/?#]+)`, form: 'handle' },
+        { base: `^https://${host}/(did:[^/?#]+)`, form: 'did' },
+      ].flatMap(({ base, form }): SourceRecipe[] => [
+        {
+          regexFilter: `${base}/post/([^/?#]+).*`,
+          capturesLabel: `twinkl:${form}:post`,
+          tokens: { handle: 1, rkey: 2 },
+          type: 'post',
+        },
+        {
+          regexFilter: `${base}/lists/([^/?#]+).*`,
+          capturesLabel: `twinkl:${form}:list`,
+          tokens: { handle: 1, rkey: 2 },
+          type: 'list',
+        },
+        {
+          regexFilter: `${base}/?$`,
+          capturesLabel: `twinkl:${form}:profile`,
+          tokens: { handle: 1 },
+          type: 'profile',
+        },
+      ]);
+    }
+
     case 'pinksky': {
       return [
         {
@@ -242,6 +274,7 @@ const HOST_BY_SOURCE: Record<SourceApp, string> = {
   witchsky: 'witchsky.app',
   deer: 'deer.social',
   northsky: 'northsky.app',
+  twinkl: 'twinkl.social',
   mu: 'mu.social',
   anisota: 'anisota.net',
   pinksky: 'pinkleap.app',
@@ -558,6 +591,7 @@ const ALL_KNOWN_SOURCES: SourceApp[] = [
   'deer',
   'mu',
   'northsky',
+  'twinkl',
   'anisota',
   'pinksky',
   'leaflet',

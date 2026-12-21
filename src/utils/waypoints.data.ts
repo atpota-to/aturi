@@ -414,6 +414,38 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     expectedCollections: ['app.bsky.'],
   },
 
+  twinkl: {
+    id: 'twinkl',
+    name: 'Twinkl',
+    description: (collection) => {
+      if (collection === 'app.bsky.feed.post') return 'View post on twinkl.social';
+      if (collection === 'app.bsky.graph.list') return 'View list on twinkl.social';
+      return 'View profile on twinkl.social';
+    },
+    // Twinkl drops the `/profile` segment and marks the actor with `@` instead:
+    // `/@:handle`, `/@:handle/post/:rkey`, `/@:handle/lists/:rkey`. Its router
+    // only takes an actor segment that starts with `@` or `did:`, so a bare
+    // handle (`/alice.bsky.social`) 404s, while `@did:plc:…` resolves like any
+    // other actor. Always prefixing `@` therefore works for handles and DIDs.
+    getUrl: (handle, collection, rkey) => {
+      if (collection && rkey) {
+        if (collection === 'app.bsky.feed.post') {
+          return `https://twinkl.social/@${handle}/post/${rkey}`;
+        }
+        if (collection === 'app.bsky.graph.list') {
+          return `https://twinkl.social/@${handle}/lists/${rkey}`;
+        }
+        return `https://twinkl.social/@${handle}`;
+      }
+      return `https://twinkl.social/@${handle}`;
+    },
+    supportedTypes: ['post', 'profile', 'list', 'record'],
+    category: 'blueskyClients',
+    // No `composeIntent`: Twinkl has no `/intent/compose` route (it 404s).
+    redirectCompat: ['bluesky-social'],
+    expectedCollections: ['app.bsky.'],
+  },
+
   leaflet: {
     id: 'leaflet',
     name: 'Leaflet',
@@ -918,6 +950,7 @@ export const WAYPOINT_ORDER = [
   'deer',
   'lea',
   'northsky',
+  'twinkl',
 ];
 
 export function getWaypointDataForType(type: WaypointType): WaypointData[] {

@@ -84,6 +84,39 @@ final class ReverseParsersTests: XCTestCase {
         XCTAssertEqual(m?.parsed.rkey, "3k7abc")
     }
 
+    // Twinkl is the Bluesky layout without `/profile`, with the actor written
+    // `@<handle>` or as a bare DID.
+    func testParsesTwinklActorForms() throws {
+        let profile = try match("https://twinkl.social/@alice.bsky.social")
+        XCTAssertEqual(profile?.source, .twinkl)
+        XCTAssertEqual(profile?.parsed.type, .profile)
+        XCTAssertEqual(profile?.parsed.uri, "at://alice.bsky.social")
+
+        let didProfile = try match("https://twinkl.social/did:plc:xyz")
+        XCTAssertEqual(didProfile?.source, .twinkl)
+        XCTAssertEqual(didProfile?.parsed.did, "did:plc:xyz")
+
+        let post = try match("https://twinkl.social/@alice.bsky.social/post/abc")
+        XCTAssertEqual(post?.parsed.type, .post)
+        XCTAssertEqual(post?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.post/abc")
+
+        let didPost = try match("https://twinkl.social/@did:plc:xyz/post/abc")
+        XCTAssertEqual(didPost?.parsed.handle, "did:plc:xyz", "the @ is stripped from an @did actor")
+        XCTAssertEqual(didPost?.parsed.did, "did:plc:xyz")
+
+        let list = try match("https://twinkl.social/did:plc:xyz/lists/abc")
+        XCTAssertEqual(list?.parsed.type, .list)
+        XCTAssertEqual(list?.parsed.uri, "at://did:plc:xyz/app.bsky.graph.list/abc")
+    }
+
+    func testIgnoresTwinklAppRoutesAndTheProfileShape() throws {
+        XCTAssertNil(try match("https://twinkl.social/"))
+        XCTAssertNil(try match("https://twinkl.social/explore"))
+        XCTAssertNil(try match("https://twinkl.social/alice.bsky.social"))
+        XCTAssertNil(try match("https://twinkl.social/profile/alice.bsky.social"))
+        XCTAssertNil(try match("https://twinkl.social/@"))
+    }
+
     func testParsesEachBlueskyFamilyProfile() throws {
         let cases: [(host: String, source: SourceApp)] = [
             ("reddwarf.app", .reddwarf),
@@ -511,6 +544,7 @@ final class ReverseParsersTests: XCTestCase {
             "northsky.app",
             "mu.social",
             "anisota.net",
+            "twinkl.social",
             "pinkleap.app",
             "leaflet.pub",
             "tangled.org",
@@ -613,7 +647,7 @@ final class ReverseParsersTests: XCTestCase {
             XCTAssertEqual(source.waypointId, source.rawValue)
             XCTAssertNotNil(WaypointCatalog.all[source.rawValue], "\(source.rawValue) is not a WaypointCatalog id")
         }
-        XCTAssertEqual(SourceApp.allCases.count, 30)
+        XCTAssertEqual(SourceApp.allCases.count, 31)
     }
 
     func testReverseMatchEquality() throws {

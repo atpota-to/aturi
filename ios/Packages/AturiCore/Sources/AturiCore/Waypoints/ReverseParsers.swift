@@ -22,6 +22,7 @@ public enum SourceApp: String, Codable, CaseIterable, Sendable, Hashable {
     case witchsky
     case deer
     case northsky
+    case twinkl
     case mu
     case anisota
     case pinksky
@@ -97,6 +98,7 @@ private let reverseSubdomainHosts: [String] = reverseBlueskyFamily
 public let supportedHosts: [String] = ["aturi.to"]
     + reverseBlueskyFamily.flatMap { $0.hosts }
     + [
+        "twinkl.social",
         "pinkleap.app",
         "leaflet.pub",
         "tangled.org",
@@ -227,6 +229,28 @@ private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegme
     }
 
     return reverseProfileMatch(entry.source, handle: handle)
+}
+
+/// Twinkl uses the Bluesky layout without the `/profile` segment:
+/// `/@:handle[/(post|lists)/:rkey]`. Its router only accepts an actor segment
+/// that starts with `@` or `did:`, so `/did:plc:…` is a profile too (Twinkl's
+/// own "My Page" links take that form) and any other first segment is an app
+/// route such as `/explore`, not an account.
+private func matchReverseTwinkl(_ host: String, _ parts: ReversePathSegments) -> ReverseMatch? {
+    guard host == "twinkl.social", let actor = parts[0] else { return nil }
+    guard actor.hasPrefix("@") || actor.hasPrefix("did:") else { return nil }
+    let handle = actor.hasPrefix("@") ? String(actor.dropFirst()) : actor
+    guard !handle.isEmpty else { return nil }
+
+    if parts[1] == "post", let rkey = parts[2] {
+        return reverseRecordMatch(.twinkl, handle: handle, collection: "app.bsky.feed.post", rkey: rkey)
+    }
+
+    if parts[1] == "lists", let rkey = parts[2] {
+        return reverseRecordMatch(.twinkl, handle: handle, collection: "app.bsky.graph.list", rkey: rkey)
+    }
+
+    return reverseProfileMatch(.twinkl, handle: handle)
 }
 
 /// `URLSearchParams.get`: the first value under `name`, decoded as a form
@@ -518,6 +542,7 @@ public func matchSupportedUrl(_ url: URL) -> ReverseMatch? {
     let matchers: [() -> ReverseMatch?] = [
         { matchReverseAturi(host, parts) },
         { matchReverseBlueskyFamily(host, parts) },
+        { matchReverseTwinkl(host, parts) },
         { matchReversePinksky(host, parts, url) },
         { matchReverseLeaflet(host, parts) },
         { matchReverseTangled(host, parts) },

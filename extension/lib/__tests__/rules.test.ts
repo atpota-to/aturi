@@ -177,6 +177,38 @@ describe('buildRules', () => {
     );
   });
 
+  it('writes the twinkl actor as @handle when twinkl is the destination', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'twinkl' },
+    }));
+    const fromBsky = (shape: string) => rules.find(r =>
+      r.condition.regexFilter === `^https://bsky\\.app/profile/([^/?#]+)${shape}`
+    )?.action.redirect?.regexSubstitution;
+    expect(fromBsky('/post/([^/?#]+).*')).toBe('https://twinkl.social/@\\1/post/\\2');
+    expect(fromBsky('/lists/([^/?#]+).*')).toBe('https://twinkl.social/@\\1/lists/\\2');
+    expect(fromBsky('/?$')).toBe('https://twinkl.social/@\\1');
+  });
+
+  it('reads both twinkl actor forms when twinkl is the source', () => {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      defaults: { twinkl: { post: 'bluesky', profile: 'bluesky' } },
+    }));
+    const filters = rules.map(r => r.condition.regexFilter);
+    expect(filters).toContain('^https://twinkl\\.social/@([^/?#]+)/post/([^/?#]+).*');
+    expect(filters).toContain('^https://twinkl\\.social/(did:[^/?#]+)/post/([^/?#]+).*');
+    expect(filters).toContain('^https://twinkl\\.social/@([^/?#]+)/?$');
+    expect(filters).toContain('^https://twinkl\\.social/(did:[^/?#]+)/?$');
+    for (const rule of rules) {
+      expect(rule.action.redirect?.regexSubstitution).toMatch(/^https:\/\/bsky\.app\/profile\/\\1/);
+    }
+    // App routes such as /explore are not actors, so no rule may match them.
+    for (const filter of filters) {
+      expect(new RegExp(filter!).test('https://twinkl.social/explore')).toBe(false);
+    }
+  });
+
   it('emits no rule at all rather than one that drops the record', () => {
     // Red Dwarf has no list route, so a bsky list must stay on bsky.app.
     const rules = buildRules(prefs({

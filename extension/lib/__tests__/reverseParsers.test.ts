@@ -48,6 +48,53 @@ describe('matchSupportedUrl - Bluesky family', () => {
   });
 });
 
+describe('matchSupportedUrl - Twinkl', () => {
+  // Twinkl is the Bluesky layout without `/profile`, with the actor written
+  // `@<handle>` or as a bare DID.
+  it('parses an @handle profile', () => {
+    const m = match('https://twinkl.social/@alice.bsky.social');
+    expect(m?.source).toBe('twinkl');
+    expect(m?.parsed.type).toBe('profile');
+    expect(m?.parsed.handle).toBe('alice.bsky.social');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social');
+  });
+
+  it('parses a bare DID profile', () => {
+    const m = match('https://twinkl.social/did:plc:xyz');
+    expect(m?.source).toBe('twinkl');
+    expect(m?.parsed.type).toBe('profile');
+    expect(m?.parsed.did).toBe('did:plc:xyz');
+  });
+
+  it('parses a post', () => {
+    const m = match('https://twinkl.social/@alice.bsky.social/post/abc');
+    expect(m?.source).toBe('twinkl');
+    expect(m?.parsed.type).toBe('post');
+    expect(m?.parsed.uri).toBe('at://alice.bsky.social/app.bsky.feed.post/abc');
+  });
+
+  it('strips the @ from an @did post', () => {
+    const m = match('https://twinkl.social/@did:plc:xyz/post/abc');
+    expect(m?.parsed.handle).toBe('did:plc:xyz');
+    expect(m?.parsed.did).toBe('did:plc:xyz');
+  });
+
+  it('parses a list', () => {
+    const m = match('https://twinkl.social/did:plc:xyz/lists/abc');
+    expect(m?.source).toBe('twinkl');
+    expect(m?.parsed.type).toBe('list');
+    expect(m?.parsed.uri).toBe('at://did:plc:xyz/app.bsky.graph.list/abc');
+  });
+
+  it('ignores app routes and the Bluesky /profile shape', () => {
+    expect(match('https://twinkl.social/')).toBeNull();
+    expect(match('https://twinkl.social/explore')).toBeNull();
+    expect(match('https://twinkl.social/alice.bsky.social')).toBeNull();
+    expect(match('https://twinkl.social/profile/alice.bsky.social')).toBeNull();
+    expect(match('https://twinkl.social/@')).toBeNull();
+  });
+});
+
 describe('matchSupportedUrl - other apps', () => {
   it('parses pdsls.dev at-uri', () => {
     const m = match('https://pdsls.dev/at://did:plc:xyz/app.bsky.feed.post/rk123');

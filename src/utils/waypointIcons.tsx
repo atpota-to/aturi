@@ -82,6 +82,25 @@ export const NorthskySVG = () => (
   </svg>
 );
 
+// Twinkl's mark is a faceted pink star with a dark outline. The facets are
+// shaded by opacity rather than by the shipped pinks, so the gem reads in
+// either theme: the darkest facets paint solid and the palest at 0.35.
+export const TwinklSVG = () => (
+  <svg width="24" height="24" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+    <path d="M15 2.5L19.6 11.5L29.7 11L22.6 18.2L26.2 27.7L17.2 23.1L9.2 29.5L10.8 19.4L2.3 13.9L12.3 12.3z" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
+    <path d="M16.5 16.9L15 2.5L19.6 11.5z" fill="currentColor" opacity="0.7" />
+    <path d="M16.5 16.9L19.6 11.5L29.7 11z" fill="currentColor" opacity="0.35" />
+    <path d="M16.5 16.9L29.7 11L22.6 18.2z" fill="currentColor" />
+    <path d="M16.5 16.9L22.6 18.2L26.2 27.7z" fill="currentColor" opacity="0.7" />
+    <path d="M16.5 16.9L26.2 27.7L17.2 23.1z" fill="currentColor" opacity="0.7" />
+    <path d="M16.5 16.9L17.2 23.1L9.2 29.5z" fill="currentColor" />
+    <path d="M16.5 16.9L9.2 29.5L10.8 19.4z" fill="currentColor" opacity="0.35" />
+    <path d="M16.5 16.9L10.8 19.4L2.3 13.9z" fill="currentColor" opacity="0.7" />
+    <path d="M16.5 16.9L2.3 13.9L12.3 12.3z" fill="currentColor" opacity="0.35" />
+    <path d="M16.5 16.9L12.3 12.3L15 2.5z" fill="currentColor" opacity="0.35" />
+  </svg>
+);
+
 export const RedDwarfSVG = () => (
   <svg fill="none" viewBox="0 0 24 24" width="24" height="24">
     <path fill="currentColor" d="M12.001 0A12 12 0 1 0 24 11.999A12.01 12.01 0 0 0 12.001 0m0 2.464a9.53 9.53 0 0 1 9.514 8.889a9.5 9.5 0 0 1-.863 4.649H3.35a9.53 9.53 0 0 1 .616-9.14a9.53 9.53 0 0 1 8.036-4.398" />
@@ -309,6 +328,7 @@ export const WAYPOINT_ICONS: Record<string, ReactNode> = {
   deer: <DeerSVG />,
   mu: <MuSVG />,
   northsky: <NorthskySVG />,
+  twinkl: <TwinklSVG />,
   tangled: <TangledSVG />,
   pinksky: <PinskySVG />,
   margin: <MarginSVG />,

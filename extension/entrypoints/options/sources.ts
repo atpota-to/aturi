@@ -17,6 +17,7 @@ export const SOURCE_APPS: SourceDescriptor[] = [
   { id: 'mu', name: 'Mu', host: 'mu.social' },
   { id: 'deer', name: 'Deer', host: 'deer.social' },
   { id: 'northsky', name: 'Northsky', host: 'northsky.app' },
+  { id: 'twinkl', name: 'Twinkl', host: 'twinkl.social' },
   { id: 'anisota', name: 'Anisota', host: 'anisota.net' },
   { id: 'pinksky', name: 'Pinkleap', host: 'pinkleap.app' },
   { id: 'leaflet', name: 'Leaflet', host: 'leaflet.pub' },
