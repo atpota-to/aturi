@@ -238,6 +238,24 @@ describe('buildTabScopeRules', () => {
     );
     expect(rules).toEqual([]);
   });
+
+  it('chunks large host sets so no single regexFilter exceeds Chromium RE2 limits', () => {
+    const p = prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    });
+    const rules = buildTabScopeRules(p, new Map<number, TabScope>([[42, scope({ paused: true })]]));
+    expect(rules.length).toBeGreaterThan(1);
+    const ids = rules.map(r => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every(isTabScopeRuleId)).toBe(true);
+    expect(rules.every(r => r.condition.tabIds?.[0] === 42)).toBe(true);
+    const regexes = rules.map(r => new RegExp(r.condition.regexFilter!));
+    for (const host of allSourceHosts(p)) {
+      expect(regexes.some(re => re.test(`https://${host}/profile/alice.test`))).toBe(true);
+    }
+    expect(regexes.some(re => re.test('https://parfait.social/alice.test'))).toBe(false);
+  });
 });
 
 describe('session rule id ranges', () => {

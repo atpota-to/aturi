@@ -69,6 +69,18 @@ export const LeaSVG = () => (
   </svg>
 );
 
+// Parfait's mark is three layered bands clipped to a circle (from
+// parfait.social/favicon.svg). Rendered as three clip-free paths in
+// currentColor so the mark adapts to light/dark themes and iOS template
+// rendering without an outer square filling solid.
+export const ParfaitSVG = () => (
+  <svg width="24" height="24" viewBox="4 4 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M 6.835 12 A 10 10 0 0 1 25.165 12 Z" />
+    <path d="M 6.202 14 H 25.798 A 10 10 0 0 1 25.798 18 H 6.202 A 10 10 0 0 1 6.202 14 Z" />
+    <path d="M 25.165 20 A 10 10 0 0 1 6.835 20 Z" />
+  </svg>
+);
+
 // Northsky's mark is four aurora bands over a mountain ridge, clipped to a
 // circle. The shipped logo paints all four with one teal-to-violet gradient;
 // they collapse to currentColor here, which the bands survive because the gaps
@@ -309,6 +321,7 @@ export const WAYPOINT_ICONS: Record<string, ReactNode> = {
   deer: <DeerSVG />,
   mu: <MuSVG />,
   northsky: <NorthskySVG />,
+  parfait: <ParfaitSVG />,
   tangled: <TangledSVG />,
   pinksky: <PinskySVG />,
   margin: <MarginSVG />,

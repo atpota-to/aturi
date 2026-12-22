@@ -403,6 +403,7 @@ public enum WaypointCatalog {
         "deer",
         "lea",
         "northsky",
+        "parfait",
     ]
 
     /// `getWaypointCountData`.
@@ -1079,6 +1080,41 @@ public enum WaypointCatalog {
             supportedTypes: [.post, .profile, .list, .record],
             category: "blueskyForks",
             composeIntent: socialAppComposeIntent("https://mu.social"),
+            redirectCompat: [.blueskySocial],
+            expectedCollections: ["app.bsky."]
+        ),
+
+        Waypoint(
+            id: "parfait",
+            name: "Parfait",
+            describe: { collection in
+                if collection == "app.bsky.feed.post" { return "View post on parfait.social" }
+                if collection == "app.bsky.graph.list" { return "View list on parfait.social" }
+                if collection == "app.bsky.feed.generator" { return "View feed on parfait.social" }
+                if collection == "app.bsky.graph.starterpack" { return "View starter pack on parfait.social" }
+                return "View profile on parfait.social"
+            },
+            url: { handle, collection, rkey, _ in
+                if let collection, let rkey {
+                    if collection == "app.bsky.feed.post" {
+                        return "https://parfait.social/\(handle)/post/\(rkey)"
+                    }
+                    if collection == "app.bsky.graph.list" {
+                        return "https://parfait.social/\(handle)/lists/\(rkey)"
+                    }
+                    if collection == "app.bsky.feed.generator" {
+                        return "https://parfait.social/\(handle)/feed/\(rkey)"
+                    }
+                    if collection == "app.bsky.graph.starterpack" {
+                        return "https://parfait.social/starter-pack/\(handle)/\(rkey)"
+                    }
+                    return "https://parfait.social/\(handle)"
+                }
+                return "https://parfait.social/\(handle)"
+            },
+            supportedTypes: [.post, .profile, .list, .record],
+            category: "blueskyClients",
+            // No compose intent: parfait.social has no `/intent/compose` route.
             redirectCompat: [.blueskySocial],
             expectedCollections: ["app.bsky."]
         ),

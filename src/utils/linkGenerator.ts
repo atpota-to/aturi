@@ -3,6 +3,7 @@
  */
 
 import { resolveHandleToDid } from './didResolver';
+import { matchSupportedUrl } from './reverseParsers';
 
 interface AtUriComponents {
   identifier: string; // DID or handle
@@ -117,6 +118,13 @@ export function extractAtUriComponents(input: string): AtUriComponents | null {
     
     // Specific domain patterns (for non-AT-URI-like paths)
     
+    if (hostname === 'parfait.social' || hostname === 'www.parfait.social') {
+      const match = matchSupportedUrl(url);
+      if (!match) return null;
+      const { handle, collection, rkey } = match.parsed;
+      return { identifier: handle, collection, rkey };
+    }
+
     // Standard /profile/identifier format (bsky.app, blacksky.community, anisota.net, 
     // reddwarf.app, witchsky.app, deer.social)
     if (pathname.startsWith('/profile/')) {

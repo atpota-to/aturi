@@ -73,6 +73,35 @@ function sourceRecipes(sourceId: SourceApp | string): SourceRecipe[] {
       ];
     }
 
+    case 'parfait': {
+      const host = HOST_BY_SOURCE.parfait;
+      // Parfait serves actor pages at the root (`/:actor/...`) alongside app
+      // pages (`/following`, `/settings`, `/search`, etc.), and also strips a
+      // leading `/profile/` on incoming links. Requiring a dot or `did:` prefix
+      // matches Parfait's own actor check so app routes are never redirected.
+      const base = `^https://${escapeHost(host)}(?:/profile)?/((?:did:[^/?#]+|[^/?#.]+\\.[^/?#]+))`;
+      return [
+        {
+          regexFilter: `${base}/post/([^/?#]+).*`,
+          capturesLabel: 'parfait:post',
+          tokens: { handle: 1, collection: -1, rkey: 2 },
+          type: 'post',
+        },
+        {
+          regexFilter: `${base}/lists/([^/?#]+).*`,
+          capturesLabel: 'parfait:list',
+          tokens: { handle: 1, collection: -1, rkey: 2 },
+          type: 'list',
+        },
+        {
+          regexFilter: `${base}/?$`,
+          capturesLabel: 'parfait:profile',
+          tokens: { handle: 1 },
+          type: 'profile',
+        },
+      ];
+    }
+
     case 'bluepy': {
       const host = HOST_BY_SOURCE.bluepy;
       const base = `^https://${escapeHost(host)}/at:/+([^/?#]+)`;
@@ -242,6 +271,7 @@ const HOST_BY_SOURCE: Record<SourceApp, string> = {
   witchsky: 'witchsky.app',
   deer: 'deer.social',
   northsky: 'northsky.app',
+  parfait: 'parfait.social',
   mu: 'mu.social',
   anisota: 'anisota.net',
   pinksky: 'pinkleap.app',
@@ -558,6 +588,7 @@ const ALL_KNOWN_SOURCES: SourceApp[] = [
   'deer',
   'mu',
   'northsky',
+  'parfait',
   'anisota',
   'pinksky',
   'leaflet',

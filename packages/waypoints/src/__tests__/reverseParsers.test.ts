@@ -62,6 +62,34 @@ describe('matchSupportedUrl - Bluesky family', () => {
   });
 });
 
+describe('matchSupportedUrl - Parfait', () => {
+  it('parses parfait.social profile, post, list, feed, and starter pack', () => {
+    expect(isSupportedHost('parfait.social')).toBe(true);
+    expect(match('https://parfait.social/alice.bsky.social')).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'profile', handle: 'alice.bsky.social' },
+    });
+    expect(match('https://parfait.social/alice.bsky.social/post/abc')).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'post', collection: 'app.bsky.feed.post', rkey: 'abc' },
+    });
+    expect(match('https://parfait.social/alice.bsky.social/lists/abc')).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'list', collection: 'app.bsky.graph.list', rkey: 'abc' },
+    });
+    expect(match('https://parfait.social/alice.bsky.social/feed/abc')).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'record', collection: 'app.bsky.feed.generator', rkey: 'abc' },
+    });
+    expect(match('https://parfait.social/starter-pack/alice.bsky.social/abc')).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'record', collection: 'app.bsky.graph.starterpack', rkey: 'abc' },
+    });
+    expect(match('https://parfait.social/following')).toBeNull();
+    expect(match('https://parfait.social/settings')).toBeNull();
+  });
+});
+
 describe('matchSupportedUrl - other apps', () => {
   it('parses pdsls.dev at-uri', () => {
     const m = match('https://pdsls.dev/at://did:plc:xyz/app.bsky.feed.post/rk123');

@@ -165,6 +165,16 @@ export function hostsForScope(prefs: Prefs, scope: TabScope): string[] {
 }
 
 /**
+ * Maximum number of hostnames joined into one `regexFilter` alternation.
+ * Chromium's DNR compiles each regex with RE2 under a 2 KB DFA memory cap;
+ * joining all 11+ Bluesky-family source hosts into a single alternation
+ * crosses that limit and causes `updateSessionRules` to reject the whole
+ * batch. Chunking keeps every rule well below the cap while preserving
+ * exact host-boundary matching.
+ */
+export const MAX_HOSTS_PER_TAB_SCOPE_RULE = 4;
+
+/**
  * Compile the whole tab-scope rule set. Ids are handed out from
  * `TAB_SCOPE_ID_MIN` in iteration order; because the background replaces the
  * entire range on every change, ids only need to be unique within one batch.
@@ -177,11 +187,15 @@ export function buildTabScopeRules(
   let id = TAB_SCOPE_ID_MIN;
 
   for (const [tabId, scope] of scopes) {
-    if (id > TAB_SCOPE_ID_MAX) break;
-    const rule = buildTabScopeRule(hostsForScope(prefs, scope), tabId, id);
-    if (!rule) continue;
-    rules.push(rule);
-    id++;
+    const hosts = hostsForScope(prefs, scope);
+    for (let i = 0; i < hosts.length; i += MAX_HOSTS_PER_TAB_SCOPE_RULE) {
+      if (id > TAB_SCOPE_ID_MAX) return rules;
+      const chunk = hosts.slice(i, i + MAX_HOSTS_PER_TAB_SCOPE_RULE);
+      const rule = buildTabScopeRule(chunk, tabId, id);
+      if (!rule) continue;
+      rules.push(rule);
+      id++;
+    }
   }
 
   return rules;

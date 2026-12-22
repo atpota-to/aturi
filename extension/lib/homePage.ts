@@ -21,6 +21,7 @@ const BUILTIN_HOME: Record<string, string> = {
   witchsky: 'https://witchsky.app/',
   deer: 'https://deer.social/',
   northsky: 'https://northsky.app/',
+  parfait: 'https://parfait.social/',
   mu: 'https://mu.social/',
   tangled: 'https://tangled.org/',
   pinksky: 'https://pinkleap.app/',

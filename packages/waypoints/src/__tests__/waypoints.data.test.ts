@@ -63,6 +63,23 @@ describe('getUrl', () => {
     expect(url).toBe('https://lea.ac/profile/alice.bsky.social/post/abc');
   });
 
+  it('builds parfait profile, post, list, feed, and starter-pack urls', () => {
+    const parfait = WAYPOINT_DESTINATIONS_DATA.parfait;
+    expect(parfait.getUrl('alice.bsky.social')).toBe('https://parfait.social/alice.bsky.social');
+    expect(parfait.getUrl('alice.bsky.social', 'app.bsky.feed.post', 'abc')).toBe(
+      'https://parfait.social/alice.bsky.social/post/abc',
+    );
+    expect(parfait.getUrl('alice.bsky.social', 'app.bsky.graph.list', 'abc')).toBe(
+      'https://parfait.social/alice.bsky.social/lists/abc',
+    );
+    expect(parfait.getUrl('alice.bsky.social', 'app.bsky.feed.generator', 'abc')).toBe(
+      'https://parfait.social/alice.bsky.social/feed/abc',
+    );
+    expect(parfait.getUrl('alice.bsky.social', 'app.bsky.graph.starterpack', 'abc')).toBe(
+      'https://parfait.social/starter-pack/alice.bsky.social/abc',
+    );
+  });
+
   it.each([['reddwarf'], ['lea']])(
     'does not advertise list support for %s, which has no list route',
     id => {

@@ -22,6 +22,7 @@ public enum SourceApp: String, Codable, CaseIterable, Sendable, Hashable {
     case witchsky
     case deer
     case northsky
+    case parfait
     case mu
     case anisota
     case pinksky
@@ -97,6 +98,7 @@ private let reverseSubdomainHosts: [String] = reverseBlueskyFamily
 public let supportedHosts: [String] = ["aturi.to"]
     + reverseBlueskyFamily.flatMap { $0.hosts }
     + [
+        "parfait.social",
         "pinkleap.app",
         "leaflet.pub",
         "tangled.org",
@@ -227,6 +229,44 @@ private func matchReverseBlueskyFamily(_ host: String, _ parts: ReversePathSegme
     }
 
     return reverseProfileMatch(entry.source, handle: handle)
+}
+
+/// Parfait (parfait.social) serves its pages at the top level, optionally
+/// behind a `/profile/` prefix: `/:actor`, `/:actor/post/:rkey`,
+/// `/:actor/lists/:rkey`, `/:actor/feed/:rkey`, and starter packs at
+/// `/starter-pack/:actor/:rkey` (or `/start/:actor/:rkey`). The app's own
+/// pages share that level, so the actor segment must look like a handle (a
+/// dot) or a DID; anything else is not a page we can redirect.
+private func matchParfait(_ host: String, _ parts: ReversePathSegments) -> ReverseMatch? {
+    guard host == "parfait.social" else { return nil }
+
+    func isActor(_ segment: String) -> Bool {
+        segment.hasPrefix("did:") || segment.contains(".")
+    }
+
+    if parts[0] == "starter-pack" || parts[0] == "start" {
+        if let actor = parts[1], isActor(actor), let rkey = parts[2] {
+            return reverseRecordMatch(.parfait, handle: actor, collection: "app.bsky.graph.starterpack", rkey: rkey)
+        }
+    }
+
+    let raw = parts.segments
+    let p = raw.first == "profile" ? Array(raw.dropFirst()) : raw
+    guard let handle = p.first, isActor(handle) else { return nil }
+
+    if p.count >= 3, p[1] == "post" {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.feed.post", rkey: p[2])
+    }
+
+    if p.count >= 3, p[1] == "lists" {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.graph.list", rkey: p[2])
+    }
+
+    if p.count >= 3, p[1] == "feed" {
+        return reverseRecordMatch(.parfait, handle: handle, collection: "app.bsky.feed.generator", rkey: p[2])
+    }
+
+    return reverseProfileMatch(.parfait, handle: handle)
 }
 
 /// `URLSearchParams.get`: the first value under `name`, decoded as a form
@@ -518,6 +558,7 @@ public func matchSupportedUrl(_ url: URL) -> ReverseMatch? {
     let matchers: [() -> ReverseMatch?] = [
         { matchReverseAturi(host, parts) },
         { matchReverseBlueskyFamily(host, parts) },
+        { matchParfait(host, parts) },
         { matchReversePinksky(host, parts, url) },
         { matchReverseLeaflet(host, parts) },
         { matchReverseTangled(host, parts) },
