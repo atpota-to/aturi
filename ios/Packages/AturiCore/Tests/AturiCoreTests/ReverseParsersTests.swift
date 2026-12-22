@@ -118,6 +118,88 @@ final class ReverseParsersTests: XCTestCase {
         XCTAssertNil(try match("https://bsky.app/settings"))
     }
 
+    // MARK: matchSupportedUrl: Parfait
+
+    func testParsesParfaitRoutes() throws {
+        let profile = try match("https://parfait.social/alice.bsky.social")
+        XCTAssertEqual(profile?.source, .parfait)
+        XCTAssertEqual(profile?.parsed.type, .profile)
+        XCTAssertEqual(profile?.parsed.uri, "at://alice.bsky.social")
+
+        let post = try match("https://parfait.social/alice.bsky.social/post/abc")
+        XCTAssertEqual(post?.source, .parfait)
+        XCTAssertEqual(post?.parsed.type, .post)
+        XCTAssertEqual(post?.parsed.collection, "app.bsky.feed.post")
+        XCTAssertEqual(post?.parsed.rkey, "abc")
+        XCTAssertEqual(post?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.post/abc")
+
+        let read = try match("https://parfait.social/alice.bsky.social/post/abc/read")
+        XCTAssertEqual(read?.parsed.type, .post)
+        XCTAssertEqual(read?.parsed.rkey, "abc")
+        XCTAssertEqual(try match("https://parfait.social/alice.bsky.social/post/abc/edit-history")?.parsed.rkey, "abc")
+
+        let list = try match("https://parfait.social/alice.bsky.social/lists/abc")
+        XCTAssertEqual(list?.parsed.type, .list)
+        XCTAssertEqual(list?.parsed.collection, "app.bsky.graph.list")
+        XCTAssertEqual(list?.parsed.uri, "at://alice.bsky.social/app.bsky.graph.list/abc")
+
+        let feed = try match("https://parfait.social/alice.bsky.social/feed/abc")
+        XCTAssertEqual(feed?.source, .parfait)
+        XCTAssertEqual(feed?.parsed.type, .record)
+        XCTAssertEqual(feed?.parsed.collection, "app.bsky.feed.generator")
+        XCTAssertEqual(feed?.parsed.rkey, "abc")
+        XCTAssertEqual(feed?.parsed.uri, "at://alice.bsky.social/app.bsky.feed.generator/abc")
+    }
+
+    func testParsesParfaitStarterPacks() throws {
+        for prefix in ["starter-pack", "start"] {
+            let pack = try match("https://parfait.social/\(prefix)/alice.bsky.social/abc")
+            XCTAssertEqual(pack?.source, .parfait, prefix)
+            XCTAssertEqual(pack?.parsed.type, .record, prefix)
+            XCTAssertEqual(pack?.parsed.collection, "app.bsky.graph.starterpack", prefix)
+            XCTAssertEqual(pack?.parsed.rkey, "abc", prefix)
+            XCTAssertEqual(pack?.parsed.uri, "at://alice.bsky.social/app.bsky.graph.starterpack/abc", prefix)
+        }
+        let byDid = try match("https://parfait.social/starter-pack/did:plc:xyz/abc")
+        XCTAssertEqual(byDid?.parsed.did, "did:plc:xyz")
+        XCTAssertEqual(byDid?.parsed.uri, "at://did:plc:xyz/app.bsky.graph.starterpack/abc")
+    }
+
+    func testParsesParfaitProfilesWithAndWithoutTheProfilePrefix() throws {
+        let did = try match("https://parfait.social/did:plc:xyz")
+        XCTAssertEqual(did?.source, .parfait)
+        XCTAssertEqual(did?.parsed.type, .profile)
+        XCTAssertEqual(did?.parsed.did, "did:plc:xyz")
+
+        let prefixed = try match("https://parfait.social/profile/alice.bsky.social")
+        XCTAssertEqual(prefixed?.source, .parfait)
+        XCTAssertEqual(prefixed?.parsed.type, .profile)
+        XCTAssertEqual(prefixed?.parsed.handle, "alice.bsky.social")
+
+        let prefixedPost = try match("https://parfait.social/profile/alice.bsky.social/post/abc")
+        XCTAssertEqual(prefixedPost?.parsed.type, .post)
+        XCTAssertEqual(prefixedPost?.parsed.collection, "app.bsky.feed.post")
+        XCTAssertEqual(prefixedPost?.parsed.rkey, "abc")
+
+        // `www.` is stripped like every other supported host.
+        XCTAssertEqual(try match("https://www.parfait.social/alice.bsky.social/feed/abc")?.parsed.collection, "app.bsky.feed.generator")
+
+        // An actor subpage we do not model still names the account.
+        let followers = try match("https://parfait.social/alice.bsky.social/followers")
+        XCTAssertEqual(followers?.parsed.type, .profile)
+        XCTAssertEqual(followers?.parsed.uri, "at://alice.bsky.social")
+    }
+
+    func testIgnoresParfaitsOwnPages() throws {
+        for path in [
+            "", "following", "discover", "settings", "search", "notifications", "chat",
+            "login", "saved", "share", "compose", "profile/settings", "start/settings/key",
+            "starter-pack/create", "starter-pack/edit/abc", "starter-pack/alice.bsky.social",
+        ] {
+            XCTAssertNil(try match("https://parfait.social/\(path)"), path)
+        }
+    }
+
     // MARK: matchSupportedUrl: other apps
 
     func testParsesPdslsAtUri() throws {
@@ -511,6 +593,7 @@ final class ReverseParsersTests: XCTestCase {
             "northsky.app",
             "mu.social",
             "anisota.net",
+            "parfait.social",
             "pinkleap.app",
             "leaflet.pub",
             "tangled.org",
@@ -613,7 +696,7 @@ final class ReverseParsersTests: XCTestCase {
             XCTAssertEqual(source.waypointId, source.rawValue)
             XCTAssertNotNil(WaypointCatalog.all[source.rawValue], "\(source.rawValue) is not a WaypointCatalog id")
         }
-        XCTAssertEqual(SourceApp.allCases.count, 30)
+        XCTAssertEqual(SourceApp.allCases.count, 31)
     }
 
     func testReverseMatchEquality() throws {

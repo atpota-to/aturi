@@ -97,6 +97,57 @@ final class LinkGeneratorTests: XCTestCase {
         XCTAssertNil(extractAtUriComponents("https://bsky.app/profile/alice.test/post"))
     }
 
+    func testAcceptsParfaitRoutes() {
+        XCTAssertEqual(extractAtUriComponents("https://parfait.social/alice.test"), components("alice.test"))
+        XCTAssertEqual(extractAtUriComponents("https://www.parfait.social/alice.test"), components("alice.test"))
+        XCTAssertEqual(extractAtUriComponents("https://parfait.social/profile/alice.test/"), components("alice.test"))
+        XCTAssertEqual(extractAtUriComponents("https://parfait.social/did:plc:abc"), components("did:plc:abc"))
+        // An unknown actor subpage still names the account.
+        XCTAssertEqual(extractAtUriComponents("https://parfait.social/alice.test/followers"), components("alice.test"))
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/alice.test/post/3k7"),
+            components("alice.test", "app.bsky.feed.post", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/alice.test/lists/abc"),
+            components("alice.test", "app.bsky.graph.list", "abc")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/alice.test/feed/3k7"),
+            components("alice.test", "app.bsky.feed.generator", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/starter-pack/alice.test/3k7"),
+            components("alice.test", "app.bsky.graph.starterpack", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://www.parfait.social/start/did:plc:abc/3k7"),
+            components("did:plc:abc", "app.bsky.graph.starterpack", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/alice.test/post/3k7/read"),
+            components("alice.test", "app.bsky.feed.post", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/profile/alice.test/post/3k7"),
+            components("alice.test", "app.bsky.feed.post", "3k7")
+        )
+        XCTAssertEqual(
+            extractAtUriComponents("https://parfait.social/profile/alice.test/feed/3k7"),
+            components("alice.test", "app.bsky.feed.generator", "3k7")
+        )
+        // Parfait's own pages are not accounts.
+        XCTAssertNil(extractAtUriComponents("https://parfait.social/settings"))
+        XCTAssertNil(extractAtUriComponents("https://parfait.social/search"))
+        XCTAssertNil(extractAtUriComponents("https://parfait.social/profile/settings"))
+        XCTAssertNil(extractAtUriComponents("https://parfait.social/starter-pack/create"))
+        XCTAssertNil(extractAtUriComponents("https://parfait.social/start/settings/key"))
+        XCTAssertEqual(
+            convertToAturiLink("https://parfait.social/alice.test/post/3k7"),
+            "https://aturi.to/profile/alice.test/post/3k7"
+        )
+    }
+
     func testAcceptsLeafletMarginAndLegacyRoutes() {
         XCTAssertEqual(extractAtUriComponents("https://leaflet.pub/p/alice.test"), components("alice.test"))
         XCTAssertEqual(

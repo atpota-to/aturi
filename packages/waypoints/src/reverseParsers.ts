@@ -12,6 +12,7 @@ export type SourceApp =
   | 'witchsky'
   | 'deer'
   | 'northsky'
+  | 'parfait'
   | 'mu'
   | 'anisota'
   | 'pinksky'
@@ -85,6 +86,82 @@ function hostMatchesConfig(host: string, config: HostConfig): boolean {
   if (config.hosts.includes(host)) return true;
   if (!config.matchSubdomains) return false;
   return config.hosts.some(h => isSubdomainOf(host, h));
+}
+
+function matchParfait(host: string, parts: string[]): ReverseMatch | null {
+  if (host !== 'parfait.social') return null;
+
+  // Actors share the root with routes like /following and /settings.
+  const isActor = (s: string) => s.startsWith('did:') || s.includes('.');
+  if ((parts[0] === 'starter-pack' || parts[0] === 'start') && parts[1] && isActor(parts[1]) && parts[2]) {
+    const handle = parts[1];
+    const did = handle.startsWith('did:') ? handle : undefined;
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'record',
+        uri: `at://${handle}/app.bsky.graph.starterpack/${parts[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.graph.starterpack',
+        rkey: parts[2],
+      },
+    };
+  }
+
+  const p = parts[0] === 'profile' ? parts.slice(1) : parts;
+  const handle = p[0];
+  if (!handle || !isActor(handle)) return null;
+  const did = handle.startsWith('did:') ? handle : undefined;
+
+  if (p[1] === 'post' && p[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'post',
+        uri: `at://${handle}/app.bsky.feed.post/${p[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.post',
+        rkey: p[2],
+      },
+    };
+  }
+  if (p[1] === 'lists' && p[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'list',
+        uri: `at://${handle}/app.bsky.graph.list/${p[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.graph.list',
+        rkey: p[2],
+      },
+    };
+  }
+  if (p[1] === 'feed' && p[2]) {
+    return {
+      source: 'parfait',
+      parsed: {
+        type: 'record',
+        uri: `at://${handle}/app.bsky.feed.generator/${p[2]}`,
+        handle,
+        did,
+        collection: 'app.bsky.feed.generator',
+        rkey: p[2],
+      },
+    };
+  }
+  return {
+    source: 'parfait',
+    parsed: {
+      type: 'profile',
+      uri: `at://${handle}`,
+      handle,
+      did,
+    },
+  };
 }
 
 function matchBlueskyFamily(host: string, parts: string[]): ReverseMatch | null {
@@ -703,6 +780,7 @@ export function matchSupportedUrl(url: URL): ReverseMatch | null {
   return (
     matchAturi(host, parts) ||
     matchBlueskyFamily(host, parts) ||
+    matchParfait(host, parts) ||
     matchPinksky(host, parts, search) ||
     matchLeaflet(host, parts) ||
     matchTangled(host, parts) ||
@@ -770,6 +848,7 @@ export function parseAtUri(uri: string): ReverseMatch | null {
 export const SUPPORTED_HOSTS: string[] = [
   'aturi.to',
   ...BLUESKY_FAMILY.flatMap(e => e.hosts),
+  'parfait.social',
   'pinkleap.app',
   'leaflet.pub',
   'tangled.org',

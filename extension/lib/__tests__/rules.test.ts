@@ -329,3 +329,37 @@ describe('compat helpers', () => {
     expect(resolveRedirectFor(p, 'semble', 'profile')).toBe(null);
   });
 });
+
+describe('Parfait redirects', () => {
+  function redirects(source: string, destination: string, url: string) {
+    const rules = buildRules(prefs({
+      autoRedirect: true,
+      defaults: { [source]: { profile: destination, post: destination, list: destination } },
+    }));
+    return rules.flatMap(rule => {
+      const regex = new RegExp(rule.condition.regexFilter!);
+      if (!regex.test(url)) return [];
+      // DNR uses backslashes for capture references where JS uses dollar signs.
+      const substitution = rule.action.redirect!.regexSubstitution!.replaceAll('\\', '$');
+      return [url.replace(regex, substitution)];
+    });
+  }
+
+  it.each(['alice.test', 'alice.test/post/key', 'alice.test/lists/key', 'did:plc:xyz/post/key'])(
+    'redirects %s in both directions',
+    path => {
+      const bluesky = `https://bsky.app/profile/${path}`;
+      const parfait = `https://parfait.social/${path}`;
+      expect(redirects('bluesky', 'parfait', bluesky)).toEqual([parfait]);
+      expect(redirects('parfait', 'bluesky', parfait)).toEqual([bluesky]);
+      expect(redirects('parfait', 'bluesky', `https://parfait.social/profile/${path}`)).toEqual([bluesky]);
+    },
+  );
+
+  it.each(['following', 'settings', 'search', 'profile/settings', 'chat/post/key', 'saved/lists/key'])(
+    'does not redirect /%s',
+    path => {
+      expect(redirects('parfait', 'bluesky', `https://parfait.social/${path}`)).toEqual([]);
+    },
+  );
+});

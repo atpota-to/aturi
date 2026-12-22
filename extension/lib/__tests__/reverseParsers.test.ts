@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { extractAtUriComponents } from '@aturi/linkGenerator';
 import { matchSupportedUrl } from '@aturi/reverseParsers';
 
 function match(url: string) {
@@ -211,5 +212,51 @@ describe('space addresses are never reverse-matched', () => {
     const m = match('https://aturi.to/explore/did:plc:x/space.example.thing/abc');
     expect(m?.source).toBe('aturiExplore');
     expect(m?.parsed.collection).toBe('space.example.thing');
+  });
+});
+
+describe('Parfait links', () => {
+  it.each(['alice.test', 'profile/alice.test/', 'did:plc:xyz'])('parses profile %s', path => {
+    const handle = path.startsWith('did:') ? path : 'alice.test';
+    const url = `https://parfait.social/${path}`;
+    expect(match(url)).toMatchObject({
+      source: 'parfait',
+      parsed: { type: 'profile', handle, uri: `at://${handle}` },
+    });
+    expect(extractAtUriComponents(url)).toEqual({ identifier: handle });
+  });
+
+  it.each([
+    ['alice.test/post/key', 'post', 'app.bsky.feed.post'],
+    ['alice.test/post/key/read', 'post', 'app.bsky.feed.post'],
+    ['profile/alice.test/post/key/edit-history', 'post', 'app.bsky.feed.post'],
+    ['alice.test/lists/key', 'list', 'app.bsky.graph.list'],
+    ['profile/alice.test/lists/key', 'list', 'app.bsky.graph.list'],
+    ['alice.test/feed/key', 'record', 'app.bsky.feed.generator'],
+    ['profile/alice.test/feed/key', 'record', 'app.bsky.feed.generator'],
+    ['starter-pack/alice.test/key', 'record', 'app.bsky.graph.starterpack'],
+    ['start/alice.test/key', 'record', 'app.bsky.graph.starterpack'],
+  ])('parses %s', (path, type, collection) => {
+    const url = `https://parfait.social/${path}?ref=test`;
+    expect(match(url)).toMatchObject({
+      source: 'parfait',
+      parsed: { type, collection, rkey: 'key', uri: `at://alice.test/${collection}/key` },
+    });
+    const expected = { identifier: 'alice.test', collection, rkey: 'key' };
+    expect(extractAtUriComponents(url)).toEqual(expected);
+    expect(extractAtUriComponents(`https://www.parfait.social/${path}`)).toEqual(expected);
+  });
+
+  it('preserves the DID of a post author', () => {
+    expect(match('https://parfait.social/did:plc:xyz/post/key')?.parsed).toMatchObject({
+      type: 'post', did: 'did:plc:xyz', handle: 'did:plc:xyz',
+    });
+  });
+
+  it.each(['following', 'discover', 'settings', 'search', 'notifications', 'chat', 'login',
+    'saved', 'share', 'compose', 'profile/settings', 'start/settings/key'])('ignores /%s', path => {
+    const url = `https://parfait.social/${path}`;
+    expect(match(url)).toBeNull();
+    expect(extractAtUriComponents(url)).toBeNull();
   });
 });

@@ -170,6 +170,37 @@ public func extractAtUriComponents(_ input: String) -> AtUriComponents? {
 
         // Specific domain patterns for non-AT-URI-like paths.
 
+        // Parfait's URLs have no universal AT-URI shape: /:actor,
+        // /:actor/post/:rkey, /:actor/lists/:rkey, /:actor/feed/:rkey, and
+        // starter packs at /starter-pack/:actor/:rkey (or /start/:actor/:rkey),
+        // with an optional leading /profile segment. The host mirrors
+        // matchSupportedUrl: an actor is a handle (dot) or a DID, and any
+        // other page is not a Parfait account, so it returns nil rather than
+        // falling through to the generic /profile/ route.
+        if hostname == "parfait.social" || hostname == "www.parfait.social" {
+            let parts = pathname.dropFirst().split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            func isParfaitActor(_ segment: String) -> Bool {
+                segment.hasPrefix("did:") || segment.contains(".")
+            }
+            if parts.count >= 3, (parts[0] == "starter-pack" || parts[0] == "start"), isParfaitActor(parts[1]) {
+                return AtUriComponents(identifier: parts[1], collection: "app.bsky.graph.starterpack", rkey: parts[2])
+            }
+            let p = parts.first == "profile" ? Array(parts.dropFirst()) : parts
+            guard let handle = p.first, isParfaitActor(handle) else { return nil }
+            if p.count >= 3 {
+                if p[1] == "post" {
+                    return AtUriComponents(identifier: handle, collection: "app.bsky.feed.post", rkey: p[2])
+                }
+                if p[1] == "lists" {
+                    return AtUriComponents(identifier: handle, collection: "app.bsky.graph.list", rkey: p[2])
+                }
+                if p[1] == "feed" {
+                    return AtUriComponents(identifier: handle, collection: "app.bsky.feed.generator", rkey: p[2])
+                }
+            }
+            return AtUriComponents(identifier: handle)
+        }
+
         // Standard /profile/identifier format (bsky.app, blacksky.community,
         // anisota.net, reddwarf.app, witchsky.app, deer.social).
         if pathname.hasPrefix("/profile/") {

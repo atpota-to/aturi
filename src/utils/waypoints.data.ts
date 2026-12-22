@@ -586,6 +586,37 @@ export const WAYPOINT_DESTINATIONS_DATA: Record<string, WaypointData> = {
     expectedCollections: ['app.bsky.'],
   },
 
+  parfait: {
+    id: 'parfait',
+    name: 'Parfait',
+    description: (collection) => {
+      if (collection === 'app.bsky.feed.post') return 'View post on parfait.social';
+      if (collection === 'app.bsky.graph.list') return 'View list on parfait.social';
+      if (collection === 'app.bsky.feed.generator') return 'View feed on parfait.social';
+      if (collection === 'app.bsky.graph.starterpack') return 'View starter pack on parfait.social';
+      return 'View profile on parfait.social';
+    },
+    getUrl: (handle, collection, rkey) => {
+      if (collection === 'app.bsky.feed.post' && rkey) {
+        return `https://parfait.social/${handle}/post/${rkey}`;
+      }
+      if (collection === 'app.bsky.graph.list' && rkey) {
+        return `https://parfait.social/${handle}/lists/${rkey}`;
+      }
+      if (collection === 'app.bsky.feed.generator' && rkey) {
+        return `https://parfait.social/${handle}/feed/${rkey}`;
+      }
+      if (collection === 'app.bsky.graph.starterpack' && rkey) {
+        return `https://parfait.social/starter-pack/${handle}/${rkey}`;
+      }
+      return `https://parfait.social/${handle}`;
+    },
+    supportedTypes: ['post', 'profile', 'list', 'record'],
+    category: 'blueskyClients',
+    redirectCompat: ['bluesky-social'],
+    expectedCollections: ['app.bsky.'],
+  },
+
   northsky: {
     id: 'northsky',
     name: 'Northsky',
@@ -918,6 +949,7 @@ export const WAYPOINT_ORDER = [
   'deer',
   'lea',
   'northsky',
+  'parfait',
 ];
 
 export function getWaypointDataForType(type: WaypointType): WaypointData[] {
