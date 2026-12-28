@@ -22,6 +22,7 @@ export default function CollectionRecordRow({
   collection,
   onToggleSelect,
   current,
+  handleOf,
 }: {
   rec: AtRecord;
   editing: boolean;
@@ -34,16 +35,22 @@ export default function CollectionRecordRow({
    * the selected fill.
    */
   current?: boolean;
+  /** Names the account the record points at (useRecordAccounts). */
+  handleOf?: (did: string) => string | null;
 }) {
   const rkey = rkeyFromAtUri(rec.uri) || '';
   // TID-derived timestamps are decoded client-side from the rkey
   // itself — no extra PDS call. Non-TID rkeys (custom strings,
   // singletons like "self") return null and we just hide the chip.
   const tidDate = tidToDate(rkey);
+  const preview = previewFor(rec.value, handleOf);
+  const stored = previewFor(rec.value);
   const cells = (
     <>
       <code className="fx-rec-key">{rkey}</code>
-      <span className="fx-rec-text">{previewFor(rec.value)}</span>
+      <span className="fx-rec-text" title={stored !== preview ? stored : undefined}>
+        {preview}
+      </span>
       <span className="fx-rec-time">
         {tidDate && (
           <time dateTime={tidDate.toISOString()} title={tidDate.toISOString()}>

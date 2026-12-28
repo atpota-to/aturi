@@ -11,6 +11,7 @@ import {
   pointsAvailable,
 } from '@/utils/atproto/writeThrottle';
 import { encodeRepo, rkeyFromAtUri } from '@/utils/atproto/urls';
+import { previewFor } from '@/utils/atproto/previewExtractors';
 import type { IdentityBundle } from '@/utils/atproto/identity';
 import {
   createJetstreamConnection,
@@ -27,6 +28,7 @@ import CollectionRecordRow from './CollectionRecordRow';
 import RecordFile, { RecordFileSkeleton } from './RecordFile';
 import { useCollectionsDisplay } from './useCollectionsDisplay';
 import { CollectionsDisplaySwitch } from './tabs/CollectionFolders';
+import { AccountNamesSwitch, useRecordAccounts } from './AccountNames';
 import ScrollHint from './ScrollHint';
 import { RecordInspector, useRecordInspector } from './CollectionInspector';
 import NotFoundPanel from '@/components/NotFoundPanel';
@@ -263,10 +265,23 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
     [records],
   );
 
+  // Who the records point at, by handle unless the visitor chose DIDs.
+  const accounts = useRecordAccounts(records);
+  const { handleOf } = accounts;
+
+  // A handle on screen isn't in the record's JSON, so the preview line is
+  // searched as it reads too.
   const query = filter.trim().toLowerCase();
   const visibleRecords = useMemo(
-    () => (query ? records.filter((_, i) => haystacks[i].includes(query)) : records),
-    [records, haystacks, query],
+    () =>
+      query
+        ? records.filter(
+            (rec, i) =>
+              haystacks[i].includes(query) ||
+              previewFor(rec.value, handleOf).toLowerCase().includes(query),
+          )
+        : records,
+    [records, haystacks, query, handleOf],
   );
 
   // The inspector steps through what's on screen (newer, older), in order.
@@ -716,6 +731,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
         {countLabel}
       </span>
       <CollectionsDisplaySwitch />
+      {accounts.any && <AccountNamesSwitch />}
     </div>
   );
 
@@ -762,6 +778,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
                 collection={collection}
                 onToggleSelect={toggleSelect}
                 current={currentRkey !== null && visibleRkeys[i] === currentRkey}
+                handleOf={handleOf}
               />
             ))}
           </ul>
@@ -790,6 +807,7 @@ function CollectionList({ identity, collection }: { identity: IdentityBundle; co
                 collection={collection}
                 onToggleSelect={toggleSelect}
                 current={currentRkey !== null && visibleRkeys[i] === currentRkey}
+                handleOf={handleOf}
               />
             ))}
           </ul>

@@ -29,6 +29,7 @@ export default function RecordFile({
   collection,
   onToggleSelect,
   current,
+  handleOf,
 }: {
   rec: AtRecord;
   editing: boolean;
@@ -38,9 +39,13 @@ export default function RecordFile({
   onToggleSelect: (uri: string) => void;
   /** The record open in the preview pane. */
   current?: boolean;
+  /** Names the account the record points at (useRecordAccounts). */
+  handleOf?: (did: string) => string | null;
 }) {
   const rkey = rkeyFromAtUri(rec.uri) || '';
-  const body = <RecordFileBody rkey={rkey} value={rec.value} collection={collection} />;
+  const body = (
+    <RecordFileBody rkey={rkey} value={rec.value} collection={collection} handleOf={handleOf} />
+  );
   return (
     <li className="fx-fd-item">
       {editing ? (
@@ -81,21 +86,26 @@ export function RecordFileBody({
   rkey,
   value,
   collection,
+  handleOf,
 }: {
   rkey: string;
   value: unknown;
   collection: string;
+  handleOf?: (did: string) => string | null;
 }) {
   const tidDate = tidToDate(rkey);
   // A record with nothing to say for itself previews as its timestamp, which
   // in a table fills the column; on a tile it only repeats the date below.
-  const preview = previewFor(value);
+  const preview = previewFor(value, handleOf);
+  const stored = previewFor(value);
   const caption = TIMESTAMP.test(preview) ? '' : preview;
   return (
     <>
       <FileGlyph kind={fileKindOf(collection)} />
       <code className="fx-fd-name">{rkey}</code>
-      <span className="fx-fd-cap">{caption}</span>
+      <span className="fx-fd-cap" title={stored !== preview ? stored : undefined}>
+        {caption}
+      </span>
       {tidDate && (
         <time className="fx-fd-meta" dateTime={tidDate.toISOString()} title={tidDate.toISOString()}>
           {formatTidRelative(tidDate)}

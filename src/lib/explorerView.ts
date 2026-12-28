@@ -32,7 +32,19 @@ export const DEFAULT_COLLECTIONS_DISPLAY: CollectionsDisplay = 'files';
 
 const DISPLAY_KEY = 'aturi.explorerCollectionsDisplay';
 
-const listeners = new Set<() => void>();
+/**
+ * How a collection's records name the account they point at (a block's, a
+ * follow's, a like's post): by handle, or by the DID the record holds.
+ *
+ * Handles are the default, since a page of DIDs says nothing to a reader.
+ * The DID is what the record really stores, though, and what survives a
+ * change of handle, so it is one click away. Browser-local, as above.
+ */
+export const ACCOUNT_NAMES = ['handles', 'dids'] as const;
+export type AccountNames = (typeof ACCOUNT_NAMES)[number];
+export const DEFAULT_ACCOUNT_NAMES: AccountNames = 'handles';
+
+const NAMES_KEY = 'aturi.explorerAccountNames';
 
 function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -52,39 +64,52 @@ function write(key: string, value: string): void {
   }
 }
 
-// Held in memory once read, so a browser that refuses storage still switches.
-let display: CollectionsDisplay | null = null;
-
-export function subscribeCollectionsDisplay(onChange: () => void): () => void {
-  listeners.add(onChange);
-  // Another tab changing the display changes this one too.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== DISPLAY_KEY) return;
-    display = null;
-    onChange();
+/** One stored choice, as the external store `useSyncExternalStore` reads. */
+function choice<T extends string>(key: string, allowed: readonly T[], fallback: T) {
+  const listeners = new Set<() => void>();
+  // Held in memory once read, so a browser that refuses storage still switches.
+  let current: T | null = null;
+  const get = (): T => {
+    if (current === null) current = read(key, allowed, fallback);
+    return current;
   };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onStorage);
+  return {
+    get,
+    getOnServer: (): T => fallback,
+    set(next: T): void {
+      if (get() === next) return;
+      current = next;
+      write(key, next);
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(onChange: () => void): () => void {
+      listeners.add(onChange);
+      // Another tab changing the choice changes this one too.
+      const onStorage = (event: StorageEvent) => {
+        if (event.key !== key) return;
+        current = null;
+        onChange();
+      };
+      window.addEventListener('storage', onStorage);
+      return () => {
+        listeners.delete(onChange);
+        window.removeEventListener('storage', onStorage);
+      };
+    },
   };
 }
 
-export function getCollectionsDisplay(): CollectionsDisplay {
-  if (display === null) display = read(DISPLAY_KEY, COLLECTIONS_DISPLAYS, DEFAULT_COLLECTIONS_DISPLAY);
-  return display;
-}
+const displayChoice = choice(DISPLAY_KEY, COLLECTIONS_DISPLAYS, DEFAULT_COLLECTIONS_DISPLAY);
+export const subscribeCollectionsDisplay = displayChoice.subscribe;
+export const getCollectionsDisplay = displayChoice.get;
+export const getCollectionsDisplayOnServer = displayChoice.getOnServer;
+export const setCollectionsDisplay = displayChoice.set;
 
-export function getCollectionsDisplayOnServer(): CollectionsDisplay {
-  return DEFAULT_COLLECTIONS_DISPLAY;
-}
-
-export function setCollectionsDisplay(next: CollectionsDisplay): void {
-  if (getCollectionsDisplay() === next) return;
-  display = next;
-  write(DISPLAY_KEY, next);
-  listeners.forEach((listener) => listener());
-}
+const namesChoice = choice(NAMES_KEY, ACCOUNT_NAMES, DEFAULT_ACCOUNT_NAMES);
+export const subscribeAccountNames = namesChoice.subscribe;
+export const getAccountNames = namesChoice.get;
+export const getAccountNamesOnServer = namesChoice.getOnServer;
+export const setAccountNames = namesChoice.set;
 
 /** Where in an account's repository an explorer URL points. */
 export type ExplorerLocation = {
