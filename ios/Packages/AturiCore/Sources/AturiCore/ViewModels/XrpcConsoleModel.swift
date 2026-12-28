@@ -23,7 +23,7 @@ import FoundationNetworking
 public enum XrpcLexiconSource: String, Hashable, Sendable {
     /// The lexicon record the method's authority published.
     case published
-    /// The copy in the atproto repository.
+    /// The copy in Bluesky's GitHub repositories.
     case repository
     /// Nowhere: only the index's parameter names are known.
     case names
@@ -32,7 +32,7 @@ public enum XrpcLexiconSource: String, Hashable, Sendable {
     public var note: String? {
         switch self {
         case .published: return nil
-        case .repository: return "Parameters from the lexicon in the atproto repository."
+        case .repository: return "Parameters from the lexicon in Bluesky’s GitHub repositories."
         case .names: return "Lexicon not found, so parameters are plain text fields."
         }
     }
@@ -558,8 +558,8 @@ public final class XrpcConsoleModel {
     /// (`_lexicon` DNS record, then `com.atproto.lexicon.schema` in the
     /// authority's repository), it covers any NSID rather than only the ones
     /// in the index, and it is what the lexicons explorer shows. The copy in
-    /// the atproto repository is the fallback for a listed method whose
-    /// namespace publishes nothing.
+    /// Bluesky's GitHub repositories is the fallback for a listed method
+    /// whose namespace publishes nothing.
     nonisolated static func lexicon(for nsid: String, entry: XrpcMethod?, http: HTTPClient, cached: Bool = true) async -> XrpcMethodLexicon {
         if cached, let hit = await foundLexicons.get(nsid) { return hit }
         if cached, let hit = await missingLexicons.get(nsid) { return hit }

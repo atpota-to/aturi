@@ -1,8 +1,8 @@
 import Foundation
 
 // The XRPC console's list of methods. The web lists every query in
-// src/lib/mcp/apiManifest.ts, a 200 KB index of every lexicon in
-// bluesky-social/atproto that scripts/build-docs-manifest.mjs generates;
+// src/lib/mcp/apiManifest.ts, a 200 KB index of every lexicon Bluesky
+// maintains that scripts/build-docs-manifest.mjs generates;
 // the app carries the queries from it that a console with no session can
 // have answered by a public host (profiles, feeds, the graph, labelers,
 // identity, repos, sync), copied with their descriptions and parameter
@@ -76,7 +76,7 @@ public enum XrpcMethodIndex {
         XrpcMethod(
             nsid: "app.bsky.feed.getListFeed",
             description: "Get a feed of recent posts from a list (posts and reposts from any actors on the list). Does not require auth.",
-            params: ["list", "limit", "cursor"]
+            params: ["list", "limit", "cursor", "since"]
         ),
         XrpcMethod(
             nsid: "app.bsky.feed.getPosts",
@@ -91,7 +91,7 @@ public enum XrpcMethodIndex {
         XrpcMethod(
             nsid: "app.bsky.feed.getQuotes",
             description: "Get a list of quotes for a given post.",
-            params: ["uri", "cid", "limit", "cursor"]
+            params: ["uri", "cid", "limit", "cursor", "sort"]
         ),
         XrpcMethod(
             nsid: "app.bsky.feed.getRepostedBy",

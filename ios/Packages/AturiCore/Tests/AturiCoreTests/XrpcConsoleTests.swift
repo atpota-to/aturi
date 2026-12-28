@@ -78,7 +78,11 @@ final class XrpcConsoleTests: XCTestCase {
         XCTAssertFalse(queries.contains { $0.nsid == "com.atproto.repo.createRecord" })
         XCTAssertTrue(queries.allSatisfy { XrpcConsole.looksLikeMethodNsid($0.nsid) }, "every listed NSID is well formed")
         XCTAssertEqual(Set(queries.map(\.nsid)).count, queries.count)
-        XCTAssertEqual(queries.first?.raw?.absoluteString, "https://raw.githubusercontent.com/bluesky-social/atproto/main/lexicons/app/bsky/actor/getProfile.json")
+        XCTAssertEqual(queries.first?.raw?.absoluteString, "https://raw.githubusercontent.com/bluesky-social/bsky/main/lexicons/app/bsky/actor/getProfile.json")
+        XCTAssertEqual(
+            queries.first { $0.nsid == "com.atproto.repo.listRecords" }?.raw?.absoluteString,
+            "https://raw.githubusercontent.com/bluesky-social/atproto/main/lexicons/com/atproto/repo/listRecords.json"
+        )
     }
 
     func testMethodsGroupByNamespaceAndFamiliesNameTheFilter() {
@@ -548,7 +552,7 @@ final class XrpcConsoleModelTests: XCTestCase {
         model.pick("com.atproto.server.describeServer")
         XCTAssertEqual(model.request.host, .pds)
         await waitUntil { model.lexicon.value != nil }
-        XCTAssertEqual(model.lexicon.value?.source, .repository, "nothing published, so the copy in the atproto repository")
+        XCTAssertEqual(model.lexicon.value?.source, .repository, "nothing published, so the copy in Bluesky's repositories")
         XCTAssertEqual(model.lexicon.value?.paramSet.specs, [])
         XCTAssertTrue(model.run.isIdle, "choosing a method is not a request to send it")
         XCTAssertFalse(transport.urls.contains { $0.contains("/xrpc/com.atproto.server.describeServer") })

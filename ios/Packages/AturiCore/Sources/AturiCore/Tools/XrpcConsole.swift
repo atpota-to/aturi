@@ -31,12 +31,17 @@ public struct XrpcMethod: Hashable, Sendable, Identifiable {
         self.listed = listed
     }
 
-    /// The copy of the lexicon in the atproto repository, the fallback for a
-    /// namespace that publishes none (the web index's `raw`). Only for the
-    /// methods the index lists, which all come from that repository.
+    /// The copy of the lexicon in Bluesky's GitHub repositories, the fallback
+    /// for a namespace that publishes none (the web index's `raw`). Only for
+    /// the methods the index lists, which all come from those repositories.
+    ///
+    /// There are two: bluesky-social/atproto holds com.atproto and
+    /// tools.ozone, and Bluesky's own namespaces moved to bluesky-social/bsky
+    /// in December 2026. A URL into the wrong one 404s.
     public var raw: URL? {
         guard listed else { return nil }
-        return URL(string: "https://raw.githubusercontent.com/bluesky-social/atproto/main/lexicons/" + nsid.split(separator: ".").joined(separator: "/") + ".json")
+        let repo = nsid.hasPrefix("com.atproto.") || nsid.hasPrefix("tools.ozone.") ? "atproto" : "bsky"
+        return URL(string: "https://raw.githubusercontent.com/bluesky-social/\(repo)/main/lexicons/" + nsid.split(separator: ".").joined(separator: "/") + ".json")
     }
 }
 
