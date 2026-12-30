@@ -16,6 +16,15 @@
 
 import type { Row, StoreDriver, Where } from './driver';
 
+/**
+ * Headers that carry the key. A new sb_secret_ key is not a JWT, so it goes in
+ * apikey alone and is never sent as a Bearer token. A legacy service_role key
+ * (a JWT, starting eyJ) goes in both, as before.
+ */
+export function keyHeaders(key: string): Record<string, string> {
+  return key.startsWith('eyJ') ? { apikey: key, authorization: `Bearer ${key}` } : { apikey: key };
+}
+
 export class PostgrestDriver implements StoreDriver {
   constructor(
     private readonly baseUrl: string,
@@ -25,8 +34,7 @@ export class PostgrestDriver implements StoreDriver {
 
   private headers(kind: 'read' | 'write', extra?: Record<string, string>) {
     return {
-      apikey: this.serviceKey,
-      authorization: `Bearer ${this.serviceKey}`,
+      ...keyHeaders(this.serviceKey),
       [kind === 'read' ? 'accept-profile' : 'content-profile']: this.schema,
       'content-type': 'application/json',
       ...extra,

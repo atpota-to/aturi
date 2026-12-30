@@ -57,3 +57,17 @@ test('no filter value is ever wrapped in double quotes', async () => {
     assert.ok(!value.includes('"'), `${name}=${value} is quoted`);
   }
 });
+
+test('a new secret key goes in apikey only; a legacy JWT key also goes as Bearer', async () => {
+  const sent: Headers[] = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    sent.push(new Headers(init?.headers));
+    return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  await new PostgrestDriver('https://db.example', 'sb_secret_abc', 's').select('oauth_state', { key: 'k' });
+  await new PostgrestDriver('https://db.example', 'eyJlegacy.key.x', 's').select('oauth_state', { key: 'k' });
+  assert.equal(sent[0].get('apikey'), 'sb_secret_abc');
+  assert.equal(sent[0].get('authorization'), null);
+  assert.equal(sent[1].get('apikey'), 'eyJlegacy.key.x');
+  assert.equal(sent[1].get('authorization'), 'Bearer eyJlegacy.key.x');
+});

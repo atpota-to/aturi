@@ -93,6 +93,9 @@ try {
  * Those two causes fail identically for all seven, and seven copies of one
  * message buries the one line that says what to do about it.
  */
+// A new sb_secret_ key goes in apikey alone; a legacy JWT key also goes as Bearer.
+const keyHeaders = (key) => (key.startsWith('eyJ') ? { apikey: key, authorization: `Bearer ${key}` } : { apikey: key });
+
 const TABLES = ['app_sessions', 'oauth_sessions', 'oauth_state', 'exchange_codes',
                 'space_consents', 'oauth_locks', 'rate_limits'];
 let dbReachable = true;
@@ -102,8 +105,7 @@ for (const table of TABLES) {
   try {
     res = await fetch(`${cfg.dbUrl}/rest/v1/${table}?select=*&limit=0`, {
       headers: {
-        apikey: cfg.dbServiceKey,
-        authorization: `Bearer ${cfg.dbServiceKey}`,
+        ...keyHeaders(cfg.dbServiceKey),
         'accept-profile': cfg.dbSchema,
       },
     });
@@ -144,8 +146,7 @@ if (!dbReachable) {
     fetch(`${cfg.dbUrl}/rest/v1/rpc/${fn}`, {
       method: 'POST',
       headers: {
-        apikey: cfg.dbServiceKey,
-        authorization: `Bearer ${cfg.dbServiceKey}`,
+        ...keyHeaders(cfg.dbServiceKey),
         'content-profile': cfg.dbSchema,
         'content-type': 'application/json',
       },
