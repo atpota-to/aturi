@@ -27,9 +27,36 @@ const SAFARI_EXTRA_ICON_SIZES = [64, 256, 512] as const;
 //   debugLog and the inspect-scan content script all filter on it.
 const SAFARI_MIN_VERSION = '18.4';
 
+// What goes in the sources ZIP that `npm run zip:firefox` writes for AMO's
+// reviewers, relative to the repo root. The extension imports the web app's
+// `src/utils` (the `@aturi` alias below), so a ZIP of `extension/` alone does
+// not build. It is an include list, with everything else excluded, so that
+// nothing else sitting in a checkout can end up in an upload. A new import
+// from outside `src/utils` has to be added here.
+const SOURCES_ZIP_FILES = [
+  '.nvmrc',
+  'LICENSE',
+  'package.json',
+  'package-lock.json',
+  'tsconfig.json',
+  'src/utils/**',
+  'src/components/AnisotaLogo.tsx',
+  'extension/*',
+  'extension/assets/**',
+  'extension/entrypoints/**',
+  'extension/lib/**',
+  'extension/public/**',
+  'extension/scripts/**',
+];
+
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   srcDir: '.',
+  zip: {
+    sourcesRoot: path.resolve(__dirname, '..'),
+    includeSources: SOURCES_ZIP_FILES,
+    excludeSources: ['**/*'],
+  },
   // Force MV3 on every target. WXT otherwise defaults Firefox/Safari to MV2,
   // where declarativeNetRequest is unavailable to the extension — which
   // silently disables the entire auto-redirect engine on those browsers while

@@ -91,6 +91,18 @@ npm run zip:safari
 The Safari build ships inside the iOS and Mac apps rather than as a zip; see
 [Safari](#safari).
 
+`npm run zip:firefox` also writes a `-sources.zip` for AMO, which asks for the
+source of any bundled extension. It holds this folder and the parts of
+`src/` the extension imports (the list is `SOURCES_ZIP_FILES` in
+`wxt.config.ts`). To rebuild the Firefox extension from it, with the Node
+version in `.nvmrc`:
+
+```bash
+cd extension
+npm ci
+npm run build:firefox    # .output/firefox-mv3/
+```
+
 ## Safari
 
 One Safari build covers Safari on macOS, iOS and iPadOS:
