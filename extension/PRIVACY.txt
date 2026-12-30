@@ -1,5 +1,5 @@
 ATURI BROWSER EXTENSION - PRIVACY POLICY
-Last updated: December 1, 2026
+Last updated: December 30, 2026
 
 Canonical URL: https://aturi.to/extension/privacy
 
@@ -167,6 +167,17 @@ service's own privacy policy applies.
     calls com.atproto.repo.getRecord on that PDS to fetch the open record
     itself, for its CID (one of the identifiers the Copy list offers) and,
     for a record the page references, a short preview.
+
+  - Download video. When the open record is a Bluesky post that quotes
+    another post and has no video of its own, the extension also looks up
+    the quoted post's author and fetches that post from their PDS (in the
+    same ways as above), to see whether it has a video. When you press
+    Download video, the extension fetches the video file from its author's
+    PDS (com.atproto.sync.getBlob) and saves it to your device; it keeps no
+    copy. In Safari, and wherever that save fails, the button opens the
+    file in a new tab instead. More formats opens aturi.to's video
+    downloader in a new tab, with the post's AT URI in the address. Nothing
+    is downloaded or opened until you press a button.
 
   - Preferred clients import. When you press Look up under "Import your
     declared clients" in the extension's settings, the extension resolves

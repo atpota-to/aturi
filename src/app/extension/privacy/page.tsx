@@ -18,7 +18,7 @@ export default function ExtensionPrivacyPage() {
       <div className="fn-c-wrap" data-width="article">
         <header className="fn-c-head">
           <h1 className="fn-c-title">Browser Extension Privacy Policy</h1>
-          <p className="fn-c-meta">Last updated: December 1, 2026</p>
+          <p className="fn-c-meta">Last updated: December 30, 2026</p>
         </header>
 
         <article className="fn-c-sheet fn-prose">
@@ -263,6 +263,21 @@ export default function ExtensionPrivacyPage() {
                 the open record itself, for its CID (one of the identifiers
                 the Copy list offers) and, for a record the page references,
                 a short preview.
+              </li>
+              <li>
+                <strong>Download video.</strong> When the open record is a
+                Bluesky post that quotes another post and has no video of its
+                own, the extension also looks up the quoted post&rsquo;s
+                author and fetches that post from their PDS (in the same ways
+                as above), to see whether it has a video. When you press
+                Download video, the extension fetches the video file from its
+                author&rsquo;s PDS (<code>com.atproto.sync.getBlob</code>) and
+                saves it to your device; it keeps no copy. In Safari, and
+                wherever that save fails, the button opens the file in a new
+                tab instead. More formats opens aturi.to&rsquo;s video
+                downloader in a new tab, with the post&rsquo;s AT URI in the
+                address. Nothing is downloaded or opened until you press a
+                button.
               </li>
               <li>
                 <strong>Preferred clients import.</strong> When you press
