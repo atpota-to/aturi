@@ -72,7 +72,7 @@ export default function AccountTab() {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="settings-btn is-danger"
+              className="settings-btn"
             >
               <LogOut size={14} /> Sign out
             </button>

@@ -525,11 +525,6 @@
   color: var(--text-primary) !important;
 }
 
-/* Sign out keeps its danger red under the pointer. */
-.fn-session-item[data-danger]:hover {
-  color: var(--danger) !important;
-}
-
 /* ─── Header panels (menu + search cards under the bar) ─────────────── */
 
 .fn-header-panel {

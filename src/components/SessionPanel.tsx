@@ -311,13 +311,7 @@ export default function SessionPanel({ onNavigate, onSignInActiveChange }: Props
             await signOut();
           }}
           className="compact-nav-link"
-          style={{
-            // The class styles a hover-translate which conflicts a bit with
-            // a button; override font defaults so it matches the link rows.
-            font: 'inherit',
-            textAlign: 'left',
-            width: '100%',
-          }}
+          style={{ textAlign: 'left', width: '100%' }}
         >
           <LogOut size={16} />
           <span>Sign out</span>

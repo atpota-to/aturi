@@ -184,8 +184,7 @@ export default function SessionMenu({ variant = 'inline' }: { variant?: Variant 
               await signOut();
             }}
             className="fn-session-item"
-            data-danger=""
-            style={menuItemStyle({ danger: true })}
+            style={menuItemStyle()}
           >
             <LogOut size={13} />
             <span>Sign out</span>
@@ -381,7 +380,7 @@ function menuHeaderStyle(): React.CSSProperties {
   };
 }
 
-function menuItemStyle({ danger }: { danger?: boolean } = {}): React.CSSProperties {
+function menuItemStyle(): React.CSSProperties {
   return {
     display: 'flex',
     alignItems: 'center',
@@ -390,7 +389,7 @@ function menuItemStyle({ danger }: { danger?: boolean } = {}): React.CSSProperti
     background: 'transparent',
     border: 0,
     borderRadius: 'calc(var(--radius-control) - 2px)',
-    color: danger ? 'var(--danger)' : 'var(--text-secondary)',
+    color: 'var(--text-secondary)',
     fontFamily: 'var(--font-sans)',
     fontSize: '0.875rem',
     fontWeight: 500,
