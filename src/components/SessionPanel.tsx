@@ -316,7 +316,6 @@ export default function SessionPanel({ onNavigate, onSignInActiveChange }: Props
             // a button; override font defaults so it matches the link rows.
             font: 'inherit',
             textAlign: 'left',
-            color: 'var(--danger)',
             width: '100%',
           }}
         >
