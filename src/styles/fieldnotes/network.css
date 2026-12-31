@@ -1,0 +1,971 @@
+/* ─── Social graph explorer ──────────────────────────────────────────────
+   A community's graph as a map (components/explore/network/): the Social
+   graph explorer tool draws it in a card, and full screen in the thread
+   explorer's frame (.fx-tx, graph.css), whose header, toolbar, search and
+   phone sheet it reuses. What is here is the map itself, the panel beside
+   it, and the frame the tool page gives it.
+
+   The map is one SVG group scaled by the zoom, so anything that should
+   keep its size on screen (a line's width, a name's type) is set in
+   --nx-px, which NetworkCanvas keeps at one screen pixel in the drawing's
+   own units. Colours are the graph drawings' palette (--g-*, graph.css),
+   so the map follows the theme. */
+
+/* ─── The map ─── */
+
+.fx-nx-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-primary);
+  cursor: grab;
+  /* In the page one finger scrolls past the map and two zoom it. */
+  touch-action: pan-x pan-y;
+}
+
+/* Full screen there is nothing to scroll: every gesture is the map's. */
+.fx-nx-canvas[data-wheel='zoom'] {
+  touch-action: none;
+}
+
+.fx-nx-canvas:active {
+  cursor: grabbing;
+}
+
+.fx-nx-canvas[data-hover] {
+  cursor: pointer;
+}
+
+.fx-nx-canvas:focus {
+  outline: none;
+}
+
+.fx-nx-canvas:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: -2px;
+}
+
+.fx-nx-svg {
+  display: block;
+}
+
+/* The ground each community holds: a tint of the text colour, alternating
+   in strength (NetworkCanvas), or the community's own colour when the map
+   is coloured by community. */
+.fx-nx-terr {
+  fill: var(--text-primary);
+  stroke: var(--border-strong);
+  stroke-width: var(--nx-px);
+  stroke-linejoin: round;
+}
+
+.fx-nx-badge rect {
+  fill: var(--bg-elevated);
+  stroke: var(--border-strong);
+}
+
+/* A key entry for a community split finer: a strip of its parts' shades. */
+.fx-nx-key .fx-graph-swatch[data-wide] {
+  width: 22px;
+  border-radius: 5px;
+}
+
+/* The edge of a file's community, over the finer communities that tile it. */
+.fx-nx-terr-edge {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: calc(var(--nx-px) * 1.6);
+  stroke-linejoin: round;
+  stroke-opacity: 0.7;
+}
+
+.fx-nx-badge text {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text-secondary);
+}
+
+/* The links as texture: enough to show where the graph is dense, faint
+   enough that the dots stay the subject. Every link at once is some tens
+   of thousands of lines, so each is fainter still. */
+.fx-nx-link,
+.fx-nx-link-on,
+.fx-nx-link-pair {
+  fill: none;
+  pointer-events: none;
+}
+
+.fx-nx-link {
+  stroke: var(--text-tertiary);
+  stroke-width: calc(var(--nx-px) * 0.7);
+  opacity: 0.3;
+}
+
+.fx-nx-link[data-all] {
+  stroke-width: calc(var(--nx-px) * 0.5);
+  opacity: 0.07;
+}
+
+.fx-nx-link[data-dim] {
+  opacity: 0.1;
+}
+
+.fx-nx-link[data-all][data-dim] {
+  opacity: 0.035;
+}
+
+/* The picked account's own links, and with a pair picked, the links from
+   each of the two to the accounts they share. */
+.fx-nx-link-on {
+  stroke: var(--text-secondary);
+  stroke-width: calc(var(--nx-px) * 0.7);
+  opacity: 0.26;
+}
+
+.fx-nx-link-on[data-preview] {
+  opacity: 0.16;
+}
+
+.fx-nx-link-on[data-shared] {
+  stroke: var(--text-accent);
+  opacity: 0.5;
+}
+
+/* The link between the two picked accounts, or dashed, the chain that
+   joins them when nothing shorter does. */
+.fx-nx-link-pair {
+  stroke: var(--text-accent);
+  stroke-width: calc(var(--nx-px) * 2.4);
+  stroke-linecap: round;
+}
+
+.fx-nx-link-pair[data-chain] {
+  stroke-dasharray: calc(var(--nx-px) * 6) calc(var(--nx-px) * 5);
+}
+
+.fx-nx-link-pair[data-pointed] {
+  stroke: var(--text-primary);
+  stroke-width: calc(var(--nx-px) * 1.6);
+}
+
+/* ─── The blocks layer ───
+   The same map with blocks for lines, in the danger colour, as the thread
+   explorer draws a block (graph.css). For the account picked or pointed at,
+   a line says which way its block runs: solid for one the account made,
+   dashed for one made on it, heavier where both did, dotted for a block
+   that comes through a list. The panel's lists carry the same lines
+   (.fx-nx-way). */
+
+.fx-nx-canvas[data-layer='blocks'] .fx-nx-link[data-all] {
+  stroke: var(--danger);
+  stroke-width: calc(var(--nx-px) * 0.6);
+  opacity: calc(0.28 * var(--nx-fade, 1));
+}
+
+.fx-nx-canvas[data-layer='blocks'] .fx-nx-link[data-dim] {
+  opacity: calc(0.08 * var(--nx-fade, 1));
+}
+
+.fx-nx-link-on[data-block] {
+  stroke: var(--danger);
+  stroke-width: calc(var(--nx-px) * 1.1);
+  opacity: 0.8;
+}
+
+.fx-nx-link-on[data-block][data-preview] {
+  opacity: 0.55;
+}
+
+.fx-nx-link-on[data-block='both'] {
+  stroke-width: calc(var(--nx-px) * 2.1);
+}
+
+.fx-nx-link-pair[data-block] {
+  stroke: var(--danger);
+}
+
+.fx-nx-link-on[data-block='in'],
+.fx-nx-link-pair[data-block='in'] {
+  stroke-dasharray: calc(var(--nx-px) * 5) calc(var(--nx-px) * 3.5);
+}
+
+.fx-nx-link-on[data-block='list'],
+.fx-nx-link-pair[data-block='list'] {
+  stroke-linecap: round;
+  stroke-dasharray: calc(var(--nx-px) * 0.5) calc(var(--nx-px) * 4);
+}
+
+.fx-nx-link-on[data-block='list'] {
+  opacity: 0.6;
+}
+
+.fx-nx-way {
+  flex: none;
+  vertical-align: middle;
+}
+
+.fx-nx-way line {
+  stroke: var(--danger);
+  stroke-width: 1.6;
+}
+
+.fx-nx-way[data-block='both'] line {
+  stroke-width: 2.8;
+}
+
+.fx-nx-way[data-block='in'] line {
+  stroke-dasharray: 5 3.5;
+}
+
+.fx-nx-way[data-block='list'] line {
+  stroke-linecap: round;
+  stroke-dasharray: 0.5 4;
+}
+
+.fx-nx-dots circle {
+  stroke: var(--bg-primary);
+  stroke-width: calc(var(--nx-px) * 0.8);
+  transition: opacity 140ms ease-out;
+}
+
+.fx-nx-dots circle[data-dim] {
+  opacity: 0.16;
+}
+
+.fx-nx-ring {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: calc(var(--nx-px) * 2);
+  pointer-events: none;
+}
+
+.fx-nx-ring[data-kind='other'] {
+  stroke: var(--text-accent);
+}
+
+.fx-nx-ring[data-kind='pointed'] {
+  stroke: var(--text-secondary);
+  stroke-width: calc(var(--nx-px) * 1.4);
+}
+
+/* Names carry a halo of the page colour so they read over links and dots. */
+.fx-nx-names text {
+  font-size: calc(var(--nx-px) * 10.5);
+  fill: var(--text-secondary);
+  stroke: var(--bg-primary);
+  stroke-width: calc(var(--nx-px) * 3);
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
+.fx-nx-names text[data-on] {
+  font-weight: 650;
+  fill: var(--text-primary);
+}
+
+.fx-nx-tip {
+  width: max-content;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-nx-dots circle {
+    transition: none;
+  }
+}
+
+[data-reduce-motion='true'] .fx-nx-dots circle {
+  transition: none;
+}
+
+/* ─── The map and the panel beside it ─── */
+
+.fx-nx-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  min-height: 0;
+}
+
+.fx-tx > .fx-nx-body {
+  flex: 1;
+}
+
+.fx-nx-side {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
+  border-left: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+}
+
+@media (max-width: 760px) {
+  .fx-nx-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .fx-nx-side {
+    max-height: 44vh;
+    padding-right: 16px;
+    border-top: 1px solid var(--border-medium);
+    border-left: 0;
+  }
+
+  /* Full screen on a phone the map has the screen until an account is
+     picked; the overview is one tap away, in the page. */
+  .fx-tx > .fx-nx-body:not([data-picked]) > .fx-nx-side {
+    display: none;
+  }
+}
+
+/* ─── The key ─── */
+
+.fx-nx-key button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -2px -7px;
+  padding: 2px 7px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.fx-nx-key button:hover {
+  background: var(--bg-tertiary);
+}
+
+.fx-nx-key button[aria-pressed='true'] {
+  color: var(--accent-soft-fg);
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+}
+
+.fx-nx-key button:focus-visible,
+.fx-nx-row:focus-visible,
+.fx-nx-more:focus-visible,
+.fx-nx-back:focus-visible,
+.fx-nx-links button:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+/* ─── The toolbar's own parts ─── */
+
+/* The search field's box sizes the wrapper its matches hang from. */
+.fx-nx-find {
+  flex: 1 1 220px;
+  max-width: 380px;
+}
+
+.fx-nx-find .fx-tx-search {
+  display: flex;
+  max-width: none;
+}
+
+/* .fx-tx-pop sets a display, which would show it through `hidden`. */
+.fx-nx-found[hidden] {
+  display: none;
+}
+
+.fx-nx-option[aria-selected='true'] {
+  background: var(--bg-tertiary);
+}
+
+.fx-nx-summary {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .fx-nx-find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  /* Three selects don't fit a phone's row with their words whole. */
+  .fx-nx-bar .fx-tx-bar-group {
+    flex-wrap: wrap;
+  }
+
+  .fx-nx-bar .fx-tx-select {
+    flex: 1 1 9rem;
+  }
+
+  .fx-nx-bar .fx-tx-select select {
+    width: 100%;
+  }
+}
+
+/* ─── In the tool page ───
+   The same parts in a card: the key and the zoom on a row of their own,
+   the toolbar under it, then the map at a fixed height with the panel
+   beside it. */
+
+.fx-nx-inline {
+  display: flex;
+  flex-direction: column;
+}
+
+.fx-nx-inline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fx-nx-inline > .fx-nx-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fx-nx-inline > .fx-nx-body {
+  height: clamp(440px, 70vh, 760px);
+}
+
+/* The card clips its corners, which would clip the matches too. */
+.fx-nx-card[data-flush] {
+  overflow: visible;
+}
+
+.fx-nx-inline .fx-nx-canvas {
+  border-bottom-left-radius: var(--radius-card);
+}
+
+.fx-nx-inline .fx-nx-side {
+  border-bottom-right-radius: var(--radius-card);
+}
+
+.fx-nx-away {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 760px) {
+  /* Under the map, at its own height: the page scrolls. */
+  .fx-nx-inline > .fx-nx-body {
+    height: auto;
+  }
+
+  .fx-nx-inline .fx-nx-canvas {
+    height: min(50vh, 320px);
+    border-bottom-left-radius: 0;
+  }
+
+  /* The toolbar wraps onto rows of its own here, so its tools have room
+     for their names (graph.css hides them at this width). */
+  .fx-nx-inline .fx-tx-tool-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .fx-nx-inline .fx-tx-bar-group {
+    flex: 1 1 100%;
+  }
+
+  .fx-nx-inline .fx-tx-bar-group[role='group'] > .fx-tx-toggle {
+    flex: 1 1 0;
+  }
+
+  .fx-nx-inline .fx-nx-side {
+    max-height: none;
+    overflow: visible;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+  }
+}
+
+@media (max-width: 640px) {
+  /* In the page the matches drop down, as on a wide screen: the toolbar
+     here is not a sheet at the bottom (graph.css opens them upward). */
+  .fx-nx-inline .fx-tx-pop {
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+}
+
+.fx-nx-summary-text {
+  max-width: 72ch;
+}
+
+.fx-nx-highlights {
+  margin-top: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.fx-nx-highlights .fn-stat-label {
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* .fn-tool-card p sets its own margin. */
+.fn-tool-card p.fx-nx-layer-switch {
+  margin: 14px 0 0;
+}
+
+.fx-nx-notes {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.fx-nx-notes dd {
+  max-width: 82ch;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ─── The panel ─── */
+
+.fx-nx-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* The details card's parts, without its box: the panel is the box. */
+.fx-graph-detail.fx-nx-pane {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fx-nx-pane > .fx-graph-detail-close {
+  top: -4px;
+  right: -4px;
+}
+
+.fx-nx-about h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.fx-nx-count {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-nx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fx-nx-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.fx-nx-section h4 {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-section > header > span {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+/* Rows reach 8px past the text on both sides, so their hover and pressed
+   backgrounds have room while the text keeps the panel's edge. */
+.fx-nx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-nx-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+
+button.fx-nx-row {
+  cursor: pointer;
+}
+
+button.fx-nx-row:hover {
+  background: var(--bg-tertiary);
+}
+
+button.fx-nx-row[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+.fx-nx-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.fx-nx-row-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fx-nx-row-label small {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-row-n {
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-nx-row-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-tertiary);
+}
+
+button.fx-nx-row:hover .fx-nx-row-bar,
+button.fx-nx-row[aria-pressed='true'] .fx-nx-row-bar {
+  background: var(--border-medium);
+}
+
+.fx-nx-row-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-tertiary);
+}
+
+.fx-nx-row-note {
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fx-nx-letter {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* Split finer: the communities found inside one, under it and set in, on a
+   rule that ties them to it. */
+.fx-nx-parts {
+  margin: 2px 0 4px 18px;
+  padding-left: 6px;
+  border-left: 1.5px solid var(--border-subtle);
+}
+
+/* A community heading the finer ones inside it: its name and size, no bar. */
+.fx-nx-community[data-compact] {
+  gap: 2px;
+}
+
+/* A community's make-up as one bar, a segment per kind. */
+.fx-nx-stack {
+  display: flex;
+  gap: 1px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.fx-nx-stack > span {
+  min-width: 2px;
+}
+
+.fx-nx-filter {
+  width: 100%;
+}
+
+.fx-nx-more,
+.fx-nx-back,
+.fx-nx-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.fx-nx-more {
+  align-self: flex-start;
+  font-size: 0.8rem;
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fx-nx-back {
+  align-self: flex-start;
+  max-width: 100%;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.fx-nx-back:hover {
+  color: var(--text-primary);
+}
+
+.fx-nx-links {
+  align-items: center;
+}
+
+/* Beside links, and dressed as they are. */
+.fx-nx-links button {
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.fx-nx-links button:hover {
+  text-decoration: underline;
+}
+
+/* Two to a row: a host's name or a month needs more room than a count. */
+.fx-nx-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fx-nx-facts dd {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.fx-nx-order select {
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+}
+
+.fx-nx-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+/* A picked community's portrait, under its row and set in on a rule, as
+   the finer communities are: figures in a small table, the community's
+   column first and the comparison's quieter beside it. */
+.fx-nx-portrait {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 6px 8px 12px 18px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--accent-soft-border);
+}
+
+.fx-nx-portrait-wait {
+  margin: 4px 8px 8px 18px;
+}
+
+.fx-nx-figs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-nx-figs caption,
+.fx-nx-portrait-part h5 {
+  margin: 0 0 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-figs th,
+.fx-nx-figs td {
+  padding: 3px 0;
+  border-top: 1px solid var(--border-subtle);
+  vertical-align: baseline;
+}
+
+.fx-nx-figs thead th {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-figs thead td {
+  border-top: 0;
+}
+
+.fx-nx-figs tbody th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The names take all the width the figures leave them. */
+.fx-nx-figs tbody th,
+.fx-nx-figs thead td {
+  width: 100%;
+}
+
+.fx-nx-figs td,
+.fx-nx-figs thead th {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fx-nx-figs tbody td:nth-child(2) {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.fx-nx-figs tbody td:nth-child(3) {
+  color: var(--text-tertiary);
+}
+
+.fx-nx-mark {
+  margin-left: 3px;
+  font-size: 0.65rem;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-words {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.fx-nx-portrait-notes {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.fx-nx-portrait-notes summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.fx-nx-portrait-notes p {
+  margin: 6px 0 0;
+}
+
+.fx-nx-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fx-nx-verdict {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+}
+
+.fx-nx-verdict[data-linked] {
+  color: var(--accent-soft-fg);
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+}
+
+.fx-nx-verdict[data-block] {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+
+@media (max-width: 640px) {
+  /* Touch targets, as the thread explorer's sheet gives its own. */
+  .fx-nx-key button {
+    min-height: 36px;
+  }
+
+  .fx-nx-more,
+  .fx-nx-back,
+  .fx-nx-links button {
+    min-height: 40px;
+  }
+}

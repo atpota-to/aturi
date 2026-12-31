@@ -6,9 +6,10 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
 } from 'react';
-import { Search } from 'lucide-react';
+import { ClipboardPaste, Search } from 'lucide-react';
 import { encodeRepo } from '@/utils/atproto/urls';
 import { resolveSearchPathAsync } from '@/utils/atproto/searchRouting';
 import {
@@ -24,12 +25,42 @@ import {
   type SearchHistoryEntry,
 } from '@/utils/searchHistory';
 import SearchRecommendations from './SearchRecommendations';
+import { readClipboard, useCanReadClipboard } from './ChromeField';
+import KindChip from '@/components/KindChip';
+import PlaceholderRoll from '@/components/PlaceholderRoll';
+import { getReduceMotionSnapshot, subscribeReduceMotion } from '@/lib/a11y';
 
 const TYPEAHEAD_DEBOUNCE_MS = 180;
 const RECENTS_LIMIT = 6;
 const FREQUENT_LIMIT = 4;
 
-export default function SearchBox({ initial }: { initial?: string }) {
+const DEFAULT_PLACEHOLDER = 'Handle, DID, at:// URI or URL';
+
+/**
+ * What the empty field cycles through: the description first, then one of
+ * each kind of thing it accepts, as you'd paste it.
+ */
+const PLACEHOLDER_ROLL = [
+  DEFAULT_PLACEHOLDER,
+  'dame.is',
+  'did:plc:…',
+  'at://anisota.net/app.bsky.feed.post/…',
+  'https://bsky.app/profile/aturi.to',
+] as const;
+
+type Props = {
+  initial?: string;
+  /**
+   * Extra class on the <form>, so a host can restyle the field from its own
+   * sheet (the shape lives in globals.css under `.fn-searchbox`, with no inline
+   * styles to fight).
+   */
+  className?: string;
+  /** Visible placeholder; the accessible name stays the full description. */
+  placeholder?: string;
+};
+
+export default function SearchBox({ initial, className, placeholder }: Props) {
   const router = useRouter();
   const [value, setValue] = useState(initial || '');
   const [suggestions, setSuggestions] = useState<ActorTypeaheadResult[]>([]);
@@ -41,6 +72,17 @@ export default function SearchBox({ initial }: { initial?: string }) {
   const [resolving, setResolving] = useState(false);
   const resolvingRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState(false);
+  // The rolling placeholder takes over from the native one after hydration,
+  // unless motion is reduced or the host set its own placeholder. The server
+  // snapshot keeps the native placeholder in the HTML.
+  const motionOk = useSyncExternalStore(
+    subscribeReduceMotion,
+    () => !getReduceMotionSnapshot(),
+    () => false,
+  );
+  const roll = motionOk && !placeholder;
+  const canPaste = useCanReadClipboard();
 
   useEffect(() => {
     setValue(initial || '');
@@ -122,20 +164,39 @@ export default function SearchBox({ initial }: { initial?: string }) {
       goToActor(suggestions[highlightIndex]);
       return;
     }
+    await go(value);
+  }
+
+  /** Free-text routing: resolve and go. */
+  async function go(query: string) {
     if (resolvingRef.current) return;
     resolvingRef.current = true;
     setResolving(true);
     try {
       // Async so an unrecognized URL gets a chance to tell us, via its AT
       // Tags, which record it's actually about.
-      const path = await resolveSearchPathAsync(value);
+      const path = await resolveSearchPathAsync(query);
       if (!path) return;
-      recordQueryVisit(value, path);
+      recordQueryVisit(query, path);
       router.push(path);
     } finally {
       resolvingRef.current = false;
       setResolving(false);
     }
+  }
+
+  /*
+   * Paste and go, as in the toolbar's jump search (ChromeField.tsx), for the
+   * phone where pasting is otherwise a long press and a menu. A handle, DID,
+   * at:// URI or URL has no spaces in it; text that does would only route to
+   * a not-found repo, so it stays in the field to be edited.
+   */
+  async function pasteAndGo() {
+    const text = await readClipboard();
+    if (!text) return;
+    setValue(text);
+    setShowSuggestions(false);
+    if (!/\s/.test(text)) await go(text);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -165,53 +226,30 @@ export default function SearchBox({ initial }: { initial?: string }) {
   return (
     <form
       onSubmit={onSubmit}
-      style={{
-        display: 'flex',
-        alignItems: 'stretch',
-        gap: '0.5rem',
-        marginBottom: '2rem',
-        position: 'relative',
-      }}
+      className={className ? `fn-searchbox ${className}` : 'fn-searchbox'}
     >
-      <div
-        ref={wrapRef}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          position: 'relative',
-        }}
-      >
-        <Search
-          size={16}
-          style={{
-            position: 'absolute',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            left: '0.875rem',
-            color: 'var(--text-tertiary)',
-            pointerEvents: 'none',
-          }}
-        />
+      <div ref={wrapRef} className="fn-searchbox-field">
+        <Search size={17} aria-hidden className="fn-searchbox-icon" />
         <input
           type="text"
           autoComplete="off"
           spellCheck={false}
-          placeholder="handle, DID, at:// URI, or URL"
+          className="fn-searchbox-input"
+          placeholder={roll ? '' : (placeholder ?? DEFAULT_PLACEHOLDER)}
+          aria-label={DEFAULT_PLACEHOLDER}
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
             setShowSuggestions(true);
           }}
-          onFocus={(e) => {
+          onFocus={() => {
+            setFocused(true);
             setShowSuggestions(true);
             // Refresh so visits recorded since mount (this tab or another)
             // show up.
             setHistory(readSearchHistory());
-            e.currentTarget.style.borderColor = 'var(--text-accent)';
           }}
-          onBlur={(e) => {
-            e.currentTarget.style.borderColor = 'var(--border-medium)';
-          }}
+          onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
           role="combobox"
           aria-expanded={showList}
@@ -220,38 +258,36 @@ export default function SearchBox({ initial }: { initial?: string }) {
           aria-activedescendant={
             highlightIndex >= 0 ? `search-typeahead-${highlightIndex}` : undefined
           }
-          style={{
-            width: '100%',
-            padding: '0.75rem 0.875rem 0.75rem 2.5rem',
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-medium)',
-            color: 'var(--text-primary)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: '0.8rem',
-            outline: 'none',
-            transition: 'border-color 0.2s ease',
-          }}
         />
+        {roll && value === '' && (
+          <PlaceholderRoll
+            items={PLACEHOLDER_ROLL}
+            paused={focused}
+            className="fn-searchbox-roll"
+          />
+        )}
+        <KindChip value={value} />
+        {canPaste && value === '' && (
+          // The kind chip's place, which is empty until there's text.
+          <button
+            type="button"
+            // Keeps focus (and a phone's keyboard) where it was.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void pasteAndGo()}
+            aria-label="Paste and go"
+            title="Paste and go"
+            className="fn-searchbox-paste"
+          >
+            <ClipboardPaste size={17} aria-hidden />
+          </button>
+        )}
 
         {showList && (
           <ul
             id="search-typeahead-list"
             role="listbox"
-            style={{
-              position: 'absolute',
-              top: 'calc(100% + 0.25rem)',
-              left: 0,
-              right: 0,
-              listStyle: 'none',
-              margin: 0,
-              padding: 0,
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border-medium)',
-              boxShadow: 'var(--shadow-overlay)',
-              zIndex: 30,
-              maxHeight: '22rem',
-              overflowY: 'auto',
-            }}
+            className="fn-searchbox-pop"
+            style={{ listStyle: 'none', margin: 0, padding: 0 }}
           >
             {suggestions.map((actor, i) => {
               const active = i === highlightIndex;
@@ -292,6 +328,7 @@ export default function SearchBox({ initial }: { initial?: string }) {
                       style={{
                         width: 26,
                         height: 26,
+                        borderRadius: '50%',
                         objectFit: 'cover',
                         background: 'var(--bg-tertiary)',
                         flexShrink: 0,
@@ -302,6 +339,7 @@ export default function SearchBox({ initial }: { initial?: string }) {
                       style={{
                         width: 26,
                         height: 26,
+                        borderRadius: '50%',
                         background: 'var(--bg-tertiary)',
                         flexShrink: 0,
                       }}
@@ -313,7 +351,7 @@ export default function SearchBox({ initial }: { initial?: string }) {
                         style={{
                           fontSize: '0.875rem',
                           color: 'var(--text-primary)',
-                          fontFamily: 'var(--font-serif)',
+                          fontWeight: 600,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
@@ -342,20 +380,7 @@ export default function SearchBox({ initial }: { initial?: string }) {
         )}
 
         {showRecommendations && (
-          <div
-            style={{
-              position: 'absolute',
-              top: 'calc(100% + 0.25rem)',
-              left: 0,
-              right: 0,
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border-medium)',
-              boxShadow: 'var(--shadow-overlay)',
-              zIndex: 30,
-              maxHeight: '22rem',
-              overflowY: 'auto',
-            }}
-          >
+          <div className="fn-searchbox-pop">
             <SearchRecommendations
               recents={recents}
               frequent={frequent}
@@ -366,28 +391,7 @@ export default function SearchBox({ initial }: { initial?: string }) {
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={resolving}
-        style={{
-          padding: '0.75rem 1.25rem',
-          background: 'var(--accent-moss)',
-          color: 'var(--text-on-accent)',
-          border: '1px solid var(--accent-moss)',
-          fontFamily: 'var(--font-serif)',
-          fontSize: '0.95rem',
-          cursor: resolving ? 'progress' : 'pointer',
-          opacity: resolving ? 0.75 : 1,
-          whiteSpace: 'nowrap',
-          transition: 'background 0.2s ease, opacity 0.2s ease',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'var(--accent-forest)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = 'var(--accent-moss)';
-        }}
-      >
+      <button type="submit" disabled={resolving} className="fn-searchbox-submit">
         {resolving ? 'Looking…' : 'Look up'}
       </button>
     </form>

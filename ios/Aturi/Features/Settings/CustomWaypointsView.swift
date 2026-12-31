@@ -29,7 +29,7 @@ struct CustomWaypointsView: View {
         List {
             SettingsSection(
                 "Custom waypoints",
-                footer: "Add your own jump destinations using URL templates. Placeholders: {handle}, {did}, {actor}, {collection} and {rkey}. New custom waypoints land in your \(Preferences.customGroupName) group."
+                footer: "Built from URL templates. New ones join your \(Preferences.customGroupName) group."
             ) {
                 Button {
                     addingNew = true
@@ -41,7 +41,7 @@ struct CustomWaypointsView: View {
             if customs.isEmpty {
                 SettingsSection {
                     Text("No custom waypoints yet.")
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textTertiary)
                 }
             } else {
@@ -70,7 +70,7 @@ struct CustomWaypointsView: View {
                 remove(custom.id)
             }
         } message: { _ in
-            Text("It will be removed from any groups it is in.")
+            Text("It will be removed from any groups it is in. An empty \(Preferences.customGroupName) group is removed too.")
         }
     }
 
@@ -95,14 +95,14 @@ struct CustomWaypointsView: View {
                     }
                     if let description = custom.description, !description.isEmpty {
                         Text(description)
-                            .font(.footnote)
+                            .font(AturiFont.footnote)
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "pencil")
-                    .font(.footnote.weight(.medium))
+                    .font(AturiFont.sans(.footnote, weight: .medium))
                     .foregroundStyle(theme.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -155,11 +155,21 @@ struct CustomWaypointsView: View {
         }
     }
 
+    /// Removing the last waypoint from My Waypoints also drops the group,
+    /// since save created it only to hold new customs and an empty one
+    /// would sit in the picker as a bare header. A group the person renamed
+    /// is theirs and stays, as does one that was already empty.
     private func remove(_ id: String) {
         preferences.update { prefs in
             prefs.customWaypoints.removeAll { $0.id == id }
+            let hadIt = prefs.waypointGroups.first { $0.id == Preferences.customGroupId }?.waypointIds.contains(id) ?? false
             for index in prefs.waypointGroups.indices {
                 prefs.waypointGroups[index].waypointIds.removeAll { $0 == id }
+            }
+            if hadIt {
+                prefs.waypointGroups.removeAll {
+                    $0.id == Preferences.customGroupId && $0.name == Preferences.customGroupName && $0.waypointIds.isEmpty
+                }
             }
         }
     }

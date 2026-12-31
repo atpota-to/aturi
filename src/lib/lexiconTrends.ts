@@ -18,6 +18,7 @@ import {
 } from '@/utils/ufos/client';
 import type { JustCount, NsidCount } from '@/utils/ufos/config';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
+import { countsEnd, windowRange } from '@/utils/ufos/horizon';
 import { mapWithConcurrency } from '@/utils/atproto/slingshot';
 import { isValidNsid } from '@/utils/atproto/spaceUri';
 import { McpToolError } from '@/lib/mcp/errors';
@@ -234,6 +235,8 @@ export type Mover = { nsid: string; now: JustCount; before: JustCount };
 
 export type Movers = {
   since: string;
+  /** Where UFOs' counts end, and so the window (src/utils/ufos/horizon.ts). */
+  until: string;
   previousSince: string;
   activeInWindow: number;
   activeInPreviousWindow: number;
@@ -260,9 +263,17 @@ const ZERO: JustCount = { creates: 0, updates: 0, deletes: 0, dids_estimate: 0 }
  * keeps lexicons that went quiet, with zeroes for this window.
  */
 export async function findMovers(win: Window, direction: Direction, minAccounts: number): Promise<Movers> {
-  const since = windowStart(win);
-  const previousSince = new Date(Date.parse(since) - WINDOWS[win].hours * HOUR_MS).toISOString();
-  const [current, previous] = await Promise.all([listActive(since), listActive(previousSince, since)]);
+  // The window ends where UFOs' counts do, not now: the hours it has not
+  // rolled up yet read as zero, so a window ending now lost a day or more of
+  // accounts against a complete window before it, and nearly every lexicon
+  // came out falling.
+  const range = windowRange(WINDOWS[win].hours, await countsEnd());
+  const since = range.since;
+  const previousSince = range.priorSince;
+  const [current, previous] = await Promise.all([
+    listActive(range.since, range.until),
+    listActive(range.priorSince, range.priorUntil),
+  ]);
 
   const score = (m: Mover) => (accounts(m.now) + minAccounts) / (accounts(m.before) + minAccounts);
   const movers: Mover[] = [];
@@ -292,6 +303,7 @@ export async function findMovers(win: Window, direction: Direction, minAccounts:
 
   return {
     since,
+    until: range.until,
     previousSince,
     activeInWindow: current.length,
     activeInPreviousWindow: previous.length,

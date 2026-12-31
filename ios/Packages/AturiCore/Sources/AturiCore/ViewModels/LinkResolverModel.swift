@@ -276,13 +276,13 @@ public final class LinkResolverModel {
     public nonisolated static func unavailableMessage(for type: WaypointType) -> String {
         switch type {
         case .profile:
-            return "We couldn't load a profile preview for this account. It may not be indexed by the Bluesky AppView, or the AppView may be temporarily unavailable. You can still open it in a client below."
+            return "The account may not be indexed by the Bluesky AppView yet, or the AppView may be down. You can still open it below."
         case .post:
-            return "We couldn't load a preview for this post. It may have been deleted, or the account's host server may be temporarily unavailable. You can still try opening it in a client below."
+            return "The post may be deleted, or its server may be down. You can still open it below."
         case .list:
-            return "We couldn't load a preview for this list. It may have been deleted, or the account's host server may be temporarily unavailable. You can still try opening it in a client below."
+            return "The list may be deleted, or its server may be down. You can still open it below."
         case .record, .unknown:
-            return "We couldn't load a preview for this record. It may have been deleted, or the account's host server may be temporarily unavailable. You can still try opening it in a client below."
+            return "The record may be deleted, or its server may be down. You can still open it below."
         }
     }
 
@@ -376,16 +376,16 @@ public final class LinkResolverModel {
     /// Copy for the empty picker.
     public nonisolated static let noWaypointsMessage = "No waypoints available for this content type yet."
 
-    /// `getContextText`: the line under the picker's heading.
+    /// `getContextText`: the picker's heading, "Open @alice.test's post in…".
     public var contextText: String {
         guard let link else { return "" }
         let display = link.displayName
         switch link.type {
-        case .post: return "Open post by \(display) on..."
-        case .profile: return "Open profile for \(display) on..."
-        case .list: return "Open list by \(display) on..."
-        case .record: return "Open record from \(display) on..."
-        case .unknown: return "Open content from \(display) on..."
+        case .post: return "Open \(display)\u{2019}s post in\u{2026}"
+        case .profile: return "Open \(display)\u{2019}s profile in\u{2026}"
+        case .list: return "Open \(display)\u{2019}s list in\u{2026}"
+        case .record: return "Open this record from \(display) in\u{2026}"
+        case .unknown: return "Open content from \(display) in\u{2026}"
         }
     }
 
@@ -435,20 +435,30 @@ public final class LinkResolverModel {
     /// universal link, the countdown below.
     public var autoRedirectTarget: AutoRedirectTarget? {
         guard let link else { return nil }
-        return resolveAutoRedirect(prefs, context: link.autoRedirectContext, selfHost: LinkResolverModel.selfHost)
+        return resolveAutoRedirect(prefs, context: link.autoRedirectContext, selfHost: LinkResolverModel.selfHost, declared: preferences.declaredClients)
     }
 
     /// The favourite's display name for the "Open in <name>" button,
     /// built-in or custom (`SuppressedNotice` on the web).
     public var autoRedirectTargetName: String? {
         guard let target = autoRedirectTarget else { return nil }
-        return LinkResolverModel.waypointName(target.waypointId, customWaypoints: prefs.customWaypoints)
+        return LinkResolverModel.targetName(target, customWaypoints: prefs.customWaypoints, declared: preferences.declaredClients)
     }
 
     /// The compat family's display name for the same notice.
     public var autoRedirectFamilyName: String? {
         guard let target = autoRedirectTarget else { return nil }
         return WaypointCatalog.compatFamilies[target.family]?.name ?? target.family.rawValue
+    }
+
+    /// The name of an auto-redirect target: a built-in, a custom waypoint,
+    /// or a declared client from outside the catalog.
+    public nonisolated static func targetName(_ target: AutoRedirectTarget, customWaypoints: [CustomWaypoint], declared: DeclaredClients?) -> String {
+        if target.waypointId.hasPrefix(declaredClientIdPrefix), let declared,
+           let client = declaredFavorite(declared, family: target.family)?.client {
+            return client.displayName
+        }
+        return waypointName(target.waypointId, customWaypoints: customWaypoints)
     }
 
     /// The name of a waypoint id, built-in or custom, with the web's

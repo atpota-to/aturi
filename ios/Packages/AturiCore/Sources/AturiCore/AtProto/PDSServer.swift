@@ -9,8 +9,9 @@ import FoundationNetworking
 ///   - describeServer(pds)  -> server metadata (DID, available domains, links).
 ///   - serverHealth(pds)    -> implementation version from `_health`.
 ///   - listRepos(pds, ...)  -> paginated list of repos hosted on the PDS.
+///   - protectedResourceMetadata(pds) -> where its accounts sign in.
 ///
-/// All three wrap public endpoints; no auth required. The host reaching this
+/// All four wrap public endpoints; no auth required. The host reaching this
 /// module is caller-influenced (it comes from a DID document or straight from
 /// the explorer's PDS screen), so every read refuses redirects: a PDS
 /// answering XRPC has no reason to redirect, and following one would re-point
@@ -115,6 +116,27 @@ public struct PDSServer: Sendable {
         }
     }
 
+    /// The PDS's OAuth protected-resource metadata (RFC 9728), as much of
+    /// it as the explorer reads. Read from JSON leniently: an
+    /// `authorization_servers` entry that is not a string is dropped
+    /// rather than failing the whole document.
+    public struct ProtectedResourceMetadata: Hashable, Sendable {
+        public var resource: String?
+        /// Where the PDS's accounts sign in: itself, or an entryway in front
+        /// of it (bsky.social).
+        public var authorizationServers: [String]?
+
+        public init(resource: String? = nil, authorizationServers: [String]? = nil) {
+            self.resource = resource
+            self.authorizationServers = authorizationServers
+        }
+
+        public init(json: JSONValue) {
+            resource = json["resource"]?.stringValue
+            authorizationServers = json["authorization_servers"]?.arrayValue?.compactMap { $0.stringValue }
+        }
+    }
+
     // MARK: Base helpers
 
     /// Strip the trailing slash from a PDS URL so concatenation with
@@ -193,6 +215,18 @@ public struct PDSServer: Sendable {
         return try await http.getJSON(ServerHealth.self, from: url, refuseRedirects: true)
     }
 
+    /// `/.well-known/oauth-protected-resource`, which names the
+    /// authorization server the PDS's accounts sign in through. Served at a
+    /// well-known path rather than over XRPC, and only by PDSs that support
+    /// OAuth, so callers should treat failure as "not said" rather than an
+    /// error condition.
+    public func protectedResourceMetadata(pds: String) async throws -> ProtectedResourceMetadata {
+        let base = try PDSServer.requireBase(pds)
+        let url = makeURL(base, path: "/.well-known/oauth-protected-resource")
+        let json = try await http.getJSONValue(from: url, refuseRedirects: true)
+        return ProtectedResourceMetadata(json: json)
+    }
+
     /// com.atproto.sync.listRepos (single page).
     public func listRepos(pds: String, limit: Int = 50, cursor: String? = nil) async throws -> ListReposPage {
         let base = try PDSServer.requireBase(pds)
@@ -207,6 +241,66 @@ public struct PDSServer: Sendable {
     static func requireBase(_ pds: String) throws -> URL {
         guard let base = baseURL(pds) else { throw PDSClientError.invalidBase(pds) }
         return base
+    }
+
+    // MARK: Spaces support
+
+    /// Answers are kept ten minutes per host, as on the web: the sign-in
+    /// picker and the sign-in itself both ask, a few seconds apart.
+    private static let spacesSupport = TTLCache<String, Bool>(ttl: 10 * 60)
+
+    /// Whether a PDS serves the `com.atproto.space.*` methods. Port of
+    /// `pdsSupportsSpaces` in `src/utils/atproto/spaceIdentity.ts`.
+    ///
+    /// Nothing in atproto advertises this before sign-in, so it is inferred
+    /// two ways. The reference PDS's `_health` reports a `spacesMigration`
+    /// object on every build that has spaces, which is the cheap first check.
+    /// Otherwise a space method is asked a malformed question: a host that has
+    /// the method rejects the parameter or the missing credential in its own
+    /// words, while one that does not forwards the unknown method to the
+    /// AppView (`AuthMissing`) or says it does not exist.
+    ///
+    /// Any failure answers `false`: "couldn't confirm" and "no" lead to the
+    /// same thing, which is not requesting a space scope.
+    public func supportsSpaces(pds: String) async -> Bool {
+        guard let base = PDSServer.baseURL(pds) else { return false }
+        let key = base.absoluteString
+        if let cached = await Self.spacesSupport.get(key) {
+            return cached
+        }
+        let supported = await probeSpaces(base)
+        await Self.spacesSupport.set(key, supported)
+        return supported
+    }
+
+    /// `supportsSpaces` for the PDS a handle or DID lives on, which is what a
+    /// sign-in picker has in hand. False when the account does not resolve.
+    public func supportsSpaces(account: String, identity: IdentityResolver = .shared) async -> Bool {
+        guard let bundle = try? await identity.resolveIdentifier(account) else { return false }
+        return await supportsSpaces(pds: bundle.pds)
+    }
+
+    private func probeSpaces(_ base: URL) async -> Bool {
+        if let health = try? await http.getJSONValue(from: makeURL(base, path: "/xrpc/_health"), refuseRedirects: true),
+           health["spacesMigration"]?.objectValue != nil {
+            return true
+        }
+        let url = makeURL(base, path: "/xrpc/com.atproto.space.getSpace", query: [("space", "-")])
+        let status: Int
+        let body: String
+        do {
+            let (data, response) = try await http.get(url, headers: ["Accept": "application/json"], refuseRedirects: true)
+            status = response.statusCode
+            body = String(decoding: data, as: UTF8.self)
+        } catch let error as HTTPError {
+            status = error.status
+            body = error.body
+        } catch {
+            return false
+        }
+        if status == 404 || status == 501 { return false }
+        let name = (try? JSONValue.parse(Data(body.utf8)))?["error"]?.stringValue ?? ""
+        return !name.isEmpty && name != "AuthMissing" && name != "MethodNotImplemented"
     }
 }
 

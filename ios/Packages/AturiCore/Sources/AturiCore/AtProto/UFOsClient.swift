@@ -551,6 +551,36 @@ public struct UFOsClient: Sendable {
         Formatting.isoTimestamp(now.addingTimeInterval(-hours * 60 * 60))
     }
 
+    // MARK: Where the counts end (horizon.ts)
+
+    /// Port of `rollupHorizon`: the last whole hour UFOs has rolled its counts
+    /// up to, from `/meta`'s `rollup_cursor` (microseconds), or nil when the
+    /// answer doesn't say. UFOs reports the hours after it as zero until the
+    /// roll-up gets there, a day and a half behind or more, so a window that
+    /// ends now ends in empty buckets and, set against the full window before
+    /// it, every lexicon reads as falling. Never later than the current hour,
+    /// should a cursor run ahead of the clock.
+    public static func rollupHorizon(_ meta: UFOsMeta?, now: Date) -> Date? {
+        guard let meta else { return nil }
+        let cursor = meta.storage?["rollup_cursor"]?.doubleValue
+            ?? meta.consumer?["jetstream"]?["rollup_cursor"]?.doubleValue
+        guard let cursor, cursor.isFinite, cursor > 0 else { return nil }
+        let seconds = min(cursor / 1_000_000, now.timeIntervalSince1970)
+        return hourFloor(Date(timeIntervalSince1970: seconds))
+    }
+
+    /// The start of the hour `date` falls in.
+    public static func hourFloor(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
+    }
+
+    /// Port of `countsEnd`: where a window should end, asked of `/meta`, or
+    /// the current hour when it doesn't answer, which is where every window
+    /// ended before.
+    public func countsEnd(now: Date = Date()) async -> Date {
+        Self.rollupHorizon(await fetchMeta(), now: now) ?? Self.hourFloor(now)
+    }
+
     /// The API's minimum: two characters matching `[a-z0-9-]`, case
     /// insensitive, anywhere in the query.
     public static func isSearchable(_ query: String) -> Bool {
@@ -614,6 +644,48 @@ public enum NSID {
         let parts = nsid.components(separatedBy: ".")
         if parts.count < 2 { return nsid }
         return "\(parts[1]).\(parts[0])"
+    }
+
+    /// Hosts that give every project its own subdomain. An NSID under one
+    /// names its site a label deeper than `<owner>.<tld>`:
+    /// `io.github.romiojoseph.blog.post` lives at `romiojoseph.github.io`,
+    /// not `github.io`. Only the hosts that turn up in published NSIDs.
+    static let projectHostSuffixes: Set<String> = ["github.io", "gitlab.io", "netlify.app", "vercel.app", "pages.dev"]
+
+    /// Second-level labels that country TLDs sell names under (`com.ar`,
+    /// `co.uk`, `ac.id`), which push the registrable domain a label deeper
+    /// the same way.
+    static let countrySecondLevels: Set<String> = ["ac", "co", "com", "edu", "gov", "ne", "net", "or", "org"]
+
+    /// The domain a namespace's app most likely lives at, port of
+    /// `appDomainFor` in `src/utils/ufos/nsid.ts`: the reversed prefix cut
+    /// to its registrable domain. `app.voresky` and `app.voresky.feed` ->
+    /// `voresky.app`, `ar.com.cabildoabierto` -> `cabildoabierto.com.ar`.
+    /// Takes a namespace prefix, not a full NSID, whose final segment is a
+    /// name rather than a domain label (pass `groupPrefix(nsid)`). Nil when
+    /// the prefix stops at a shared suffix (`io.github`) or is not made of
+    /// hostname labels, so a free-text group page never links anywhere. A
+    /// guess from naming convention: nothing checks that the domain
+    /// resolves or that its owner wrote the lexicon.
+    public static func appDomainFor(_ prefix: String) -> String? {
+        let labels = prefix.lowercased().components(separatedBy: ".")
+        guard labels.count >= 2, labels.allSatisfy(isHostnameLabel) else { return nil }
+        // TLDs are at least two characters and never start with a digit.
+        guard labels[0].count >= 2, let first = labels[0].unicodeScalars.first, ("a"..."z").contains(first) else { return nil }
+        let pair = "\(labels[1]).\(labels[0])"
+        let sharedSuffix = projectHostSuffixes.contains(pair)
+            || (labels[0].count == 2 && countrySecondLevels.contains(labels[1]))
+        let depth = sharedSuffix ? 3 : 2
+        guard labels.count >= depth else { return nil }
+        return labels[0..<depth].reversed().joined(separator: ".")
+    }
+
+    /// `^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`, spelled out.
+    private static func isHostnameLabel(_ label: String) -> Bool {
+        let scalars = Array(label.unicodeScalars)
+        guard let first = scalars.first, let last = scalars.last, scalars.count <= 63 else { return false }
+        func isAlnum(_ c: Unicode.Scalar) -> Bool { ("a"..."z").contains(c) || ("0"..."9").contains(c) }
+        return isAlnum(first) && isAlnum(last) && scalars.allSatisfy { isAlnum($0) || $0 == "-" }
     }
 
     /// Lexicon-schema records live at this collection on the publisher's

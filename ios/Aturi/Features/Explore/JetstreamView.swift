@@ -25,6 +25,7 @@ struct JetstreamView: View {
     @State private var wantsLive = false
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.aturiTheme) private var theme
     @Environment(\.displayScale) private var displayScale
 
@@ -35,12 +36,20 @@ struct JetstreamView: View {
     private static let compactRows = 8
     private static let dashboardRows = 20
 
-    init(compact: Bool) {
+    /// `collections` narrows the socket to those NSIDs, as a lexicon's
+    /// Watch does on the web (the stream monitor with `?collection=`), and
+    /// `startsLive` opens it at once since that is what Watch was asked for.
+    init(compact: Bool, collections: [String] = [], startsLive: Bool = false) {
         self.compact = compact
         _model = State(initialValue: JetstreamModel(
+            collections: collections,
             ops: compact ? [.create] : JetstreamOperation.allCases,
             maxRows: compact ? JetstreamView.compactRows : JetstreamView.dashboardRows
         ))
+        /* The field shows the filter in force, so a Watch opened for one
+           lexicon reads as already narrowed rather than as an empty box. */
+        _collectionFilter = State(initialValue: collections.joined(separator: ", "))
+        _wantsLive = State(initialValue: startsLive)
     }
 
     var body: some View {
@@ -58,6 +67,9 @@ struct JetstreamView: View {
             }
         }
         .cardBackground()
+        /* Prompt to skeleton to rows. Flushes once rows are up change no
+           phase, so arrivals keep landing without a fade. */
+        .loadingTransition(rowsPhase)
         .task(id: scenePhase) {
             switch scenePhase {
             case .active:
@@ -103,19 +115,28 @@ struct JetstreamView: View {
         return model.rows.isEmpty ? "Off" : "Paused"
     }
 
+    /// A feed narrowed to collections names them in the title; "across
+    /// the Atmosphere" would be wrong for a single lexicon's Watch.
+    private var headerTitle: String {
+        model.collections.isEmpty ? JetstreamModel.title : "Live in " + model.collections.joined(separator: ", ")
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: "waveform.path.ecg")
-                .font(.footnote)
-                .foregroundStyle(isLive ? theme.textAccent : theme.textTertiary)
-                .symbolEffect(.pulse, isActive: isLive)
+                .font(AturiFont.footnote)
+                .foregroundStyle(isLive ? theme.statusLive : theme.textTertiary)
+                /* The web dropped its continuous pulse (50beaa7): the dot
+                   holds still and answers once each time data lands. */
+                .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : model.stats.total)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(JetstreamModel.title)
+                Text(headerTitle)
                     .aturiLabel()
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .truncationMode(.middle)
                 Text(statusText)
                     .font(AturiFont.monoSmall)
                     .monospacedDigit()
@@ -139,12 +160,12 @@ struct JetstreamView: View {
             setLive(!wantsLive)
         } label: {
             Image(systemName: wantsLive ? "pause.fill" : "play.fill")
-                .font(.footnote.weight(.semibold))
+                .font(AturiFont.sans(.footnote, weight: .semibold))
                 .foregroundStyle(wantsLive ? theme.textPrimary : theme.textOnAccent)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 34, height: 34)
-                .background(wantsLive ? theme.bgTertiary : theme.accent, in: Circle())
-                .overlay(Circle().strokeBorder(theme.borderSubtle, lineWidth: AturiTheme.hairline(displayScale: displayScale)))
+                .background(wantsLive ? theme.bgSecondary : theme.accent, in: Circle())
+                .overlay(Circle().strokeBorder(theme.borderMedium, lineWidth: AturiTheme.hairline(displayScale: displayScale)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -196,14 +217,19 @@ struct JetstreamView: View {
                             Text(opLabel(op))
                         }
                     }
+                    /* Checkmark items, not the root's moss switch style. */
+                    .toggleStyle(.automatic)
                 } label: {
                     Label(opsSummary, systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .lineLimit(1)
                 }
                 .accessibilityLabel("Operations, \(opsSummary)")
                 Spacer(minLength: 0)
-                if !model.collections.isEmpty {
+                /* The field already shows the filter once it is submitted;
+                   the readout only earns its place while the field holds an
+                   edit that has not been applied yet, so the two can differ. */
+                if !model.collections.isEmpty && Self.parseCollections(collectionFilter) != model.collections {
                     Text(model.collections.joined(separator: ", "))
                         .font(AturiFont.monoSmall)
                         .foregroundStyle(theme.textTertiary)
@@ -214,7 +240,7 @@ struct JetstreamView: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.footnote)
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.textTertiary)
                 TextField("Collection, e.g. app.bsky.feed.post or app.bsky.*", text: $collectionFilter)
                     .font(AturiFont.monoSmall)
@@ -225,6 +251,7 @@ struct JetstreamView: View {
                     .onSubmit(applyCollectionFilter)
                     .accessibilityLabel("Filter by collection")
                     .accessibilityHint("Applies when submitted")
+                    .accessibilityValue(model.collections.isEmpty ? "All collections" : model.collections.joined(separator: ", "))
                 if !collectionFilter.isEmpty || !model.collections.isEmpty {
                     Button {
                         collectionFilter = ""
@@ -239,7 +266,7 @@ struct JetstreamView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(theme.bgTertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(theme.bgTertiary, in: RoundedRectangle(cornerRadius: AturiTheme.controlRadius, style: .continuous))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -247,23 +274,45 @@ struct JetstreamView: View {
 
     /// Commas and whitespace both separate NSIDs; a trailing `*` on any
     /// entry is passed through for the model's namespace match.
-    private func applyCollectionFilter() {
-        let parts = collectionFilter
+    private static func parseCollections(_ text: String) -> [String] {
+        text
             .split(whereSeparator: { $0 == "," || $0.isWhitespace })
             .map { String($0) }
             .filter { !$0.isEmpty }
-        model.setCollections(parts)
+    }
+
+    private func applyCollectionFilter() {
+        model.setCollections(Self.parseCollections(collectionFilter))
     }
 
     // MARK: Rows
+
+    private enum RowsPhase: Hashable {
+        case prompt
+        case skeleton
+        case rows
+    }
+
+    /// Which of `rows`' three branches is showing.
+    private var rowsPhase: RowsPhase {
+        if model.rows.isEmpty && !wantsLive { return .prompt }
+        return model.showsSkeleton ? .skeleton : .rows
+    }
 
     @ViewBuilder
     private var rows: some View {
         if model.rows.isEmpty && !wantsLive {
             idlePrompt
         } else if model.showsSkeleton {
-            SkeletonRows(count: compact ? 5 : 8)
-                .padding(14)
+            VStack(spacing: 0) {
+                ForEach(0..<(compact ? 5 : 8), id: \.self) { index in
+                    if index > 0 {
+                        Divider()
+                    }
+                    JetstreamRowSkeleton(index: index, showsOp: !compact)
+                }
+            }
+            .skeletonPulse()
         } else {
             /* Rows only re-render when a flush lands, so a paused list would
                freeze its ages; the timeline ticks them along regardless. */
@@ -288,14 +337,14 @@ struct JetstreamView: View {
         } label: {
             VStack(spacing: 6) {
                 Text(compact
-                     ? "Watch new records appear across the network as they are created."
-                     : "Watch records being created, updated and deleted across the network as they happen.")
-                    .font(.footnote)
+                     ? "New records as they\u{2019}re created."
+                     : "Every create, update and delete, as it happens.")
+                    .font(AturiFont.footnote)
                     .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Label("Start live feed", systemImage: "play.fill")
-                    .font(.footnote.weight(.medium))
+                    .font(AturiFont.sans(.footnote, weight: .medium))
                     .foregroundStyle(theme.textAccent)
             }
             .frame(maxWidth: .infinity)
@@ -308,20 +357,42 @@ struct JetstreamView: View {
 
     // MARK: Stats footer (full mode)
 
+    /// One row when it fits, two when it does not. A sideways scroll with
+    /// no indicator hid the counters past the card's edge with nothing to
+    /// say they were there, which is what a narrow card or a larger text
+    /// size produced.
     private var statsFooter: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 16) {
-                ForEach(model.statItems) { item in
-                    statItem(item.value, item.label, hint: item.hint)
-                }
-                statItem(model.stats.creates.formatted(), "creates", hint: "Creates seen since the feed loaded")
-                statItem(model.stats.updates.formatted(), "updates", hint: "Updates seen since the feed loaded")
-                statItem(model.stats.deletes.formatted(), "deletes", hint: "Deletes seen since the feed loaded")
-                statItem(model.eventsPerMinute.formatted(), "/min", hint: "Arrivals over the last minute")
+                summaryStats
+                operationStats
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 16) {
+                    summaryStats
+                }
+                HStack(spacing: 16) {
+                    operationStats
+                }
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var summaryStats: some View {
+        ForEach(model.statItems) { item in
+            statItem(item.value, item.label, hint: item.hint)
+        }
+    }
+
+    @ViewBuilder
+    private var operationStats: some View {
+        statItem(model.stats.creates.formatted(), "creates", hint: "Creates seen since the feed loaded")
+        statItem(model.stats.updates.formatted(), "updates", hint: "Updates seen since the feed loaded")
+        statItem(model.stats.deletes.formatted(), "deletes", hint: "Deletes seen since the feed loaded")
+        statItem(model.eventsPerMinute.formatted(), "/min", hint: "Arrivals over the last minute")
     }
 
     private func statItem(_ value: String, _ label: String, hint: String) -> some View {
@@ -337,6 +408,46 @@ struct JetstreamView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(value) \(label)")
         .accessibilityHint(hint)
+    }
+}
+
+/// `JetstreamRowView` before the first flush: the op pill, the collection
+/// tail and DID, a preview on most rows (records without text have none)
+/// and the age.
+private struct JetstreamRowSkeleton: View {
+    let index: Int
+    let showsOp: Bool
+
+    @Environment(\.aturiTheme) private var theme
+
+    private static let tailWidths: [CGFloat] = [64, 48, 80, 56, 72]
+    private static let didWidths: [CGFloat] = [120, 140, 100, 130, 110]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if showsOp {
+                /* A hidden glyph in the pill's font, so the pill sits on the
+                   row's first baseline as the real one does. */
+                Text(verbatim: "+")
+                    .font(AturiFont.monoSmall)
+                    .hidden()
+                    .frame(width: 18, height: 18)
+                    .background(theme.skeletonFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    SkeletonLine(AturiFont.monoSmall, width: Self.tailWidths[index % Self.tailWidths.count])
+                    SkeletonLine(AturiFont.monoSmall, width: Self.didWidths[index % Self.didWidths.count])
+                }
+                if index % 3 != 2 {
+                    SkeletonLine(AturiFont.footnote)
+                }
+            }
+            Spacer(minLength: 4)
+            SkeletonLine(AturiFont.monoSmall, width: 24)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
     }
 }
 
@@ -392,7 +503,7 @@ private struct JetstreamRowView: View {
                 }
                 if !row.preview.isEmpty {
                     Text(row.preview)
-                        .font(.footnote)
+                        .font(AturiFont.footnote)
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                 }
@@ -415,10 +526,10 @@ private struct JetstreamRowView: View {
     private var opPill: some View {
         Text(row.opSymbol)
             .font(AturiFont.monoSmall)
-            .foregroundStyle(row.op == .create ? theme.textAccent : theme.textPrimary)
+            .foregroundStyle(row.op == .create ? theme.accentSoftFg : theme.textPrimary)
             .frame(width: 18, height: 18)
             .background(
-                row.op == .create ? theme.accent.opacity(0.18) : theme.bgTertiary,
+                row.op == .create ? theme.accentSoft : theme.bgTertiary,
                 in: RoundedRectangle(cornerRadius: 4, style: .continuous)
             )
             .accessibilityLabel(row.opTitle)

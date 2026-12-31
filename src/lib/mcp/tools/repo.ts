@@ -216,7 +216,14 @@ export function registerRepoTools(server: McpServer): void {
 
       if (uri) {
         const parsed = parseAtUri(uri.trim());
-        if (!parsed || parsed.space || !parsed.collection || !parsed.rkey) {
+        if (parsed?.space) {
+          throw new McpToolError(
+            'invalid_parameter',
+            `"${uri}" is a permissioned space address, not a public record`,
+            'Use get_space_record for a record inside a space, or get_space for the space itself.',
+          );
+        }
+        if (!parsed || !parsed.collection || !parsed.rkey) {
           throw new McpToolError(
             'invalid_parameter',
             `"${uri}" is not a full public record URI`,

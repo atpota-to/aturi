@@ -82,6 +82,19 @@ export const NorthskySVG = () => (
   </svg>
 );
 
+// Parfait's mark is three layered bands inside a circle. The shipped favicon
+// cuts them with a clipPath, which needs an id, so the arcs are drawn into the
+// paths here instead, in the favicon's own coordinates. Its cream, gold and
+// dark gold collapse to currentColor; the gaps between the bands keep the
+// layers legible, and the dark rounded square behind them is dropped.
+export const ParfaitSVG = () => (
+  <svg width="24" height="24" viewBox="6 6 20 20" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M6.835 12A10 10 0 0 1 25.165 12Z" />
+    <path fill="currentColor" d="M6.202 14H25.798A10 10 0 0 1 25.798 18H6.202A10 10 0 0 1 6.202 14Z" />
+    <path fill="currentColor" d="M25.165 20A10 10 0 0 1 6.835 20Z" />
+  </svg>
+);
+
 export const RedDwarfSVG = () => (
   <svg fill="none" viewBox="0 0 24 24" width="24" height="24">
     <path fill="currentColor" d="M12.001 0A12 12 0 1 0 24 11.999A12.01 12.01 0 0 0 12.001 0m0 2.464a9.53 9.53 0 0 1 9.514 8.889a9.5 9.5 0 0 1-.863 4.649H3.35a9.53 9.53 0 0 1 .616-9.14a9.53 9.53 0 0 1 8.036-4.398" />
@@ -295,6 +308,7 @@ export const WAYPOINT_ICONS: Record<string, ReactNode> = {
   aturi: <AturiSVG />,
   aturiExplore: <AturiExploreSVG />,
   anisota: <AnisotaLogo width={24} height={24} />,
+  parfait: <ParfaitSVG />,
   bluesky: <BlueskySVG />,
   bluepy: <BluepySVG />,
   blacksky: <BlackskySVG />,

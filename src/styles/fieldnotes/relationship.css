@@ -1,0 +1,743 @@
+/* ─── Relationships ──────────────────────────────────────────────────────
+   How a handful of accounts relate (components/explore/relationship/):
+   the account card's summary, the full-screen explorer, and the
+   Relationships tool, which draws the same view in the page. Directions
+   take the Exchange view's colours (--g-in, --g-out), with a pair's first
+   account as the subject. */
+
+/* ─── The sign-in gate (components/SignInGate.tsx) ─── */
+
+.fn-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 20px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+}
+
+.fn-gate-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.fn-gate-why,
+.fn-gate-terms {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.fn-gate-terms {
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+}
+
+/* ─── The account card's summary (RelationshipStrip.tsx) ─── */
+
+.fx-rel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fx-rel-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.fx-rel-open {
+  flex: none;
+}
+
+.fx-rel-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.fx-rel-recent-label {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.fx-rel-recent span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fx-rel-muted {
+  color: var(--text-tertiary);
+}
+
+/* ─── The full-screen frame ─── */
+
+.fx-rx-screen .fx-rx-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ─── The view ─── */
+
+.fx-rx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'main side'
+    'below side';
+  min-height: 100%;
+}
+
+.fx-rx-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px max(16px, env(safe-area-inset-left, 0px)) 8px;
+}
+
+.fx-rx-below {
+  grid-area: below;
+  min-width: 0;
+  padding: 8px max(16px, env(safe-area-inset-left, 0px)) 24px;
+}
+
+.fx-rx-side {
+  grid-area: side;
+  min-width: 0;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 24px 16px;
+  border-left: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+}
+
+/* The acts and the accounts both follow, side by side where there's room. */
+.fx-rx-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px 28px;
+  align-items: start;
+}
+
+/* In the tool page the view sits in a card, and the side is a column of it. */
+.fn-tool .fx-rx {
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+/* The accounts, and the field to add one. */
+.fx-rx-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.fx-rx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-rx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 4px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.fx-rx-chip .fx-graph-avatar {
+  width: 22px;
+  height: 22px;
+}
+
+.fx-rx-chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.fx-rx-chip button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.fx-rx-add {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.fx-rx-add-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-error, #b3261e);
+}
+
+/* The map. */
+.fx-rx-map {
+  min-width: 0;
+}
+
+.fx-rx-map svg {
+  display: block;
+  overflow: visible;
+}
+
+.fx-rx-node-halo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2.5;
+}
+
+.fx-rx-node[data-on] .fx-rx-node-halo {
+  stroke: var(--text-accent);
+}
+
+.fx-rx-node-name {
+  font-size: 13px;
+  font-weight: 650;
+  fill: var(--text-primary);
+}
+
+.fx-rx-node-handle {
+  font-size: 11.5px;
+  fill: var(--text-tertiary);
+}
+
+.fx-rx-arrow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+}
+
+.fx-rx-arrow-line {
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-linecap: round;
+  transition: opacity 120ms ease-out;
+}
+
+.fx-rx-arrow[data-nofollow] .fx-rx-arrow-line {
+  stroke-dasharray: 2 5;
+}
+
+.fx-rx-arrow[data-dir='in'] .fx-rx-arrow-line {
+  stroke: var(--g-in);
+}
+
+.fx-rx-arrow[data-dir='out'] .fx-rx-arrow-line {
+  stroke: var(--g-out);
+}
+
+.fx-rx-arrow[data-dim] {
+  opacity: 0.45;
+}
+
+.fx-rx-arrow:hover {
+  opacity: 1;
+}
+
+.fx-rx-arrow-head {
+  fill: var(--text-tertiary);
+}
+
+.fx-rx-arrow[data-dir='in'] .fx-rx-arrow-head {
+  fill: var(--g-in);
+}
+
+.fx-rx-arrow[data-dir='out'] .fx-rx-arrow-head {
+  fill: var(--g-out);
+}
+
+.fx-rx-arrow-count rect {
+  fill: var(--bg-primary);
+  stroke: var(--border-strong);
+}
+
+.fx-rx-arrow-count text {
+  font-size: 11.5px;
+  font-weight: 650;
+  fill: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rx-map-none {
+  font-size: 13px;
+  fill: var(--text-tertiary);
+}
+
+.fx-rx-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fx-rx-key path {
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-linecap: round;
+}
+
+.fx-rx-key-solid {
+  stroke-width: 1.5;
+}
+
+.fx-rx-key-dash {
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+}
+
+.fx-rx-key-wide {
+  stroke-width: 6;
+}
+
+/* Every pair, for three accounts or more. */
+.fx-rx-table-wrap {
+  overflow-x: auto;
+}
+
+.fx-rx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.fx-rx-table th,
+.fx-rx-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle, var(--border-medium));
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fx-rx-table thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-table tbody tr[data-on] {
+  background: var(--bg-secondary);
+}
+
+.fx-rx-table .fx-rx-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-rx-table thead th:not(:first-child) {
+  text-align: right;
+}
+
+.fx-rx-pair-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.fx-rx-pair-btn:hover,
+.fx-rx-pair-btn[aria-pressed='true'] {
+  color: var(--text-accent);
+}
+
+/* The pair or account picked. */
+.fx-rx-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fx-rx-pair-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fx-rx-pair-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fx-rx-pair-faces {
+  display: inline-flex;
+}
+
+.fx-rx-pair-faces .fx-graph-avatar + .fx-graph-avatar {
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--bg-secondary);
+}
+
+.fx-rx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fx-rx-section > .fx-graph-rank-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.fx-rx-section-meta {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-muted {
+  color: var(--text-tertiary);
+}
+
+.fx-rx-section > p,
+.fx-rx-detail > p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.fx-rx-note {
+  font-size: 0.78rem !important;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-follows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.fx-rx-follows li {
+  display: flex;
+  gap: 8px;
+}
+
+.fx-rx-follows li[data-on] {
+  color: var(--text-primary);
+}
+
+.fx-rx-follow-mark {
+  flex: none;
+  width: 1em;
+  text-align: center;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-degree {
+  color: var(--text-secondary);
+}
+
+.fx-rx-flows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+}
+
+.fx-rx-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-control);
+  background: var(--bg-primary);
+}
+
+.fx-rx-flow dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.fx-rx-flow dd {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.fx-rx-flow-n {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.fx-rx-flow-kinds {
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.fx-rx-lean {
+  color: var(--text-secondary);
+}
+
+/* The acts between a pair, one a row. */
+.fx-rx-acts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-rx-act {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--border-subtle, var(--border-medium));
+  color: inherit;
+  text-decoration: none;
+}
+
+a.fx-rx-act:hover {
+  background: var(--bg-tertiary);
+}
+
+.fx-rx-act-kind {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--bg-primary);
+}
+
+.fx-rx-act-kind[data-dir='in'] {
+  background: var(--g-in);
+}
+
+.fx-rx-act-kind[data-dir='out'] {
+  background: var(--g-out);
+}
+
+.fx-rx-act-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fx-rx-act-what {
+  font-size: 0.85rem;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.fx-rx-act-text {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.fx-rx-act-at {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.fx-rx-more {
+  align-self: flex-start;
+}
+
+/* Accounts both follow. */
+.fx-rx-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx-rx-faces li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-pill);
+  background: var(--bg-primary);
+}
+
+.fx-rx-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px 2px 2px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.fx-rx-face span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-rx-face:hover {
+  color: var(--text-primary);
+}
+
+.fx-rx-face .fx-graph-avatar {
+  width: 22px;
+  height: 22px;
+}
+
+.fx-rx-face-add {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.fx-rx-face-add:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.fx-rx-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-accent);
+  cursor: pointer;
+}
+
+/* The day chart and the by-kind table come from the Exchange view, sized
+   there for the drawing's width; in the side column they get its width. */
+.fx-rx-side .fx-graph-days,
+.fx-rx-side .fx-graph-kinds {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  /* One column: the map, then the pair at a glance, then the lists. */
+  .fx-rx {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'main'
+      'side'
+      'below';
+  }
+
+  .fx-rx-side {
+    border-left: 0;
+    border-top: 1px solid var(--border-medium);
+    border-bottom: 1px solid var(--border-medium);
+  }
+
+  .fx-rx-below {
+    padding-top: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .fx-rx-flows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "With @subject" in the Graph tab's details (shared.tsx), a button that
+   reads as the links beside it. */
+.fx-graph-links .fx-graph-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-accent);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.fx-graph-links .fx-graph-link-btn:hover {
+  color: var(--link-hover, var(--text-primary));
+}

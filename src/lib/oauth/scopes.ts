@@ -13,7 +13,8 @@
  * BASE_SCOPE below so it isn't optional. The picker exposes write-side
  * actions plus the four permissioned-data rows — two reads, a record
  * write, and space administration — which are the only granular scopes
- * that ship unticked.
+ * that ship unticked, and one narrow space grant for syncing this app's own
+ * settings privately (see PREFERENCES_SPACE_SCOPE).
  */
 
 export type ScopeId =
@@ -24,7 +25,8 @@ export type ScopeId =
   | 'spacesSelf'
   | 'spacesAll'
   | 'spacesWrite'
-  | 'spacesManage';
+  | 'spacesManage'
+  | 'preferences';
 
 export type GranularScope = {
   id: ScopeId;
@@ -71,11 +73,11 @@ export type GranularScope = {
  * completes sign-in against a real PDS.
  *
  * Scope syntax notes (from @atproto/oauth-scopes space-permission.ts):
- *   - The type is the positional parameter and MUST stay the wildcard `*`.
- *     A concrete space-type NSID makes a spaces-aware server resolve that
- *     lexicon on the consent screen, again at the code exchange, and again
- *     on every subsequent refresh — where the failure is uncaught and
- *     permanently breaks the session. `space:*` is exempt at all three.
+ *   - The type is the positional parameter and stays the wildcard `*`. The
+ *     explorer is generic, so there is no list of types to name. (A concrete
+ *     type with no `collection` also makes the provider require a published
+ *     space-type lexicon, to expand the collections from; the alpha resolved
+ *     it on every refresh as well. `space:*` is exempt from both.)
  *   - `authority` defaults to `self`, which would pin the grant to spaces
  *     the user themselves authors. Listing spaces and reading anyone else's
  *     space both match against an `authority` of `*`, so the wildcard here
@@ -161,6 +163,45 @@ const SPACE_WRITE_SCOPE =
 const SPACE_MANAGE_SCOPE =
   'space:*?authority=*&action=read_self&manage=create&manage=update&manage=delete';
 
+/**
+ * Syncing aturi's own settings through a personal space instead of a public
+ * record.
+ *
+ * The other space rows are generic: they let the explorer browse and edit any
+ * space. This one is the opposite. It names one space type, one collection,
+ * and the single administrative op needed to bring that space into being, so
+ * the consent screen can say plainly what it is for:
+ *
+ *   - `to.aturi.preferences` is the space type. A concrete type is safe in the
+ *     beta because the token also names its collection: the provider only
+ *     *requires* a published space-type lexicon for a token without one, and
+ *     treats the lookup as optional (display only) otherwise. That is checked
+ *     against `expandSpaceCollections` and `getSpaceTypes` in
+ *     @atproto/oauth-provider's lexicon manager.
+ *   - `authority` is left at its default, `self`, which the provider resolves
+ *     to the user's DID at issuance. A grant for this app's settings has no
+ *     business reaching anybody else's space.
+ *   - `collection=to.aturi.actor.preferences` is the only write target. The
+ *     action list is left at its default (read plus the three write verbs) so
+ *     the string stays short; with the type and authority pinned, `read` only
+ *     reaches the user's own settings space.
+ *   - `manage=create` is there because writing into a space that doesn't exist
+ *     fails with `SpaceNotFound`, so the first sync has to create it. No
+ *     `update` or `delete`: the app never changes or removes the space.
+ *
+ * Default ON, unlike the generic rows, because it replaces something that was
+ * already on by default (the public settings record) with a private version
+ * of the same thing. The picker still only shows it when the account's PDS
+ * reports spaces support, so the scope string sent to every other server is
+ * unchanged.
+ */
+const PREFERENCES_SPACE_SCOPE =
+  'space:to.aturi.preferences?collection=to.aturi.actor.preferences&manage=create';
+
+/** The space type and collection the preferences scope names. */
+export const PREFERENCES_SPACE_TYPE = 'to.aturi.preferences';
+export const PREFERENCES_COLLECTION = 'to.aturi.actor.preferences';
+
 export const GRANULAR_SCOPES: GranularScope[] = [
   {
     id: 'create',
@@ -231,6 +272,15 @@ export const GRANULAR_SCOPES: GranularScope[] = [
     hint: 'Create spaces, set who may join, add and remove members, delete them.',
     defaultOn: false,
   },
+  {
+    id: 'preferences',
+    scope: PREFERENCES_SPACE_SCOPE,
+    label: 'Sync settings privately',
+    hint: 'Keep your aturi settings in a private space on your server instead of a public record.',
+    // On by default, but only offered where the PDS supports spaces; see the
+    // block comment above PREFERENCES_SPACE_SCOPE.
+    defaultOn: true,
+  },
 ];
 
 /**
@@ -243,6 +293,7 @@ export const SPACE_SCOPE_IDS: ReadonlySet<ScopeId> = new Set<ScopeId>([
   'spacesAll',
   'spacesWrite',
   'spacesManage',
+  'preferences',
 ]);
 
 /**
@@ -286,14 +337,35 @@ export const ALL_SCOPE_IDS: ReadonlySet<ScopeId> = new Set(
 );
 
 /**
- * What the picker ticks when it opens: everything except the space scopes.
- * Requesting exactly this set produces the same scope string this app sent
- * before spaces existed, which is the guarantee that the change is inert for
- * anyone who doesn't opt in.
+ * What the picker ticks when it opens on a server without spaces: everything
+ * except the space scopes. Requesting exactly this set produces the same scope
+ * string this app sent before spaces existed, which is the guarantee that the
+ * change is inert for anyone who doesn't opt in.
+ *
+ * The preferences row is default-on but is a space row, so it is not here: it
+ * is added by {@link defaultScopeIdsFor} only once the server is known to
+ * support spaces.
  */
 export const DEFAULT_SCOPE_IDS: ReadonlySet<ScopeId> = new Set(
-  GRANULAR_SCOPES.filter((s) => s.defaultOn !== false).map((s) => s.id),
+  GRANULAR_SCOPES.filter((s) => s.defaultOn !== false && !SPACE_SCOPE_IDS.has(s.id)).map(
+    (s) => s.id,
+  ),
 );
+
+/**
+ * The defaults for an account whose PDS does (or does not) support spaces.
+ * The generic space rows stay unticked either way; on a spaces server the
+ * private-settings row joins the defaults.
+ */
+export function defaultScopeIdsFor(spacesServer: boolean): ReadonlySet<ScopeId> {
+  if (!spacesServer) return DEFAULT_SCOPE_IDS;
+  return new Set([
+    ...DEFAULT_SCOPE_IDS,
+    ...GRANULAR_SCOPES.filter((s) => s.defaultOn !== false && SPACE_SCOPE_IDS.has(s.id)).map(
+      (s) => s.id,
+    ),
+  ]);
+}
 
 /** Build the runtime scope string from a set of selected granular IDs. */
 export function buildScopeString(selected: ReadonlySet<ScopeId>): string {
@@ -311,21 +383,77 @@ export function buildScopeString(selected: ReadonlySet<ScopeId>): string {
 }
 
 /**
+ * The inverse of `buildScopeString`: which granular ids a scope string names.
+ *
+ * The backend sign-in path takes a closed set of ids rather than a scope
+ * string — an open string parameter reaching `authorize()` is a
+ * privilege-escalation surface, and ids are validated by set membership. But
+ * three call sites already hand the session's `signIn` a scope string, so
+ * rather than change each of them (and every future one), the dispatch inverts
+ * the string here and the call sites stay as they are.
+ *
+ * The round trip is stable at the string level, which is the level that
+ * matters: `buildScopeString(scopeIdsFromString(s))` re-produces `s` for any
+ * `s` this app generates. It is not stable at the *set* level, and cannot be —
+ * `buildScopeString` drops `spacesSelf` whenever `spacesAll` is present,
+ * because `read` implies `read_self` in the matcher, so that pair collapses on
+ * the way out and only the survivor comes back.
+ *
+ * Tokens the app doesn't recognise are ignored rather than rejected. This
+ * exists to reconstruct our own output, and the sole caller falls back to the
+ * defaults when it recognises nothing.
+ */
+export function scopeIdsFromString(scopeString: string): Set<ScopeId> {
+  const tokens = new Set(scopeString.split(/\s+/).filter(Boolean));
+  return new Set(GRANULAR_SCOPES.filter((s) => tokens.has(s.scope)).map((s) => s.id));
+}
+
+/**
  * Action list a `space:` token carries when it names none. The parser's
  * default is read + the three write verbs, so a bare `space:*` is a read
  * grant even though it doesn't say so.
  */
 const SPACE_DEFAULT_ACTIONS = ['read', 'create', 'update', 'delete'];
 
-function spaceTokens(grantedScope: string | null | undefined): string[] {
+function allSpaceTokens(grantedScope: string | null | undefined): string[] {
   if (!grantedScope) return [];
   return grantedScope.split(' ').filter((token) => token.startsWith('space:'));
 }
 
-function spaceTokenActions(token: string): string[] {
+/**
+ * The generic (wildcard-type) space tokens, which are the only ones the
+ * explorer's capability checks read. The preferences token names one space
+ * type and carries `read` and `manage=create` for it; counting it here would
+ * light up whole-space browsing and a "create space" button for anyone who
+ * only agreed to private settings sync.
+ */
+function spaceTokens(grantedScope: string | null | undefined): string[] {
+  return allSpaceTokens(grantedScope).filter((token) => spaceTokenType(token) === '*');
+}
+
+/**
+ * A token's query parameters. URLSearchParams decodes percent-escapes, which
+ * matters for a granted token: the provider resolves `authority=self` to the
+ * user's DID at issuance and its formatter may escape the DID's colons.
+ */
+function spaceTokenParams(token: string): URLSearchParams {
   const q = token.indexOf('?');
-  if (q < 0) return SPACE_DEFAULT_ACTIONS;
-  const actions = new URLSearchParams(token.slice(q + 1)).getAll('action');
+  return new URLSearchParams(q < 0 ? '' : token.slice(q + 1));
+}
+
+/** The positional space type: everything between `space:` and `?`. */
+function spaceTokenType(token: string): string {
+  const q = token.indexOf('?');
+  const raw = token.slice('space:'.length, q < 0 ? undefined : q);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function spaceTokenActions(token: string): string[] {
+  const actions = spaceTokenParams(token).getAll('action');
   return actions.length > 0 ? actions : SPACE_DEFAULT_ACTIONS;
 }
 
@@ -363,9 +491,7 @@ const SPACE_WRITE_ACTIONS: readonly SpaceWriteAction[] = ['create', 'update', 'd
  * grants nothing here, which is exactly what it grants at the PDS.
  */
 function spaceTokenCollections(token: string): string[] {
-  const q = token.indexOf('?');
-  if (q < 0) return [];
-  return new URLSearchParams(token.slice(q + 1)).getAll('collection');
+  return spaceTokenParams(token).getAll('collection');
 }
 
 /**
@@ -435,9 +561,7 @@ export function spaceManageOpsFor(
 ): ReadonlySet<SpaceManageOp> {
   const granted = new Set<SpaceManageOp>();
   for (const token of spaceTokens(grantedScope)) {
-    const q = token.indexOf('?');
-    if (q < 0) continue;
-    const ops = new URLSearchParams(token.slice(q + 1)).getAll('manage');
+    const ops = spaceTokenParams(token).getAll('manage');
     for (const op of SPACE_MANAGE_OPS) {
       if (ops.includes(op)) granted.add(op);
     }
@@ -455,4 +579,35 @@ export function spaceGrantLevel(
     if (actions.includes('read_self')) level = 'read_self';
   }
   return level;
+}
+
+/**
+ * Whether a granted scope lets this app keep its settings in a personal space:
+ * create the `to.aturi.preferences` space, and create and update the settings
+ * record in it.
+ *
+ * Read back off the token rather than assumed from what was requested, like
+ * every other check here. A wildcard-type token that happens to cover the same
+ * ground (the generic write and manage rows together) counts too.
+ *
+ * Authority is not checked. The preferences token leaves it at `self`, which
+ * the provider resolves to the user's own DID, and the generic tokens are
+ * `*`; either way the user's own space is covered.
+ */
+export function hasPreferencesSpaceScope(grantedScope: string | null | undefined): boolean {
+  let canCreateSpace = false;
+  const writes = new Set<SpaceWriteAction>();
+  for (const token of allSpaceTokens(grantedScope)) {
+    const type = spaceTokenType(token);
+    if (type !== '*' && type !== PREFERENCES_SPACE_TYPE) continue;
+    const params = spaceTokenParams(token);
+    if (params.getAll('manage').includes('create')) canCreateSpace = true;
+    const collections = params.getAll('collection');
+    if (!collections.includes('*') && !collections.includes(PREFERENCES_COLLECTION)) continue;
+    const actions = spaceTokenActions(token);
+    for (const action of SPACE_WRITE_ACTIONS) {
+      if (actions.includes(action)) writes.add(action);
+    }
+  }
+  return canCreateSpace && writes.has('create') && writes.has('update');
 }

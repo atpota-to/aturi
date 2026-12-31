@@ -59,6 +59,14 @@ final class OAuthMetadataTests: XCTestCase {
         XCTAssertEqual(OAuthClientMetadata.nativeRedirectURI, "to.aturi:/oauth/callback")
     }
 
+    /// Mirrors `iosRedirectUriFor` in `src/lib/iosApp.ts`.
+    func testAnotherDeploymentGetsItsOwnHostReversedAsTheScheme() {
+        let testing = OAuthClientMetadata.native(origin: "https://testing.aturi.to")
+        XCTAssertEqual(testing.clientId, "https://testing.aturi.to/oauth-client-metadata-ios.json")
+        XCTAssertEqual(testing.redirectUris, ["to.aturi.testing:/oauth/callback"])
+        XCTAssertEqual(OAuthClientMetadata.redirectURI(origin: "https://aturi.to"), OAuthClientMetadata.nativeRedirectURI)
+    }
+
     func testClientMetadataEncodesWithSnakeCaseKeys() throws {
         let data = try JSONEncoder().encode(OAuthClientMetadata.native)
         let json = try JSONValue.parse(data)

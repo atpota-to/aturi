@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { APP_STORE_URL } from '@/lib/appStore';
 
 export type Browser = 'chrome' | 'firefox' | 'safari' | 'edge' | 'other';
 
@@ -10,17 +11,23 @@ export const BROWSER_LABELS: Record<Browser, string> = {
   other: 'browser',
 };
 
-// Browsers we don't yet support (Edge, Safari) get `null` so the UI falls back
-// to the supported-browsers list.
+// Browsers we don't support (Edge) get `null` so the UI falls back to the
+// supported-browsers list. Safari's extension comes inside the Aturi app, so
+// its link is the App Store listing, on iPhone, iPad and Mac alike; it is
+// null, and Safari unsupported, until that listing's id is configured
+// (src/lib/appStore.ts). Every browser on iOS reports itself as Safari here,
+// which is the right answer: the app is the only way to get Aturi on iOS.
 export const EXTENSION_URLS: Record<Browser, string | null> = {
   chrome: 'https://chromewebstore.google.com/detail/aturi/miblfaecnjbdoabhdmjfagocfokmpmnf',
   firefox: 'https://addons.mozilla.org/en-US/firefox/addon/aturi/',
   edge: null,
-  safari: null,
+  safari: APP_STORE_URL,
   other: null,
 };
 
-export const SUPPORTED_BROWSERS: Browser[] = ['chrome', 'firefox'];
+export const SUPPORTED_BROWSERS: Browser[] = APP_STORE_URL
+  ? ['chrome', 'firefox', 'safari']
+  : ['chrome', 'firefox'];
 
 export function detectBrowser(): Browser {
   if (typeof navigator === 'undefined') return 'other';

@@ -8,6 +8,7 @@ import type { CustomWaypoint } from './prefs';
 const BUILTIN_HOME: Record<string, string> = {
   aturi: 'https://aturi.to/',
   anisota: 'https://anisota.net/',
+  parfait: 'https://parfait.social/',
   bluesky: 'https://bsky.app/',
   bluepy: 'https://bluepy.social/',
   blacksky: 'https://blacksky.community/',

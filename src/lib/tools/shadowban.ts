@@ -36,6 +36,7 @@ import { matchSupportedUrl } from '@/utils/reverseParsers';
 import { isValidDid } from '@/utils/atproto/spaceUri';
 import { tidToDate } from '@/utils/atproto/tid';
 import { parseAtUri } from '@/utils/atproto/urls';
+import { notAHandleOrDid } from './messages';
 
 export const POST_COLLECTION = 'app.bsky.feed.post';
 
@@ -162,7 +163,7 @@ function readAccount(input: string): string | null {
 
 function targetFrom(actor: string, collection?: string, rkey?: string): ShadowbanInput {
   const account = readAccount(actor);
-  if (!account) return { ok: false, reason: `“${actor}” isn’t a handle or a DID.` };
+  if (!account) return { ok: false, reason: notAHandleOrDid(actor) };
   if (!collection || collection === PROFILE_COLLECTION) return { ok: true, target: { kind: 'account', actor: account } };
   if (collection === POST_COLLECTION && rkey) return { ok: true, target: { kind: 'post', actor: account, rkey } };
   return { ok: false, reason: NOT_CHECKED };

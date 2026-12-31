@@ -108,6 +108,7 @@ export const TOOL_GROUPS: CatalogGroup[] = [
       { name: 'search_lexicons', summary: 'Find record types by name when you don’t know the NSID' },
       { name: 'sample_recent_records', summary: 'Recent records network-wide in one collection' },
       { name: 'get_lexicon_schema', summary: 'A published schema, found through the _lexicon DNS method' },
+      { name: 'get_lexicon_field_usage', summary: 'How often records set each field, checked against the published schema' },
     ],
   },
   {
@@ -127,6 +128,18 @@ export const TOOL_GROUPS: CatalogGroup[] = [
     blurb: 'A live window onto the network, bounded so an agent can hold it.',
     tools: [
       { name: 'sample_jetstream', summary: 'Open the live event stream for a few seconds; filter by collection, account, or operation' },
+    ],
+  },
+  {
+    id: 'spaces',
+    title: 'Spaces and groups',
+    blurb: 'Permissioned spaces as far as anyone may read them, and the groups built on them under the Atmosphere Groups standard.',
+    tools: [
+      { name: 'get_space', summary: 'What a space is, who hosts it, whether it is publicly readable, and who has written to it' },
+      { name: 'list_space_records', summary: 'Page through one writer’s records in a publicly readable space' },
+      { name: 'get_space_record', summary: 'One record in a space by its at:space address, with whether its MAC verified' },
+      { name: 'get_group', summary: 'Whether an account is a group, and its profile, join policy, rules, and space addresses' },
+      { name: 'list_groups', summary: 'The groups a group host lists publicly, opensocial.fyi by default' },
     ],
   },
   {
@@ -158,6 +171,7 @@ export const NUMBER_WORDS: Record<number, string> = {
   34: 'thirty-four', 35: 'thirty-five', 36: 'thirty-six', 37: 'thirty-seven',
   38: 'thirty-eight', 39: 'thirty-nine', 40: 'forty', 41: 'forty-one',
   42: 'forty-two', 43: 'forty-three', 44: 'forty-four', 45: 'forty-five',
+  46: 'forty-six', 47: 'forty-seven', 48: 'forty-eight', 49: 'forty-nine', 50: 'fifty',
 };
 
 export function numberWord(count: number): string {

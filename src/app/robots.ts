@@ -38,13 +38,13 @@ export default function robots(): MetadataRoute.Robots {
         //
         // It takes two patterns because robots matching is prefix-based. The
         // trailing-slash form covers the subtree; the `$`-anchored form covers
-        // the listing page `/explore/<id>/space` itself, which is where the
-        // tree starts and which every space breadcrumb links back to. A bare
-        // `/explore/*/space` prefix would cover both, but it would also match a
-        // public collection whose NSID begins with those letters (say
-        // `/explore/<id>/space.example.thing`), so the anchor is the narrower
-        // spelling. Crawlers that don't implement `$` ignore that line and
-        // still get the subtree.
+        // `/explore/<id>/space` itself, where the tree used to start and which
+        // older links still point at (it now redirects to the account's
+        // Spaces tab). A bare `/explore/*/space` prefix would cover both, but
+        // it would also match a public collection whose NSID begins with those
+        // letters (say `/explore/<id>/space.example.thing`), so the anchor is
+        // the narrower spelling. Crawlers that don't implement `$` ignore
+        // that line and still get the subtree.
         //
         // `/at/` and `/at:` are the pasted-AT-URI entry points. Both are
         // client-side stubs that render "Redirecting..." and then bounce to

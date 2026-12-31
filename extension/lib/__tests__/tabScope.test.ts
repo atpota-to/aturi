@@ -19,6 +19,7 @@ import {
   type TabScope,
 } from '../tabScope';
 import { DEFAULT_PREFS, type Prefs } from '../prefs';
+import { safariRegexStatus } from '../safariRegex';
 
 function prefs(partial: Partial<Prefs>): Prefs {
   return { ...DEFAULT_PREFS, ...partial };
@@ -238,6 +239,24 @@ describe('buildTabScopeRules', () => {
     );
     expect(rules).toEqual([]);
   });
+
+  it('chunks large host sets so no single regexFilter exceeds Chromium RE2 limits', () => {
+    const p = prefs({
+      autoRedirect: true,
+      favoriteByFamily: { 'bluesky-social': 'parfait' },
+    });
+    const rules = buildTabScopeRules(p, new Map<number, TabScope>([[42, scope({ paused: true })]]));
+    expect(rules.length).toBeGreaterThan(1);
+    const ids = rules.map(r => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every(isTabScopeRuleId)).toBe(true);
+    expect(rules.every(r => r.condition.tabIds?.[0] === 42)).toBe(true);
+    const regexes = rules.map(r => new RegExp(r.condition.regexFilter!));
+    for (const host of allSourceHosts(p)) {
+      expect(regexes.some(re => re.test(`https://${host}/profile/alice.test`))).toBe(true);
+    }
+    expect(regexes.some(re => re.test('https://parfait.social/alice.test'))).toBe(false);
+  });
 });
 
 describe('session rule id ranges', () => {
@@ -302,5 +321,24 @@ describe('allSourceHosts', () => {
 
   it('is empty when auto-redirect is off', () => {
     expect(allSourceHosts(bskyToAnisota({ autoRedirect: false }))).toEqual([]);
+  });
+});
+
+describe('buildTabScopeRule on Safari', () => {
+  // This is why the background installs no tab-scope rules on Safari. These
+  // tests pin down the reason, so whoever changes the rule shape sees it.
+  it('uses alternation, which WebKit rejects for the whole batch', () => {
+    const one = buildTabScopeRule(['bsky.app'], 7, TAB_SCOPE_ID_MIN)!;
+    const two = buildTabScopeRule(['bsky.app', 'deer.social'], 7, TAB_SCOPE_ID_MIN)!;
+    // Even one host fails, because of the `(?:[:/?#]|$)` tail.
+    expect(safariRegexStatus(one.condition.regexFilter!)).toBe('Disjunction');
+    expect(safariRegexStatus(two.condition.regexFilter!)).toBe('Disjunction');
+  });
+
+  it('relies on `tabIds`, which Safari ignores rather than rejects', () => {
+    // A Safari-friendly regex alone would not help: without `tabIds` the
+    // exemption would apply to every tab.
+    const rule = buildTabScopeRule(['bsky.app'], 7, TAB_SCOPE_ID_MIN)!;
+    expect(rule.condition.tabIds).toEqual([7]);
   });
 });

@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import {
   IOS_BUNDLE_ID,
   IOS_METADATA_SCOPE,
-  IOS_PREFERENCES_SPACE_SCOPE,
   IOS_OAUTH_REDIRECT_URI,
   buildAppleAppSiteAssociation,
   buildIosClientMetadata,
 } from '@/lib/iosApp';
-import { METADATA_SCOPE } from '@/lib/oauth/scopes';
+import { GRANULAR_SCOPES, METADATA_SCOPE } from '@/lib/oauth/scopes';
 
 test('the iOS scope string is pinned, so the Swift constant can be checked against it', () => {
   // `OAuthMetadata.swift` in the iOS package carries this exact string. If
@@ -20,16 +19,16 @@ test('the iOS scope string is pinned, so the Swift constant can be checked again
   );
 });
 
-test('the iOS scope is the web scope minus its space tokens, plus the settings space token', () => {
+test('the iOS scope is a subset of the web scope, with only the private-settings space token', () => {
   const web = new Set(METADATA_SCOPE.split(' '));
+  const preferences = GRANULAR_SCOPES.find((s) => s.id === 'preferences')!.scope;
   for (const token of IOS_METADATA_SCOPE.split(' ')) {
+    assert.ok(web.has(token), `${token} is not advertised by the web client`);
     if (token.startsWith('space:')) {
-      assert.equal(token, IOS_PREFERENCES_SPACE_SCOPE, `${token} is a space scope the app does not use`);
-    } else {
-      assert.ok(web.has(token), `${token} is not advertised by the web client`);
+      assert.equal(token, preferences, `${token} is a space scope the app does not use`);
     }
   }
-  assert.ok(IOS_METADATA_SCOPE.split(' ').includes(IOS_PREFERENCES_SPACE_SCOPE));
+  assert.ok(IOS_METADATA_SCOPE.split(' ').includes(preferences));
 });
 
 test('native client metadata uses the reverse-domain scheme redirect', () => {
@@ -41,6 +40,12 @@ test('native client metadata uses the reverse-domain scheme redirect', () => {
   assert.equal(meta.token_endpoint_auth_method, 'none');
   assert.equal(meta.dpop_bound_access_tokens, true);
   assert.equal(meta.scope, IOS_METADATA_SCOPE);
+});
+
+test('another deployment gets its own host reversed as the scheme', () => {
+  const meta = buildIosClientMetadata('https://testing.aturi.to');
+  assert.equal(meta.client_id, 'https://testing.aturi.to/oauth-client-metadata-ios.json');
+  assert.deepEqual(meta.redirect_uris, ['to.aturi.testing:/oauth/callback']);
 });
 
 test('the association file is withheld until a Team ID is configured', () => {
@@ -55,8 +60,12 @@ test('the association file names the app and only the link paths it handles', ()
   };
   assert.deepEqual(body.applinks.details[0].appIDs, [`ABCDE12345.${IOS_BUNDLE_ID}`]);
   const paths = body.applinks.details[0].components.map((c) => c['/']);
-  assert.deepEqual(paths, ['/profile/*', '/explore/*', '/at/*', '/at:*']);
+  assert.deepEqual(paths, ['/profile/*', '/explore/*', '/at/*', '/at:*', '/links', '/account', '/tools', '/tools/*']);
   // Claiming the root would pull /about, /docs and every other page into the
   // app; the bare-handle links stay in Safari by design.
   assert.ok(!paths.includes('/*'));
+  // The two app pages are claimed exactly: a wildcard under either would
+  // claim pages the app has no screen for.
+  assert.ok(!paths.includes('/links/*'));
+  assert.ok(!paths.includes('/account/*'));
 });

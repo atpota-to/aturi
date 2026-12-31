@@ -34,9 +34,18 @@ protocol SessionStoring: AnyObject, Observable {
     /// One atomic `com.atproto.repo.applyWrites` deleting every rkey given,
     /// at most `AuthenticatedPDS.applyWritesMax` per call.
     func applyWrites(deletes rkeys: [String], collection: String) async throws
+    /// One atomic `com.atproto.repo.applyWrites` creating every record given,
+    /// the PDS minting each rkey; at most `AuthenticatedPDS.applyWritesMax`.
+    func applyWrites(creates records: [JSONValue], collection: String) async throws
     /// `app.bsky.actor.getProfile` as the signed-in account, proxied through
     /// its PDS so the `viewer` and `knownFollowers` blocks are filled in.
     func profileWithViewer(actor: String) async throws -> BskyProfile?
+    /// Publish the account's `to.aturi.client.declaration` record,
+    /// replacing any earlier one (an empty list removes it), and hand the
+    /// result to the preferences store so auto-redirect follows it at once.
+    func publishDeclaration(_ preferences: [ClientPreference]) async throws
+    /// Delete the declaration.
+    func removeDeclaration() async throws
 }
 
 /// Thrown by `NoSession` for any write or sign-in: nothing is configured.
@@ -83,7 +92,19 @@ final class NoSession: SessionStoring {
         throw NoSessionError.unavailable
     }
 
+    func applyWrites(creates records: [JSONValue], collection: String) async throws {
+        throw NoSessionError.unavailable
+    }
+
     func profileWithViewer(actor: String) async throws -> BskyProfile? {
+        throw NoSessionError.unavailable
+    }
+
+    func publishDeclaration(_ preferences: [ClientPreference]) async throws {
+        throw NoSessionError.unavailable
+    }
+
+    func removeDeclaration() async throws {
         throw NoSessionError.unavailable
     }
 }

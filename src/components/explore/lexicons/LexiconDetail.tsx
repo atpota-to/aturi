@@ -6,8 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileText, GitBranch, Layers } from 'lucide-react';
 import AppearIn from '../AppearIn';
 import { useChromeBarField } from '../ChromeBarContext';
-import { Skeleton } from '@/components/SkeletonLoader';
-import { AppSiteLink, Credit, DeltaPill, Segmented, Sparkline } from './primitives';
+import { Skeleton, SkeletonLine } from '@/components/SkeletonLoader';
+import { AppSiteLink, Credit, DeltaPill, Nsid, Segmented, Sparkline } from './primitives';
 import {
   fetchCollectionStats,
   fetchPrefix,
@@ -15,7 +15,6 @@ import {
   fetchTimeseries,
 } from '@/utils/ufos/client';
 import {
-  isoAgo,
   METRIC_LABEL,
   statForMetric,
   type ApiRecord,
@@ -33,6 +32,7 @@ import {
   publisherForNsid,
   schemaPathFor,
 } from '@/utils/ufos/nsid';
+import { countsEnd, formatWhen, hoursBehind, windowRange } from '@/utils/ufos/horizon';
 import { WINDOWS, type Window } from '@/utils/ufos/windows';
 import { explorePathFromAtUri, shortDid } from '@/utils/atproto/urls';
 
@@ -47,15 +47,20 @@ const SAMPLE_LIMIT = 8;
  * and recent record samples — all from the UFOs API. Renders for any
  * string; unknown NSIDs simply show empty states rather than erroring.
  */
+/** How wide each chart bucket is, by window step (utils/ufos/windows.ts). */
+const BUCKET_LABEL: Record<number, string> = { 7200: '2h', 43200: '12h', 86400: 'day' };
+
 export default function LexiconDetail({ nsid }: { nsid: string }) {
   const router = useRouter();
   const [window, setWindow] = useState<Window>('7d');
   const [metric, setMetric] = useState<Metric>('creates');
 
-  // Window-dependent: current + prior stats and timeseries buckets.
+  // Window-dependent: current + prior stats and timeseries buckets, and
+  // where the window ends: where UFOs' counts do (utils/ufos/horizon.ts).
   const [current, setCurrent] = useState<JustCount | null>(null);
   const [prior, setPrior] = useState<JustCount | null>(null);
   const [buckets, setBuckets] = useState<JustCount[] | null>(null);
+  const [end, setEnd] = useState<Date | null>(null);
 
   // NSID-only: siblings + recent samples.
   const [siblings, setSiblings] = useState<PrefixChildCollection[] | null>(null);
@@ -67,17 +72,17 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   // visible until the new ones land (no skeleton flash on toggle).
   useEffect(() => {
     let cancelled = false;
-    const sinceIso = isoAgo(cfg.hours);
-    const nowIso = new Date().toISOString();
-    const priorSinceIso = isoAgo(cfg.hours * 2);
 
     (async () => {
+      const windowEnd = await countsEnd();
+      const range = windowRange(cfg.hours, windowEnd);
       const [curRes, priorRes, tsRes] = await Promise.allSettled([
-        fetchCollectionStats({ collections: [nsid], since: sinceIso, until: nowIso }),
-        fetchCollectionStats({ collections: [nsid], since: priorSinceIso, until: sinceIso }),
-        fetchTimeseries({ collection: nsid, since: sinceIso, step: cfg.step }),
+        fetchCollectionStats({ collections: [nsid], since: range.since, until: range.until }),
+        fetchCollectionStats({ collections: [nsid], since: range.priorSince, until: range.priorUntil }),
+        fetchTimeseries({ collection: nsid, since: range.since, until: range.until, step: cfg.step }),
       ]);
       if (cancelled) return;
+      setEnd(windowEnd);
       setCurrent(curRes.status === 'fulfilled' ? curRes.value.get(nsid) ?? ZERO : ZERO);
       setPrior(priorRes.status === 'fulfilled' ? priorRes.value.get(nsid) ?? ZERO : ZERO);
       setBuckets(tsRes.status === 'fulfilled' ? tsRes.value.series.get(nsid) ?? [] : []);
@@ -128,16 +133,28 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
     [buckets, metric],
   );
 
+  // While UFOs' counts run behind, the window ends where they do, and the
+  // labels say when that is rather than "now".
+  const behind = end ? hoursBehind(end, new Date()) : 0;
+  const endLabel = end && behind ? formatWhen(end) : null;
+  const startLabel = end && behind ? formatWhen(new Date(end.getTime() - cfg.hours * 3600_000)) : null;
+  const lagNote = behind
+    ? `UFOs rolls up its counts about ${behind} hours behind the firehose, so each window ends where its counts do.`
+    : undefined;
+
   // There's no list to narrow on this page, so the bottom chrome bar keeps
   // offering the section's own action: search for another lexicon. Routes
   // through the group page, which resolves a namespace, a free-text term, or
-  // a full NSID that turns out to have nothing published under it.
+  // a full NSID that turns out to have nothing published under it. Above
+  // phone width the sidebar's find field (LexiconRail) is the page's own
+  // search, so the bar steps aside there as it does on an account's pages.
   const [search, setSearch] = useState('');
   useChromeBarField({
-    placeholder: 'Search lexicons…',
+    placeholder: 'Find a lexicon…',
     label: 'Search lexicons',
     value: search,
     onChange: setSearch,
+    inPage: true,
     onSubmit: () => {
       const trimmed = search.trim();
       if (trimmed) router.push(groupPathFor(trimmed));
@@ -147,105 +164,51 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
   const publisher = publisherForNsid(nsid);
   const group = namespaceKey(nsid);
   const appDomain = appDomainFor(groupPrefix(nsid));
-  const hasActivity = current ? statTotal(current) > 0 : true;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div className="fn-lexdetail">
       <AppearIn rise>
-        <Link
-          href="/explore/lexicons"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-            fontSize: '0.8125rem',
-            color: 'var(--text-accent)',
-            textDecoration: 'none',
-            fontFamily: 'var(--font-serif)',
-          }}
-        >
-          <ArrowLeft size={13} aria-hidden /> All lexicons
+        <Link href="/explore/lexicons" className="fn-backlink">
+          <ArrowLeft size={14} aria-hidden /> All lexicons
         </Link>
       </AppearIn>
 
       {/* Header card */}
       <AppearIn delay={0.04}>
-        <div
-          style={{
-            border: '1px solid var(--border-medium)',
-            background: 'var(--bg-secondary)',
-            padding: '1.25rem 1.25rem 1rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.6rem',
-          }}
-        >
-          <div className="explore-small-caps" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Layers size={13} aria-hidden style={{ color: 'var(--text-accent)' }} />
+        <div className="fn-lexhead">
+          <span className="fn-kicker fn-lexhead-kicker">
+            <Layers size={13} aria-hidden />
             Lexicon
-          </div>
-          <h1
-            style={{
-              margin: 0,
-              fontFamily: 'var(--font-mono)',
-              fontSize: '1.35rem',
-              fontWeight: 500,
-              color: 'var(--text-primary)',
-              wordBreak: 'break-word',
-              lineHeight: 1.2,
-            }}
-          >
-            {nsid}
+          </span>
+          <h1 className="fn-lexhead-title fn-lexhead-mono">
+            <Nsid value={nsid} />
           </h1>
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.5rem 1.25rem',
-              alignItems: 'center',
-              fontSize: '0.8125rem',
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
+          <div className="fn-lexhead-meta">
             <span>
               group{' '}
-              <Link href={groupPathFor(group)} prefetch={false} style={{ color: 'var(--text-accent)', textDecoration: 'none' }}>
+              <Link href={groupPathFor(group)} prefetch={false}>
                 {group}
               </Link>
             </span>
             <span>
-              publisher{' '}
-              <span style={{ color: 'var(--text-secondary)' }}>{publisher}</span>
+              publisher <strong>{publisher}</strong>
             </span>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.15rem' }}>
-            <Link
-              href={schemaPathFor(nsid)}
-              prefetch={false}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.4rem 0.75rem',
-                background: 'var(--bg-tertiary)',
-                border: '1px solid var(--border-medium)',
-                color: 'var(--text-secondary)',
-                fontFamily: 'var(--font-serif)',
-                fontSize: '0.8125rem',
-                textDecoration: 'none',
-              }}
-            >
-              <FileText size={12} aria-hidden /> View schema record
+          <div className="fn-lexhead-actions">
+            <Link href={schemaPathFor(nsid)} prefetch={false} className="fn-btn">
+              <FileText size={13} aria-hidden /> View schema record
             </Link>
             {appDomain && <AppSiteLink domain={appDomain} />}
           </div>
         </div>
       </AppearIn>
 
-      {/* Window toggle */}
+      {/* Window toggle, labelled: it governs the tiles and the chart below. */}
       <AppearIn delay={0.06}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div className="fn-lexdetail-window">
+          <span className="fn-lexdetail-window-label" title={lagNote}>
+            {endLabel ? `${cfg.label} to ${endLabel}` : `Last ${cfg.label}`} · change vs the {cfg.label} before
+          </span>
           <Segmented
             ariaLabel="Time window"
             options={(Object.keys(WINDOWS) as Window[]).map((w) => ({
@@ -260,15 +223,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
 
       {/* Stat tiles */}
       <AppearIn delay={0.08}>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(8rem, 1fr))',
-            gap: '1px',
-            background: 'var(--border-subtle)',
-            border: '1px solid var(--border-medium)',
-          }}
-        >
+        <div className="fn-stat-grid">
           {METRIC_ORDER.map((m) => (
             <StatTile
               key={m}
@@ -282,28 +237,11 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
 
       {/* Trend chart */}
       <AppearIn delay={0.1}>
-        <div
-          style={{
-            border: '1px solid var(--border-medium)',
-            background: 'var(--bg-secondary)',
-            padding: '1rem 1.25rem 1.25rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.875rem',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span className="explore-small-caps">
-              {METRIC_LABEL[metric]} over the last {cfg.label}
-            </span>
+        <div className="fn-list-card fn-chart-card">
+          <div className="fn-chart-head">
+            <h2 className="fn-list-card-title">
+              {METRIC_LABEL[metric]} over {endLabel ? `the ${cfg.label} to ${endLabel}` : `the last ${cfg.label}`}
+            </h2>
             <Segmented
               ariaLabel="Metric"
               options={METRIC_ORDER.map((m) => ({ value: m, label: METRIC_LABEL[m] }))}
@@ -313,7 +251,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
           </div>
           <div style={{ height: 120, width: '100%' }}>
             {buckets === null ? (
-              <Skeleton width="100%" height="120px" />
+              <Skeleton width="100%" height="120px" shape="block" />
             ) : series.some((v) => v > 0) ? (
               <Sparkline
                 data={series}
@@ -321,7 +259,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
                 height={120}
                 fullWidth
                 strokeWidth={2}
-                ariaLabel={`${METRIC_LABEL[metric]} over the last ${cfg.label}`}
+                ariaLabel={`${METRIC_LABEL[metric]} over ${endLabel ? `the ${cfg.label} to ${endLabel}` : `the last ${cfg.label}`}`}
               />
             ) : (
               <p className="explore-placeholder" style={{ height: '100%', display: 'flex', alignItems: 'center' }}>
@@ -329,75 +267,51 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
               </p>
             )}
           </div>
+          {/* The line's scale: the chart is normalised to its own range, so
+              without this a flat week and a wild one look the same. */}
+          {/* Held while the series loads, so the card doesn't grow a line. */}
+          {buckets === null && (
+            <div className="fn-chart-axis" aria-hidden>
+              <SkeletonLine width="2.5rem" />
+              <SkeletonLine width="9rem" />
+              <SkeletonLine width="1.75rem" />
+            </div>
+          )}
+          {buckets !== null && series.some((v) => v > 0) && (
+            <div className="fn-chart-axis" title={lagNote}>
+              <span>{startLabel ?? `${cfg.label} ago`}</span>
+              <span>
+                low {formatCount(Math.min(...series))} · high {formatCount(Math.max(...series))} per{' '}
+                {BUCKET_LABEL[cfg.step] ?? `${cfg.step / 3600}h`}
+              </span>
+              <span>{endLabel ?? 'now'}</span>
+            </div>
+          )}
         </div>
       </AppearIn>
 
-      {!hasActivity && current && (
-        <p className="explore-muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-          No recorded activity for this lexicon in the last {cfg.label}.
-        </p>
-      )}
-
       {/* Sibling collections */}
       <AppearIn delay={0.12}>
-        <Section title="Collections in this group" icon={<GitBranch size={13} aria-hidden />}>
+        <Section title="Collections in this group" icon={<GitBranch size={14} aria-hidden />}>
           {siblings === null ? (
-            <SkeletonList rows={4} />
+            <SkeletonList rows={4} head={['Collection', 'Creates']} />
           ) : siblings.length === 0 ? (
-            <p className="explore-placeholder" style={{ margin: 0 }}>
+            <p className="explore-placeholder fn-list-card-msg">
               No sibling collections found in {groupPrefix(nsid)}.
             </p>
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-              {siblings.map((c, i) => (
-                <li
-                  key={c.nsid}
-                  style={{
-                    borderBottom:
-                      i === siblings.length - 1 ? undefined : '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <Link
-                    href={lexiconPathFor(c.nsid)}
-                    prefetch={false}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '0.875rem',
-                      padding: '0.625rem 1rem',
-                      textDecoration: 'none',
-                      color: 'var(--text-primary)',
-                      transition: 'background 0.2s ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--bg-tertiary)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent';
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.8125rem',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {c.nsid}
+            <ul className="fn-list-rows">
+              <li className="fn-col-head fn-browse-grid" aria-hidden>
+                <span>Collection</span>
+                <span style={{ textAlign: 'right' }}>Creates</span>
+              </li>
+              {siblings.map((c) => (
+                <li key={c.nsid}>
+                  <Link href={lexiconPathFor(c.nsid)} prefetch={false} className="fn-row fn-browse-grid">
+                    <span className="fn-row-nsid" title={c.nsid}>
+                      <Nsid value={c.nsid} />
                     </span>
-                    <span
-                      title={`${c.creates.toLocaleString()} creates`}
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.75rem',
-                        color: 'var(--text-tertiary)',
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
+                    <span className="fn-row-count" title={`${c.creates.toLocaleString()} creates`}>
                       {formatCount(c.creates)}
                     </span>
                   </Link>
@@ -406,21 +320,7 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
             </ul>
           )}
           {siblings && siblings.length > 0 && groupPrefix(nsid).includes('.') && (
-            <Link
-              href={groupPathFor(groupPrefix(nsid))}
-              prefetch={false}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                padding: '0.625rem 1rem',
-                borderTop: '1px solid var(--border-subtle)',
-                fontSize: '0.8125rem',
-                color: 'var(--text-accent)',
-                textDecoration: 'none',
-                fontFamily: 'var(--font-serif)',
-              }}
-            >
+            <Link href={groupPathFor(groupPrefix(nsid))} prefetch={false} className="fn-list-card-foot">
               Browse all of {groupPrefix(nsid)} →
             </Link>
           )}
@@ -429,82 +329,36 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
 
       {/* Recent samples */}
       <AppearIn delay={0.14}>
-        <Section title="Recent records" icon={<FileText size={13} aria-hidden />}>
+        <Section title="Recent records" icon={<FileText size={14} aria-hidden />}>
           {samples === null ? (
             <SkeletonList rows={5} />
           ) : samples.length === 0 ? (
-            <p className="explore-placeholder" style={{ margin: 0 }}>
+            <p className="explore-placeholder fn-list-card-msg">
               No recent records sampled for this lexicon.
             </p>
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            <ul className="fn-list-rows">
               {samples.slice(0, SAMPLE_LIMIT).map((r, i) => {
                 const href = explorePathFromAtUri(
                   `at://${r.did}/${r.collection}/${r.rkey}`,
                 );
                 const inner = (
                   <>
-                    <span
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.75rem',
-                        color: 'var(--text-secondary)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
+                    <span className="fn-row-nsid">
                       {shortDid(r.did)}
                       <span style={{ color: 'var(--text-tertiary)' }}> / {r.rkey}</span>
                     </span>
-                    <span
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.7rem',
-                        color: 'var(--text-tertiary)',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {relativeTime(r.time_us / 1000)}
-                    </span>
+                    <span className="fn-row-time">{relativeTime(r.time_us / 1000)}</span>
                   </>
                 );
-                const rowStyle: React.CSSProperties = {
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.875rem',
-                  padding: '0.55rem 1rem',
-                  textDecoration: 'none',
-                  color: 'var(--text-primary)',
-                  transition: 'background 0.2s ease',
-                };
                 return (
-                  <li
-                    key={`${r.did}-${r.rkey}-${i}`}
-                    style={{
-                      borderBottom:
-                        i === Math.min(samples.length, SAMPLE_LIMIT) - 1
-                          ? undefined
-                          : '1px solid var(--border-subtle)',
-                    }}
-                  >
+                  <li key={`${r.did}-${r.rkey}-${i}`}>
                     {href ? (
-                      <Link
-                        href={href}
-                        prefetch={false}
-                        style={rowStyle}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = 'var(--bg-tertiary)';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'transparent';
-                        }}
-                      >
+                      <Link href={href} prefetch={false} className="fn-row fn-sample-row">
                         {inner}
                       </Link>
                     ) : (
-                      <div style={rowStyle}>{inner}</div>
+                      <div className="fn-sample-row">{inner}</div>
                     )}
                   </li>
                 );
@@ -515,19 +369,13 @@ export default function LexiconDetail({ nsid }: { nsid: string }) {
       </AppearIn>
 
       <AppearIn delay={0.16}>
-        <div style={{ border: '1px solid var(--border-medium)', background: 'var(--bg-secondary)' }}>
-          <Credit />
-        </div>
+        <Credit standalone />
       </AppearIn>
     </div>
   );
 }
 
 const ZERO: JustCount = { creates: 0, updates: 0, deletes: 0, dids_estimate: 0 };
-
-function statTotal(s: JustCount): number {
-  return s.creates + s.updates + s.deletes + s.dids_estimate;
-}
 
 function StatTile({
   label,
@@ -543,32 +391,27 @@ function StatTile({
       ? ((current - prior) / prior) * 100
       : null;
   return (
-    <div
-      style={{
-        background: 'var(--bg-secondary)',
-        padding: '0.875rem 1rem',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.35rem',
-      }}
-    >
-      <span className="explore-small-caps">{label}</span>
+    <div className="fn-stat">
+      <span className="fn-stat-label">{label}</span>
       <span
+        className="fn-stat-value"
         title={current != null ? current.toLocaleString() : undefined}
-        style={{
-          fontFamily: 'var(--font-serif)',
-          fontSize: '1.35rem',
-          color: 'var(--text-primary)',
-          fontVariantNumeric: 'tabular-nums',
-          lineHeight: 1.1,
-        }}
       >
         {current == null ? (
-          <Skeleton width="3rem" height="1.1rem" />
+          // Inline-block keeps the value's line box, so the tile is already
+          // the height the number will give it.
+          <Skeleton
+            width="3rem"
+            height="1.1rem"
+            style={{ display: 'inline-block', verticalAlign: 'middle' }}
+          />
         ) : (
           formatCount(current)
         )}
       </span>
+      {/* The change line under the value: a bar while the counts load, so
+          the tiles don't grow a line when they arrive. */}
+      {current == null && <SkeletonLine width="3.25rem" height="0.5rem" style={{ fontSize: '0.75rem' }} />}
       {current != null && deltaPct != null && (
         <span style={{ display: 'inline-flex' }}>
           <DeltaPill pct={deltaPct} />
@@ -588,38 +431,32 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div style={{ border: '1px solid var(--border-medium)', background: 'var(--bg-secondary)' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem',
-          padding: '0.75rem 1rem',
-          borderBottom: '1px solid var(--border-subtle)',
-        }}
-        className="explore-small-caps"
-      >
-        <span style={{ color: 'var(--text-accent)', display: 'inline-flex' }}>{icon}</span>
-        {title}
+    <section className="fn-list-card">
+      <div className="fn-list-card-head">
+        <div className="fn-list-card-title-row">
+          <span className="fn-list-card-icon" aria-hidden>
+            {icon}
+          </span>
+          <h2 className="fn-list-card-title">{title}</h2>
+        </div>
       </div>
       {children}
-    </div>
+    </section>
   );
 }
 
-function SkeletonList({ rows }: { rows: number }) {
+function SkeletonList({ rows, head }: { rows: number; head?: [string, string] }) {
   return (
-    <ul aria-hidden style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+    <ul aria-hidden className="fn-list-rows">
+      {/* The loaded list's column head; its labels are fixed, so real. */}
+      {head && (
+        <li className="fn-col-head fn-browse-grid">
+          <span>{head[0]}</span>
+          <span style={{ textAlign: 'right' }}>{head[1]}</span>
+        </li>
+      )}
       {Array.from({ length: rows }).map((_, i) => (
-        <li
-          key={i}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            padding: '0.625rem 1rem',
-            borderBottom: i === rows - 1 ? undefined : '1px solid var(--border-subtle)',
-          }}
-        >
+        <li key={i} className="fn-sample-row">
           <Skeleton width={`${50 + ((i * 7) % 30)}%`} height="0.75rem" />
           <Skeleton width="2.5rem" height="0.75rem" />
         </li>

@@ -4,8 +4,10 @@
  * Preferences are persisted in two places, in priority order:
  *
  *   1. The signed-in user's PDS as a `to.aturi.actor.preferences/self`
- *      record. This is the cross-device source of truth — when the user
- *      signs in on a new browser, this is what gets loaded.
+ *      record, in a private personal space where the PDS supports spaces
+ *      and as a public record otherwise (see ./atproto/preferencesPds). This
+ *      is the cross-device source of truth — when the user signs in on a new
+ *      browser, this is what gets loaded.
  *   2. localStorage (`aturi.prefs.v1`). Used for anonymous customization
  *      and as a fast-path / fallback when the PDS isn't reachable.
  *
@@ -163,6 +165,16 @@ export type Preferences = {
    */
   favoriteByFamily: Partial<Record<RedirectCompatFamily, string | null>>;
   /**
+   * Whether auto-redirect falls back to the clients the signed-in account
+   * declared in its public `to.aturi.client.declaration` record, for any
+   * family `favoriteByFamily` leaves empty. On by default: publishing "my
+   * Bluesky client is Blacksky" is the same answer this setting would ask
+   * for, and the master switch still decides whether anything redirects at
+   * all. Off is for someone who declares clients for other apps' sake but
+   * wants aturi.to to redirect only where they picked a favorite here.
+   */
+  followDeclaredClients: boolean;
+  /**
    * Which of the three picker layouts to draw — see `WaypointLayout`.
    * Anything unrecognised (an older/newer client, a hand-edited PDS record)
    * falls back to the default rather than rendering nothing.
@@ -217,6 +229,15 @@ export type Preferences = {
    *              on everyone else's.
    */
   pinScope: 'own' | 'all' | 'split';
+  /**
+   * What the user has pinned in the lexicons explorer (/explore/lexicons):
+   * NSIDs, and namespaces in the group-pin spelling (`app.bsky.*`), in the
+   * order pinned. Kept at the top of that explorer's rail and nowhere else:
+   * apart from `pinnedLexicons`, which lifts collections in every account's
+   * tree, since watching a lexicon is a different wish from wanting it first
+   * in every repository.
+   */
+  lexiconExplorerPins: string[];
   /**
    * Whether lexicon groups in the explorer's Collections tab should
    * start collapsed. Per-group toggles still work and stick for the
@@ -308,6 +329,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   customWaypoints: [],
   autoRedirect: false,
   favoriteByFamily: {},
+  followDeclaredClients: true,
   waypointLayout: DEFAULT_WAYPOINT_LAYOUT,
   knownWaypointIds: [...WAYPOINT_ORDER],
   lastSeenReleaseId: LATEST_RELEASE_ID,
@@ -315,6 +337,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pinnedLexicons: [],
   pinnedLexiconsOthers: [],
   pinScope: 'own',
+  lexiconExplorerPins: [],
   collectionGroupsCollapsedByDefault: false,
   hideRelationshipBar: false,
   hideRepoGlance: false,
@@ -400,6 +423,8 @@ export function mergeWithDefaults(input: Partial<Preferences> | null | undefined
   const autoRedirect =
     typeof input.autoRedirect === 'boolean' ? input.autoRedirect : false;
   const favoriteByFamily = sanitizeFavoriteByFamily(input.favoriteByFamily);
+  const followDeclaredClients =
+    typeof input.followDeclaredClients === 'boolean' ? input.followDeclaredClients : true;
   const hiddenWaypoints = Array.isArray(input.hiddenWaypoints) ? input.hiddenWaypoints : [];
   const waypointOrder = Array.isArray(input.waypointOrder) ? input.waypointOrder : [];
   const storedGroups = Array.isArray(input.waypointGroups)
@@ -433,6 +458,9 @@ export function mergeWithDefaults(input: Partial<Preferences> | null | undefined
     input.pinScope === 'all' || input.pinScope === 'own' || input.pinScope === 'split'
       ? input.pinScope
       : 'own';
+  const lexiconExplorerPins = Array.isArray(input.lexiconExplorerPins)
+    ? input.lexiconExplorerPins.filter((s): s is string => typeof s === 'string')
+    : [];
   const collectionGroupsCollapsedByDefault =
     typeof input.collectionGroupsCollapsedByDefault === 'boolean'
       ? input.collectionGroupsCollapsedByDefault
@@ -487,6 +515,7 @@ export function mergeWithDefaults(input: Partial<Preferences> | null | undefined
     customWaypoints,
     autoRedirect,
     favoriteByFamily,
+    followDeclaredClients,
     waypointLayout,
     knownWaypointIds,
     lastSeenReleaseId,
@@ -494,6 +523,7 @@ export function mergeWithDefaults(input: Partial<Preferences> | null | undefined
     pinnedLexicons,
     pinnedLexiconsOthers,
     pinScope,
+    lexiconExplorerPins,
     collectionGroupsCollapsedByDefault,
     hideRelationshipBar,
     hideRepoGlance,
@@ -663,13 +693,15 @@ export function preferencesAreEqual(a: Preferences, b: Preferences): boolean {
     a.showRawRecordJson === b.showRawRecordJson &&
     a.autoRedirect === b.autoRedirect &&
     JSON.stringify(a.favoriteByFamily) === JSON.stringify(b.favoriteByFamily) &&
+    a.followDeclaredClients === b.followDeclaredClients &&
     JSON.stringify(a.waypointGroups) === JSON.stringify(b.waypointGroups) &&
     JSON.stringify(a.customWaypoints) === JSON.stringify(b.customWaypoints) &&
     JSON.stringify(a.knownWaypointIds) === JSON.stringify(b.knownWaypointIds) &&
     a.lastSeenReleaseId === b.lastSeenReleaseId &&
     a.announceReleases === b.announceReleases &&
     JSON.stringify(a.pinnedLexicons) === JSON.stringify(b.pinnedLexicons) &&
-    JSON.stringify(a.pinnedLexiconsOthers) === JSON.stringify(b.pinnedLexiconsOthers)
+    JSON.stringify(a.pinnedLexiconsOthers) === JSON.stringify(b.pinnedLexiconsOthers) &&
+    JSON.stringify(a.lexiconExplorerPins) === JSON.stringify(b.lexiconExplorerPins)
   );
 }
 
@@ -764,6 +796,19 @@ export function removePinnedLexicon(
   return { ...prefs, [field]: prefs[field].filter((n) => n !== nsid) };
 }
 
+/**
+ * Pin `entry` (an NSID, or a namespace as `prefix.*`) in the lexicons
+ * explorer, at the end of the list, or unpin it if it was pinned. Leaves
+ * `pinnedLexicons` alone: see `lexiconExplorerPins`.
+ */
+export function toggleLexiconExplorerPin(prefs: Preferences, entry: string): Preferences {
+  const list = prefs.lexiconExplorerPins;
+  return {
+    ...prefs,
+    lexiconExplorerPins: list.includes(entry) ? list.filter((e) => e !== entry) : [...list, entry],
+  };
+}
+
 export function setPinScope(
   prefs: Preferences,
   scope: Preferences['pinScope'],
@@ -817,6 +862,10 @@ export function setWaypointLayout(
 
 export function setAutoRedirect(prefs: Preferences, enabled: boolean): Preferences {
   return { ...prefs, autoRedirect: enabled };
+}
+
+export function setFollowDeclaredClients(prefs: Preferences, follow: boolean): Preferences {
+  return { ...prefs, followDeclaredClients: follow };
 }
 
 /**

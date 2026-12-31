@@ -1,22 +1,37 @@
 /**
  * Permissioned-space AT URI grammar. Pure, no network IO, no imports.
  *
- * A space address wedges a literal `space` marker into the path position a
- * public collection NSID would occupy:
+ * A space address has its own scheme prefix, `at:space/`, rather than the
+ * `at://` authority form public records use:
  *
- *   at://{authorityDid}/space/{spaceType}/{skey}
- *   at://{authorityDid}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+ *   at:space/{authorityDid}/{spaceType}/{skey}
+ *   at:space/{authorityDid}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
  *
- * The marker and a collection NSID can never be confused: an NSID needs at
- * least three dot-separated segments and `space` has none. That is the
- * protocol's intended discriminator, so every check here is exact-segment
- * equality — never a `startsWith('space')` prefix test, which would swallow a
- * real NSID like `space.example.thing`.
+ * This is the spelling the beta reference implementation (`SpaceRef` in
+ * `@atproto/syntax`) emits and compares against, and every space method types
+ * its `space` parameter as this `space-ref` format. A host compares a
+ * credential's subject against it byte for byte, so callers build refs through
+ * {@link formatSpaceRef} and never by concatenation.
  *
- * Unlike a public AT URI, neither the authority nor the author may be a
- * handle: a space's identity and membership are keyed on DIDs.
+ * The alpha spelled the same address `at://{did}/space/{type}/{skey}/…`, with a
+ * literal `space` segment where a collection would sit. Links in that shape are
+ * still out in the world, so the parser reads them too, but nothing here ever
+ * writes one: a parsed legacy address re-serializes in the beta form.
+ *
+ * Neither the authority nor the author may be a handle: a space's identity and
+ * membership are keyed on DIDs.
  */
 
+/** The scheme prefix of every space address. */
+export const SPACE_URI_PREFIX = 'at:space/';
+
+/**
+ * The path segment the explorer's own routes use for space pages
+ * (`/explore/{authority}/space/…`), and the segment the alpha's URIs carried.
+ * An NSID needs at least three dot-separated segments and `space` has none, so
+ * every check against it is exact-segment equality, never a prefix test that
+ * would swallow a real NSID like `space.example.thing`.
+ */
 export const SPACE_MARKER = 'space';
 
 export type SpaceRefParts = {
@@ -56,6 +71,10 @@ const INVALID_CHAR_REGEXP = /[^a-zA-Z0-9._~:@!$&'()*+,;=%/\\[\]#?-]/;
  * app's TypeScript target predates named capture groups.
  */
 const SPACE_AT_URI_REGEXP =
+  /^at:space\/([^/?#\s]+)\/([^/?#\s]+)\/([^/?#\s]+)(?:\/([^/?#\s]+)\/([^/?#\s]+)\/([^/?#\s]+))?(\/)?(?:\?([^#\s]*))?(?:#([^\s]*))?$/;
+
+/** The alpha's `at://{did}/space/…` spelling, same capture order. */
+const LEGACY_SPACE_AT_URI_REGEXP =
   /^at:\/\/([^/?#\s]+)\/space\/([^/?#\s]+)\/([^/?#\s]+)(?:\/([^/?#\s]+)\/([^/?#\s]+)\/([^/?#\s]+))?(\/)?(?:\?([^#\s]*))?(?:#([^\s]*))?$/;
 
 const DID_REGEXP = /^did:[a-z]+:[a-zA-Z0-9._:%-]*[a-zA-Z0-9._-]$/;
@@ -101,8 +120,9 @@ export function isValidRecordKey(value: string): boolean {
 }
 
 /**
- * Exact-segment test for the `space` marker in the first path position. Says
- * nothing about whether the rest of the URI is well formed — that is
+ * Whether a string is spelled as a space address: the `at:space/` prefix, or
+ * the alpha's `space` segment in the first path position of an `at://` URI.
+ * Says nothing about whether the rest is well formed — that is
  * {@link parseSpaceAtUri}'s job. Callers use this to decide *which* grammar to
  * apply, so it deliberately matches malformed space URIs too: a bad space URI
  * must fail as a space URI rather than silently fall through to the public
@@ -110,6 +130,7 @@ export function isValidRecordKey(value: string): boolean {
  */
 export function isSpaceUri(input: string | null | undefined): boolean {
   if (typeof input !== 'string') return false;
+  if (input.startsWith(SPACE_URI_PREFIX)) return true;
   if (!input.startsWith('at://')) return false;
   const pathStart = input.indexOf('/', 5); // after "at://"
   if (pathStart === -1) return false;
@@ -118,7 +139,8 @@ export function isSpaceUri(input: string | null | undefined): boolean {
 }
 
 /**
- * Strict parse. Returns null (never throws) for anything non-conforming:
+ * Strict parse of either spelling. Returns null (never throws) for anything
+ * non-conforming:
  * a handle authority, a non-NSID space type, a bad space key, a trailing
  * slash, a query string, a fragment, or a partial record tail.
  */
@@ -127,7 +149,7 @@ export function parseSpaceAtUri(uri: string | null | undefined): SpaceAtUriParts
   if (uri.length > MAX_AT_URI_LENGTH) return null;
   if (INVALID_CHAR_REGEXP.test(uri)) return null;
 
-  const m = uri.match(SPACE_AT_URI_REGEXP);
+  const m = uri.match(SPACE_AT_URI_REGEXP) ?? uri.match(LEGACY_SPACE_AT_URI_REGEXP);
   if (!m) return null;
   const [, authority, spaceType, skey, author, collection, rkey, trailingSlash, query, hash] = m;
 
@@ -152,13 +174,22 @@ export function parseSpaceAtUri(uri: string | null | undefined): SpaceAtUriParts
 }
 
 /**
- * `at://{authority}/space/{spaceType}/{skey}` — the canonical spelling of a
- * space reference. The PDS compares a credential's `sub` string-exactly
+ * `at:space/{authority}/{spaceType}/{skey}` — the canonical spelling of a
+ * space reference. A host compares a credential's subject string-exactly
  * against the `space` parameter, so callers must build space refs through
  * this and never by hand-concatenation.
  */
 export function formatSpaceRef(parts: SpaceRefParts): string {
-  return `at://${parts.authority}/${SPACE_MARKER}/${parts.spaceType}/${parts.skey}`;
+  return `${SPACE_URI_PREFIX}${parts.authority}/${parts.spaceType}/${parts.skey}`;
+}
+
+/**
+ * Re-serialize any accepted spelling in the canonical form, or null when it
+ * doesn't parse. For input that may be an alpha-era link.
+ */
+export function canonicalSpaceUri(uri: string | null | undefined): string | null {
+  const parts = parseSpaceAtUri(uri);
+  return parts ? formatSpaceAtUri(parts) : null;
 }
 
 /**

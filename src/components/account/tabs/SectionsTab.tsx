@@ -2,11 +2,14 @@
 
 /**
  * Explore-page layout manager for /account#sections. Lets the user show /
- * hide and drag-to-reorder the sections on both explorer page types (record
- * pages and repo/profile pages). On each page at least one "data view" must
- * stay visible (field table / raw JSON on record pages; profile / identity on
- * repo pages) — the toggle of the last visible one is disabled. Reuses the
- * same @dnd-kit scaffolding as the waypoint groups manager.
+ * hide the sections on both explorer page types, and drag-to-reorder the
+ * record page's. The repo page has a fixed layout (the account card in the
+ * sidebar, the tabs beside it), so its list is switches only; the saved
+ * order stays in the preferences, which the iOS app still reads. On each
+ * page at least one "data view" must stay visible (field table / raw JSON
+ * on record pages; profile / identity on repo pages) — the toggle of the
+ * last visible one is disabled. Reuses the same @dnd-kit scaffolding as the
+ * waypoint groups manager.
  */
 
 import {
@@ -26,9 +29,8 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
+import { GripVertical, Lock } from 'lucide-react';
 import { usePreferences } from '@/components/PreferencesProvider';
-import Toggle from '../Toggle';
 import {
   countVisibleGuaranteed,
   isGuaranteedDataView,
@@ -38,18 +40,13 @@ import {
 import { resetSections, setSectionHidden, setSections } from '@/utils/preferences';
 
 export default function SectionsTab() {
-  const { prefs, update } = usePreferences();
-
   return (
     <>
       <section className="settings-card">
         <div className="settings-card-head">
           <h2 className="settings-card-title">Record pages</h2>
           <p className="settings-card-sub">
-            Choose which sections appear on a record / Bluesky-post explorer
-            page, and drag to reorder them. The rich JSON preview and raw JSON
-            are the two data views; at least one always stays on so the
-            record is never blank.
+            At least one content section stays on.
           </p>
         </div>
         <SectionList page="record" />
@@ -59,21 +56,11 @@ export default function SectionsTab() {
         <div className="settings-card-head">
           <h2 className="settings-card-title">Repo &amp; profile pages</h2>
           <p className="settings-card-sub">
-            Choose which sections appear on a repo / profile explorer page,
-            and drag to reorder. The breadcrumb and the collections tabs stay
-            fixed.
+            These pages keep their own order. At least one of the profile and
+            the identity rows stays on.
           </p>
         </div>
         <SectionList page="repo" />
-        <Toggle
-          id="repo-glance-collapsed"
-          label="Start “Repo at a glance” collapsed"
-          description="When shown, the stats section starts folded; click its header to expand. No effect when hidden above."
-          checked={prefs.repoGlanceCollapsedByDefault}
-          onChange={(next) =>
-            update((p) => ({ ...p, repoGlanceCollapsedByDefault: next }))
-          }
-        />
       </section>
     </>
   );
@@ -85,6 +72,7 @@ function SectionList({ page }: { page: ExplorePage }) {
   const meta = sectionMetaFor(page);
   const visibleGuaranteed = countVisibleGuaranteed(sections, page);
   const visibleCount = sections.filter((s) => !s.hidden).length;
+  const reorderable = page === 'record';
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -101,74 +89,93 @@ function SectionList({ page }: { page: ExplorePage }) {
     update((prev) => setSections(prev, page, arrayMove(sections, oldIndex, newIndex)));
   }
 
+  const rows = sections.map((s) => {
+    const m = meta.find((mm) => mm.id === s.id);
+    if (!m) return null;
+    const isLastGuaranteed =
+      isGuaranteedDataView(page, s.id) && !s.hidden && visibleGuaranteed <= 1;
+    const row: SectionRowProps = {
+      id: s.id,
+      label: m.label,
+      description: m.description,
+      kind: m.kind,
+      hidden: s.hidden,
+      toggleDisabled: isLastGuaranteed,
+      onToggle: (nextHidden) => update((prev) => setSectionHidden(prev, page, s.id, nextHidden)),
+    };
+    return reorderable ? <SortableSectionRow key={s.id} {...row} /> : <SectionRow key={s.id} {...row} />;
+  });
+  const list = <div className="settings-sortable">{rows}</div>;
+
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 16,
-          marginBottom: 12,
-        }}
-      >
-        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+      <div className="settings-list-toolbar">
+        <p className="settings-kicker" style={{ margin: 0 }}>
           {visibleCount} of {sections.length} shown
         </p>
         <button
           type="button"
           onClick={() => {
-            if (!confirm('Reset these sections to their default order and visibility?')) return;
+            const what = reorderable ? 'default order and visibility' : 'default visibility';
+            if (!confirm(`Reset these sections to their ${what}?`)) return;
             update((prev) => resetSections(prev, page));
           }}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            padding: '0.35rem 0.75rem',
-            background: 'transparent',
-            border: '1px solid var(--border-medium)',
-            color: 'var(--text-secondary)',
-            fontFamily: 'var(--font-serif)',
-            fontSize: '0.8rem',
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
+          className="settings-btn is-small"
         >
           Reset
         </button>
       </div>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext
-          items={sections.map((s) => s.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          <div style={{ border: '1px solid var(--border-medium)' }}>
-            {sections.map((s) => {
-              const m = meta.find((mm) => mm.id === s.id);
-              if (!m) return null;
-              const isLastGuaranteed =
-                isGuaranteedDataView(page, s.id) && !s.hidden && visibleGuaranteed <= 1;
-              return (
-                <SectionRow
-                  key={s.id}
-                  id={s.id}
-                  label={m.label}
-                  description={m.description}
-                  kind={m.kind}
-                  hidden={s.hidden}
-                  toggleDisabled={isLastGuaranteed}
-                  onToggle={(nextHidden) =>
-                    update((prev) => setSectionHidden(prev, page, s.id, nextHidden))
-                  }
-                />
-              );
-            })}
-          </div>
-        </SortableContext>
-      </DndContext>
+      {reorderable ? (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <SortableContext items={sections.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+            {list}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        list
+      )}
     </div>
+  );
+}
+
+type SectionRowProps = {
+  id: string;
+  label: string;
+  description: string;
+  kind: 'record-data' | 'helper';
+  hidden: boolean;
+  toggleDisabled: boolean;
+  onToggle: (nextHidden: boolean) => void;
+};
+
+/** A row that drags to reorder, by the handle at its start. */
+function SortableSectionRow(props: SectionRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: props.id });
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 2 : undefined,
+  };
+  return (
+    <SectionRow
+      {...props}
+      rowRef={setNodeRef}
+      style={style}
+      dragging={isDragging}
+      handle={
+        <span
+          className="group-row-handle"
+          aria-label="Drag to reorder"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical size={14} />
+        </span>
+      }
+    />
   );
 }
 
@@ -180,50 +187,37 @@ function SectionRow({
   hidden,
   toggleDisabled,
   onToggle,
-}: {
-  id: string;
-  label: string;
-  description: string;
-  kind: 'record-data' | 'helper';
-  hidden: boolean;
-  toggleDisabled: boolean;
-  onToggle: (nextHidden: boolean) => void;
+  rowRef,
+  style,
+  dragging = false,
+  handle,
+}: SectionRowProps & {
+  rowRef?: (node: HTMLElement | null) => void;
+  style?: React.CSSProperties;
+  dragging?: boolean;
+  handle?: React.ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id });
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 2 : undefined,
-  };
   const switchId = `section-toggle-${id}`;
   return (
-    <div ref={setNodeRef} style={style} className={`group-row ${isDragging ? 'is-dragging' : ''}`}>
-      <span
-        className="group-row-handle"
-        aria-label="Drag to reorder"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical size={14} />
-      </span>
-      <label htmlFor={switchId} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>{label}</span>
+    <div ref={rowRef} style={style} className={`group-row ${dragging ? 'is-dragging' : ''}`}>
+      {handle}
+      <label htmlFor={switchId} className="settings-section-label">
+        <span className="settings-section-name">
+          <span>{label}</span>
           <span className="reorder-tag">{kind === 'record-data' ? 'content' : 'helper'}</span>
+          {toggleDisabled && (
+            // The switch is locked (this is the last data view), and a hover
+            // title never shows on touch, so the lock says so on sight.
+            <span
+              className="reorder-tag reorder-tag-lock"
+              title="At least one data view must stay visible"
+            >
+              <Lock size={11} aria-hidden />
+              <span className="fn-sr-only">always shown</span>
+            </span>
+          )}
         </span>
-        <span
-          style={{
-            display: 'block',
-            fontSize: '0.8rem',
-            color: 'var(--text-tertiary)',
-            lineHeight: 1.45,
-            marginTop: 2,
-          }}
-        >
-          {description}
-        </span>
+        <span className="settings-section-desc">{description}</span>
       </label>
       <span
         className="settings-switch"
